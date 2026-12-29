@@ -6,6 +6,7 @@ import { normalisasiHp } from '@/lib/lapangan'
 // ============================================================
 
 const FONNTE_API_URL = 'https://api.fonnte.com/send'
+const BATAS_WAKTU_MS = 10_000
 
 interface SendMessageParams {
   target: string    // nomor HP tujuan (format: 628xxx)
@@ -34,6 +35,7 @@ export async function sendWhatsApp({ target, message, delay = 2 }: SendMessagePa
         message,
         delay: String(delay),
       }),
+      signal: AbortSignal.timeout(BATAS_WAKTU_MS),
     })
 
     const data = await res.json()
@@ -75,6 +77,7 @@ export function buildPesanSelesai(params: {
   namaWorkspace: string
   kodePublik: string
   baseUrl: string
+  adaDokumentasi: boolean
 }): string {
   return `Assalamu'alaikum Warahmatullahi Wabarakatuh 🌙
 
@@ -82,7 +85,7 @@ Yth. Bapak/Ibu *${params.namaJamaah}*,
 
 Alhamdulillah, hewan qurban Anda (${params.kodeResi}) telah *selesai disembelih dan dikemas* ✅
 
-Anda dapat menyaksikan dokumentasi penyembelihan di:
+${params.adaDokumentasi ? 'Anda dapat menyaksikan dokumentasi penyembelihan di:' : 'Pantau status pengantaran di:'}
 ${params.baseUrl}/tracking?kode=${params.kodePublik}
 
 Jazakumullah khairan atas kepercayaan Anda.
@@ -100,8 +103,9 @@ export async function notifikasiJamaahHewan(params: {
   status: 'SEDANG_DISEMBELIH' | 'SELESAI'
   namaWorkspace: string
   baseUrl: string
+  adaDokumentasi: boolean
 }) {
-  const { jamaahList, kodeResi, kodePublik, status, namaWorkspace, baseUrl } = params
+  const { jamaahList, kodeResi, kodePublik, status, namaWorkspace, baseUrl, adaDokumentasi } = params
 
   const results: Array<{ jamaah: string; success: boolean; [key: string]: unknown }> = []
 
@@ -110,7 +114,7 @@ export async function notifikasiJamaahHewan(params: {
 
     const message = status === 'SEDANG_DISEMBELIH'
       ? buildPesanDisembelih({ namaJamaah: jamaah.nama_lengkap, kodeResi, namaWorkspace, kodePublik, baseUrl })
-      : buildPesanSelesai({ namaJamaah: jamaah.nama_lengkap, kodeResi, namaWorkspace, kodePublik, baseUrl })
+      : buildPesanSelesai({ namaJamaah: jamaah.nama_lengkap, kodeResi, namaWorkspace, kodePublik, baseUrl, adaDokumentasi })
 
     const result = await sendWhatsApp({
       target: jamaah.no_hp,

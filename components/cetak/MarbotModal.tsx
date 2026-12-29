@@ -1,11 +1,13 @@
 'use client'
 
 import { useState } from 'react'
+import { toast } from 'sonner'
 import Modal from '@/components/ui/Modal'
 import { INPUT, LABEL, TOMBOL } from '@/components/ui/gaya'
 import { Printer, Download} from 'lucide-react'
 import type { Hewan, Jamaah } from '@/types'
-import { escapeHtml } from '@/lib/utils'
+import { escapeHtml, tahunHijriah } from '@/lib/utils'
+import { PESAN_POPUP_DIBLOKIR } from '@/lib/cetak'
 
 interface KelompokData { hewan: Hewan; jamaah: Jamaah[] }
 interface Props { data: KelompokData[]; namaWorkspace: string; onClose: () => void; onBack?: () => void }
@@ -20,7 +22,7 @@ const PAPER_SIZES = {
 type PaperKey = keyof typeof PAPER_SIZES
 
 export default function MarbotModal({ data, namaWorkspace, onClose, onBack }: Props) {
-  const [tahun, setTahun] = useState(new Date().getFullYear().toString())
+  const [tahun, setTahun] = useState(() => tahunHijriah())
   const [judulAtas, setJudulAtas] = useState(namaWorkspace)
   const [paperKey, setPaperKey] = useState<PaperKey>('A4')
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('portrait')
@@ -167,7 +169,7 @@ export default function MarbotModal({ data, namaWorkspace, onClose, onBack }: Pr
 
   function handlePrint() {
     const win = window.open('', '_blank')
-    if (!win) return
+    if (!win) { toast.error(PESAN_POPUP_DIBLOKIR, { duration: 8000 }); return }
     win.document.write(buildPrintHTML())
     win.document.close()
     win.onload = () => win.print()
@@ -406,7 +408,7 @@ export default function MarbotModal({ data, namaWorkspace, onClose, onBack }: Pr
                 </div>
                 <div>
                   <label htmlFor="nama-tahun" className={LABEL}>Tahun Hijriah</label>
-                  <input id="nama-tahun" value={tahun} onChange={e => setTahun(e.target.value)} placeholder="1446 H"
+                  <input id="nama-tahun" value={tahun} onChange={e => setTahun(e.target.value)} inputMode="numeric" placeholder="1448"
                     className={INPUT} />
                 </div>
               </div>

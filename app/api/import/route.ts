@@ -2,9 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { dbErrorResponse, parseBody, pesanZod, requireApiAccess } from '@/lib/access'
 import { generateKodeResi } from '@/lib/utils'
+import { pisahkanDuplikat, type JamaahTerdaftar } from '@/lib/importParser'
+
+const BARIS_PER_AMBIL = 1000
 
 const bodySchema = z.object({
   kelompokList: z.array(z.unknown()).min(1, 'Tidak ada data untuk diimport').max(1000, 'Maksimal 1000 kelompok per file'),
+  // Hanya memeriksa duplikat untuk pratinjau, tidak menyimpan apa pun
+  periksa: z.boolean().optional(),
 })
 
 const kelompokSchema = z.object({
@@ -15,6 +20,9 @@ const kelompokSchema = z.object({
     alamat_lengkap: z.string().trim().max(1000).nullish(),
   })).max(7, 'Maksimal 7 orang per sapi'),
 }).refine((k) => k.tipe !== 'KAMBING' || k.jamaahList.length <= 1, 'Kambing hanya untuk 1 orang')
+
+/** "SAPI-A01-3" → "SAPI-A", "KMB-001" → "KAMBING" */
+const tipeDariKode = (kode: string | null) => kode?.startsWith('KMB') ? 'KAMBING' : kode?.slice(0, 6) ?? ''
 
 export async function POST(request: NextRequest) {
   const { access, response } = await requireApiAccess('data_hewan')
@@ -33,7 +41,8 @@ export async function POST(request: NextRequest) {
       errors.push(`Kelompok ke-${i + 1} dilewati: ${pesanZod(hasil.error)}`)
       return []
     }
-    return hasil.data.jamaahList.some((j) => j.nama_lengkap) ? [hasil.data] : []
+    const jamaahList = hasil.data.jamaahList.filter((j) => j.nama_lengkap)
+    return jamaahList.length ? [{ ...hasil.data, jamaahList }] : []
   })
   if (validList.length === 0) {
     return NextResponse.json({ error: errors[0] ?? 'Semua kelompok kosong' }, { status: 400 })
@@ -56,6 +65,32 @@ export async function POST(request: NextRequest) {
   }
 
   const periodeId = periodeAktif.id
+
+  // ── Lewati jamaah yang sudah terdaftar, misalnya berkas yang sama diunggah ulang ──
+  const terdaftar: JamaahTerdaftar[] = []
+  for (;;) {
+    const dari = terdaftar.length
+    const { data, error } = await supabase
+      .from('jamaah')
+      .select('nama_lengkap, no_hp, kode_jamaah')
+      .eq('id_workspace', workspaceId)
+      .eq('periode_id', periodeId)
+      .is('deleted_at', null)
+      .order('id')
+      .range(dari, dari + BARIS_PER_AMBIL - 1)
+    if (error) return dbErrorResponse(error, 'Gagal memeriksa jamaah yang sudah terdaftar')
+    // Berhenti di halaman kosong, bukan halaman pendek: batas baris proyek Supabase bisa di bawah 1000
+    if (!data.length) break
+    terdaftar.push(...data.map((j) => ({ ...j, tipe: tipeDariKode(j.kode_jamaah) })))
+  }
+  const { baru, dilewati, peringatan } = pisahkanDuplikat(validList, terdaftar)
+
+  if (body.periksa) return NextResponse.json({ sisa: baru.length, dilewati, peringatan })
+  if (baru.length === 0) {
+    return NextResponse.json({
+      error: `Tidak ada yang ditambahkan: ${dilewati.length} jamaah di berkas ini sudah terdaftar pada periode aktif`,
+    }, { status: 409 })
+  }
 
   // ── Hitung nomor terakhir yang sudah ada — scope ke periode aktif saja ───
   // Ini memastikan tiap periode baru mulai dari SAPI-A01, KMB-001, dst.
@@ -80,7 +115,7 @@ export async function POST(request: NextRequest) {
   let sapiBCount   = maxKodeNum(sapiB.data)
   let kambingCount = maxKodeNum(kambing.data)
 
-  for (const kelompok of validList) {
+  for (const kelompok of baru) {
     let kode_resi   : string
     let jenis_hewan : 'SAPI' | 'KAMBING'
 
@@ -116,7 +151,6 @@ export async function POST(request: NextRequest) {
     }
 
     const jamaahRows = kelompok.jamaahList
-      .filter((j) => j.nama_lengkap)
       .map((j) => ({
         id_workspace:   workspaceId,
         periode_id:     periodeId,
@@ -125,12 +159,6 @@ export async function POST(request: NextRequest) {
         no_hp:          j.no_hp || null,
         alamat_lengkap: j.alamat_lengkap || null,
       }))
-
-    if (jamaahRows.length === 0) {
-      await supabase.from('hewan').delete().eq('id', hewan.id)
-      errors.push(`${kode_resi}: tidak ada jamaah valid, dilewati`)
-      continue
-    }
 
     const baseTime = Date.now()
     let jamaahFailed = false
@@ -161,6 +189,7 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({
     imported:     imported.length,
     importedList: imported,
+    dilewati:     dilewati.length,
     errors,
   })
 }

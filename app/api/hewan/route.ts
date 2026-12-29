@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { dbErrorResponse, layananOffline, parseBody, requireApiAccess } from '@/lib/access'
 import { notifikasiJamaahHewan } from '@/lib/fonnte'
@@ -30,7 +30,7 @@ export async function PATCH(request: NextRequest) {
   // Ambil data hewan sekarang (untuk status_lama dan validasi workspace)
   const { data: hewan, error: hewanError } = await supabase
     .from('hewan')
-    .select('id, kode_resi, kode_publik, status')
+    .select('id, kode_resi, kode_publik, status, url_dokumentasi')
     .eq('id', id_hewan)
     .eq('id_workspace', workspaceId)
     .is('deleted_at', null)
@@ -41,6 +41,23 @@ export async function PATCH(request: NextRequest) {
 
   if (status_sebelum && status_sebelum !== hewan.status)
     return NextResponse.json({ error: `Status ${hewan.kode_resi} sudah diubah petugas lain. Data dimuat ulang.` }, { status: 409 })
+
+  // Memundurkan hewan yang dagingnya sudah keluar akan menghapus bukti penerimaan jamaah
+  const mundurDariSelesai = hewan.status === 'SELESAI' && status_baru !== 'SELESAI'
+  if (mundurDariSelesai) {
+    const { data: keluar, error: antarError } = await supabase
+      .from('jamaah')
+      .select('status_antar')
+      .eq('id_hewan', id_hewan)
+      .in('status_antar', ['SUDAH_DIANTAR', 'SEDANG_DIANTAR'])
+      .is('deleted_at', null)
+    if (antarError) return dbErrorResponse(antarError, 'Gagal memeriksa data pengantaran')
+    if (keluar.length) {
+      const sudah = keluar.filter((j) => j.status_antar === 'SUDAH_DIANTAR').length
+      const alasan = sudah ? `${sudah} jamaah sudah menerima daging` : `${keluar.length} jamaah sedang diantar dagingnya`
+      return NextResponse.json({ error: `Tidak dapat memundurkan status ${hewan.kode_resi} karena ${alasan}` }, { status: 409 })
+    }
+  }
 
   const updateData: Record<string, string | null> = { status: status_baru }
   if (url_dokumentasi !== undefined) updateData.url_dokumentasi = url_dokumentasi || null
@@ -57,6 +74,9 @@ export async function PATCH(request: NextRequest) {
   if (!updated.length)
     return NextResponse.json({ error: 'Status tidak bisa diubah: periode sudah diarsipkan atau baru saja diubah petugas lain' }, { status: 409 })
 
+  // Hanya link dokumentasi yang disimpan: tidak ada perubahan status untuk dicatat atau dikabarkan
+  if (status_baru === hewan.status) return NextResponse.json({ success: true, status_baru })
+
   // Catat ke audit log
   const { error: logError } = await supabase.from('status_log').insert({
     id_hewan,
@@ -67,10 +87,9 @@ export async function PATCH(request: NextRequest) {
   })
   if (logError) console.error('[status_log]', logError.code, logError.message)
 
-  // Kalau status dimundurkan sehingga tidak lagi SELESAI, reset data pengantaran
-  // jamaah di hewan ini — supaya info kurir/gagal-antar lama tidak "hidup lagi"
-  // saat statusnya nanti dimajukan ke SELESAI lagi.
-  if (status_baru !== 'SELESAI') {
+  // Kosongkan catatan gagal antar supaya tidak "hidup lagi" saat hewan kembali SELESAI.
+  // Disaring per status: pengantaran yang tercatat tepat setelah pemeriksaan di atas tidak ikut terhapus.
+  if (mundurDariSelesai) {
     const { error: resetError } = await supabase
       .from('jamaah')
       .update({
@@ -80,6 +99,7 @@ export async function PATCH(request: NextRequest) {
         keterangan_gagal: null,
       })
       .eq('id_hewan', id_hewan)
+      .eq('status_antar', 'GAGAL_DIANTAR')
       .is('deleted_at', null)
     if (resetError) return dbErrorResponse(resetError, 'Status berubah, tetapi data pengantaran gagal direset')
   }
@@ -93,15 +113,16 @@ export async function PATCH(request: NextRequest) {
       .is('deleted_at', null)
 
     if (jamaahList) {
-      // Fire-and-forget — jangan blocking response
-      notifikasiJamaahHewan({
+      // after(): Vercel menunggu pengiriman selesai walau respons sudah dikirim
+      after(() => notifikasiJamaahHewan({
         jamaahList: jamaahList as { nama_lengkap: string; no_hp: string | null }[],
         kodeResi: hewan.kode_resi,
         kodePublik: hewan.kode_publik,
         status: status_baru,
         namaWorkspace: access.workspace.nama,
         baseUrl: process.env.NEXT_PUBLIC_BASE_URL ?? request.nextUrl.origin,
-      }).catch(console.error)
+        adaDokumentasi: !!(url_dokumentasi === undefined ? hewan.url_dokumentasi : url_dokumentasi),
+      }))
     }
   }
 

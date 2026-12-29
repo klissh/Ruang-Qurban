@@ -6,6 +6,8 @@
 //   2. "simple"  — template sederhana buatan sistem
 // ============================================================
 
+import { normalisasiHp } from '@/lib/lapangan'
+
 export type ImportTipe = 'SAPI-A' | 'SAPI-B' | 'KAMBING'
 
 export interface ImportedJamaah {
@@ -25,6 +27,8 @@ export interface ImportedKelompok {
 export interface ParseResult {
   kelompokList: ImportedKelompok[]
   errors: string[]
+  /** Data tetap diimpor, tetapi perlu dilihat panitia */
+  peringatan: string[]
   skippedRows: number
   format: 'gforms' | 'simple' | 'unknown'
 }
@@ -121,14 +125,118 @@ function norm(s: string | null | undefined): string {
   return (s ?? '').toLowerCase().trim().replace(/\s+/g, ' ')
 }
 
-// ─── Column names untuk Google Forms format ───────────────────────────────
-const COL_PENDAFTAR = 'Nama pendaftar'
-const COL_ALAMAT    = 'Alamat lengkap'
-const COL_HP        = 'Nomor HP pendaftar'
+// ─── Pencocokan judul kolom ───────────────────────────────────────────────
+// Judul diseragamkan dulu (huruf kecil, tanda baca dan spasi ganda jadi satu spasi), jadi
+// "No. WA aktif ", "no wa aktif", dan "NO.  WA AKTIF" dianggap sama.
+const POLA_PENDAFTAR = /^nama (lengkap )?pendaftar\b/
+const POLA_ALAMAT    = /^alamat\b(?!.*\be ?mail\b)/
+const POLA_HP        = /^((no|nomor|nomer) (\w+ )?)?(hp|wa|whats ?app|telp|tlp|telepon|telephone|handphone|ponsel)\b/
 // Hanya awalannya: harga dan keterangan di belakangnya berubah tiap tahun
-const COL_TIPE_A    = 'Nama Peng-Qurban TIPE A'
-const COL_TIPE_B    = 'Nama Peng-Qurban TIPE B'
-const COL_TIPE_C    = 'Nama Peng-Qurban TIPE C'
+const POLA_QURBAN    = /^nama peng ?q?urban\b/
+const POLA_TIPE_A    = /^nama peng ?q?urban tipe a\b/
+const POLA_TIPE_B    = /^nama peng ?q?urban tipe b\b/
+const POLA_TIPE_C    = /^nama peng ?q?urban tipe c\b/
+const POLA_TIPE      = /^tipe( hewan)?$/
+
+type Baris = Record<string, unknown>
+
+const seragamkanJudul = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+
+/** Dari semua baris: sel kosong bisa membuat kolom tidak muncul di baris pertama. */
+const semuaKolom = (rows: Baris[]) => [...new Set(rows.flatMap((r) => Object.keys(r)))]
+
+const cariKolom = (rows: Baris[], pola: RegExp) => semuaKolom(rows).filter((k) => pola.test(seragamkanJudul(k)))
+
+/** Isi kolom pertama yang tidak kosong. */
+const isi = (row: Baris, kolom: string[]) =>
+  kolom.map((k) => String(row[k] ?? '').trim()).find(Boolean) ?? ''
+
+// ─── Nomor HP ─────────────────────────────────────────────────────────────
+const hpValid = (s: string) => /^62[2-9]\d{7,11}$/.test(normalisasiHp(s))
+const hpLokal = (s: string) => '0' + normalisasiHp(s).slice(2)
+
+/** Rapikan nomor HP jadi 08xxx. Yang tidak dikenali tetap disimpan supaya bisa diperbaiki panitia. */
+export function rapikanHp(mentah: string): { hp: string; masalah?: string } {
+  const s = mentah.trim()
+  if (!s || /^[-.]+$/.test(s)) return { hp: '' }
+  if (!/\d/.test(s)) return { hp: '', masalah: `"${s}" bukan nomor HP, dikosongkan` }
+  // Tanpa huruf: "0812 atau 0813" tidak boleh terbaca sebagai satu nomor
+  if (!/[a-z]/i.test(s) && hpValid(s)) return { hp: hpLokal(s) }
+
+  const nomor = s.split(/[/,;&|\n]|[a-z]+|\s+(?=(?:\+?62|0)\s*8)/i).filter(hpValid)
+  if (nomor.length > 1) return { hp: hpLokal(nomor[0]), masalah: `"${s}" berisi ${nomor.length} nomor, yang dipakai ${hpLokal(nomor[0])}` }
+  if (nomor.length === 1) return { hp: hpLokal(nomor[0]) }
+  return { hp: s.slice(0, 20), masalah: `nomor HP "${s}" tampak salah, periksa lagi` }
+}
+
+function bacaHp(row: Baris, kolom: string[], rowNum: number, peringatan: string[]): string {
+  const { hp, masalah } = rapikanHp(isi(row, kolom))
+  if (masalah) peringatan.push(`Baris ${rowNum}: ${masalah}`)
+  return hp
+}
+
+// ─── Duplikat ─────────────────────────────────────────────────────────────
+export interface JamaahTerdaftar { tipe: string; nama_lengkap: string; no_hp: string | null }
+
+const kunciOrang = (j: { nama_lengkap: string; no_hp?: string | null }) =>
+  `${norm(j.nama_lengkap)}|${j.no_hp ? normalisasiHp(j.no_hp) : ''}`
+
+const sebut = (j: { nama_lengkap: string; no_hp?: string | null }) => j.nama_lengkap + (j.no_hp ? ` (${j.no_hp})` : '')
+
+/**
+ * Buang jamaah yang sudah terdaftar pada tipe yang sama (nama dan HP sama), sebanyak yang sudah ada:
+ * satu orang boleh mengambil dua bagian, jadi kembar di dalam berkas hanya diperingatkan.
+ */
+export function pisahkanDuplikat<K extends { tipe: ImportTipe; jamaahList: { nama_lengkap: string; no_hp?: string | null }[] }>(
+  kelompokList: K[], terdaftar: JamaahTerdaftar[]
+): { baru: K[]; dilewati: string[]; peringatan: string[] } {
+  const hitung = (daftar: string[]) => {
+    const m = new Map<string, number>()
+    for (const k of daftar) m.set(k, (m.get(k) ?? 0) + 1)
+    return m
+  }
+  const sisa = hitung(terdaftar.map((j) => `${j.tipe}|${kunciOrang(j)}`))
+  const orangLama = new Set(terdaftar.map(kunciOrang))
+  // Impor lama bisa kehilangan nomor HP; nama saja tidak cukup untuk memastikan orangnya sama
+  const lamaTanpaHp = new Set(terdaftar.filter((j) => !j.no_hp).map((j) => norm(j.nama_lengkap)))
+  const dilewati: string[] = []
+  const peringatan: string[] = []
+
+  const orang = kelompokList.flatMap((k) => k.jamaahList)
+  for (const [kunci, n] of hitung(orang.map(kunciOrang)))
+    if (n > 1) peringatan.push(`${sebut(orang.find((j) => kunciOrang(j) === kunci)!)} tercantum ${n} kali di berkas ini`)
+
+  const baru: K[] = []
+  // Sisa sapi patungan yang sebagian anggotanya sudah terdaftar digabung lagi supaya tidak jadi sapi berisi 1 orang
+  const sisaPatungan: K['jamaahList'] = []
+  let contohPatungan: K | undefined
+
+  for (const k of kelompokList) {
+    const lama = k.jamaahList.filter((j) => {
+      const kunci = `${k.tipe}|${kunciOrang(j)}`
+      const n = sisa.get(kunci) ?? 0
+      if (n > 0) sisa.set(kunci, n - 1)
+      return n > 0
+    })
+    const belum = k.jamaahList.filter((j) => !lama.includes(j))
+    dilewati.push(...lama.map(sebut))
+    for (const j of belum) {
+      const alasan = orangLama.has(kunciOrang(j)) ? 'sudah terdaftar di hewan lain'
+        : lamaTanpaHp.has(norm(j.nama_lengkap)) ? 'mirip data lama yang tanpa nomor HP' : null
+      if (alasan) peringatan.push(`${sebut(j)} ${alasan}, tetap diimpor`)
+    }
+
+    if (!belum.length) continue
+    if (!lama.length) baru.push(k)
+    else if (k.tipe === 'SAPI-A') { sisaPatungan.push(...belum); contohPatungan = k }
+    // Sapi milik satu keluarga: membuat sapi kedua untuk sisanya pasti keliru
+    else peringatan.push(`Sapi B sudah terdaftar, tetapi ${belum.map(sebut).join(', ')} belum. Tambahkan lewat Data Hewan`)
+  }
+  for (let i = 0; i < sisaPatungan.length; i += 7)
+    baru.push({ ...contohPatungan!, jamaahList: sisaPatungan.slice(i, i + 7) })
+
+  return { baru, dilewati, peringatan }
+}
 
 // ─── Parser: Google Forms export ──────────────────────────────────────────
 /**
@@ -142,8 +250,9 @@ const COL_TIPE_C    = 'Nama Peng-Qurban TIPE C'
  * berbeda jika tepat berada di perbatasan kelompok 7. Ini diterima karena
  * prioritas utama adalah setiap sapi terisi penuh 7 orang.
  */
-function parseGForms(rows: Record<string, unknown>[]): ParseResult {
+function parseGForms(rows: Baris[]): ParseResult {
   const errors: string[] = []
+  const peringatan: string[] = []
   let skippedRows = 0
 
   // Pool datar — semua individu SAPI-A dari seluruh file
@@ -151,19 +260,19 @@ function parseGForms(rows: Record<string, unknown>[]): ParseResult {
   const sapiBGroups: ImportedKelompok[] = []
   const kambingList: ImportedKelompok[] = []
 
-  const cariKolom = (awalan: string) =>
-    Object.keys(rows[0]).filter((k) => norm(k).startsWith(norm(awalan)))
+  const kolomPendaftar = cariKolom(rows, POLA_PENDAFTAR)
+  const kolomAlamat    = cariKolom(rows, POLA_ALAMAT)
+  const kolomHp        = cariKolom(rows, POLA_HP)
   // TIPE A bisa punya lebih dari satu kolom (misalnya dua pilihan harga)
-  const kolomA = cariKolom(COL_TIPE_A)
-  const [kolomB] = cariKolom(COL_TIPE_B)
-  const [kolomC] = cariKolom(COL_TIPE_C)
+  const kolomA = cariKolom(rows, POLA_TIPE_A)
+  const [kolomB] = cariKolom(rows, POLA_TIPE_B)
+  const [kolomC] = cariKolom(rows, POLA_TIPE_C)
 
   rows.forEach((row, i) => {
     const rowNum = i + 2
 
-    const pendaftarNama = String(row[COL_PENDAFTAR] ?? '').trim()
-    const alamat        = String(row[COL_ALAMAT]    ?? '').trim()
-    const noHp          = String(row[COL_HP]         ?? '').trim()
+    const pendaftarNama = isi(row, kolomPendaftar)
+    const alamat        = isi(row, kolomAlamat)
     const rawA          = kolomA.map((k) => String(row[k] ?? '')).join('\n').trim()
     const rawB          = String(row[kolomB]         ?? '').trim()
     const rawC          = String(row[kolomC]         ?? '').trim()
@@ -175,6 +284,7 @@ function parseGForms(rows: Record<string, unknown>[]): ParseResult {
     const hasC = !isEmpty(rawC)
 
     if (!hasA && !hasB && !hasC) { skippedRows++; return }
+    const noHp = bacaHp(row, kolomHp, rowNum, peringatan)
 
     // ── TIPE A: split sel (multi-nama), masuk pool datar ─────────────────
     if (hasA) {
@@ -250,26 +360,32 @@ function parseGForms(rows: Record<string, unknown>[]): ParseResult {
     ...kambingList,
   ]
 
-  return { kelompokList, errors, skippedRows, format: 'gforms' }
+  return { kelompokList, errors, peringatan, skippedRows, format: 'gforms' }
 }
 
 // ─── Parser: Template sederhana ───────────────────────────────────────────
-function parseSimple(rows: Record<string, unknown>[]): ParseResult {
+function parseSimple(rows: Baris[]): ParseResult {
   const errors: string[] = []
+  const peringatan: string[] = []
   let skippedRows = 0
   const kelompokList: ImportedKelompok[] = []
 
   const sapiAMap   = new Map<string, ImportedKelompok>()
   const sapiAOrder : string[] = []
 
+  const kolomTipe      = cariKolom(rows, POLA_TIPE)
+  const kolomNama      = [...cariKolom(rows, POLA_QURBAN), ...cariKolom(rows, /^nama( lengkap| jamaah)?$/)]
+  const kolomHp        = cariKolom(rows, POLA_HP)
+  const kolomAlamat    = cariKolom(rows, POLA_ALAMAT)
+  const kolomPendaftar = cariKolom(rows, POLA_PENDAFTAR)
+
   rows.forEach((row, i) => {
     const rowNum = i + 2
 
-    const tipeRaw    = String(row['Tipe'] ?? row['tipe'] ?? row['TIPE'] ?? '').trim().toUpperCase()
-    const namaRaw    = String(row['Nama Peng-Qurban'] ?? row['Nama'] ?? row['nama'] ?? '').trim()
-    const hp         = String(row['No HP Pendaftar'] ?? row['No HP'] ?? row['No. HP'] ?? row['HP'] ?? row['Nomor HP'] ?? '').trim()
-    const alamat     = String(row['Alamat Pendaftar'] ?? row['Alamat'] ?? row['Alamat Lengkap'] ?? '').trim()
-    const pendaftar  = String(row['Nama Pendaftar'] ?? '').trim()
+    const tipeRaw    = isi(row, kolomTipe).toUpperCase()
+    const namaRaw    = isi(row, kolomNama)
+    const alamat     = isi(row, kolomAlamat)
+    const pendaftar  = isi(row, kolomPendaftar)
 
     if (!tipeRaw || !namaRaw) { skippedRows++; return }
 
@@ -283,6 +399,8 @@ function parseSimple(rows: Record<string, unknown>[]): ParseResult {
       skippedRows++
       return
     }
+
+    const hp = bacaHp(row, kolomHp, rowNum, peringatan)
 
     if (tipe === 'SAPI-A') {
       const nama = cleanNama(namaRaw)
@@ -351,35 +469,30 @@ function parseSimple(rows: Record<string, unknown>[]): ParseResult {
     return order[a.tipe] - order[b.tipe]
   })
 
-  return { kelompokList, errors, skippedRows, format: 'simple' }
+  return { kelompokList, errors, peringatan, skippedRows, format: 'simple' }
 }
 
 // ─── Entry point utama ────────────────────────────────────────────────────
-export function detectAndParse(rows: Record<string, unknown>[]): ParseResult {
+export function detectAndParse(rows: Baris[]): ParseResult {
   if (!rows || rows.length === 0) {
     return {
       kelompokList: [],
       errors: ['File kosong atau tidak ada baris data.'],
+      peringatan: [],
       skippedRows: 0,
       format: 'unknown',
     }
   }
 
-  const keys = Object.keys(rows[0] ?? {})
-
-  if (keys.some((k) => norm(k).startsWith('nama peng-qurban tipe'))) {
-    return parseGForms(rows)
-  }
-
-  if (keys.some((k) => ['tipe', 'Tipe', 'TIPE'].includes(k))) {
-    return parseSimple(rows)
-  }
+  if ([POLA_TIPE_A, POLA_TIPE_B, POLA_TIPE_C].some((p) => cariKolom(rows, p).length)) return parseGForms(rows)
+  if (cariKolom(rows, POLA_TIPE).length) return parseSimple(rows)
 
   return {
     kelompokList: [],
     errors: [
       'Format file tidak dikenali. Gunakan template yang tersedia atau export langsung dari Google Forms.',
     ],
+    peringatan: [],
     skippedRows: rows.length,
     format: 'unknown',
   }

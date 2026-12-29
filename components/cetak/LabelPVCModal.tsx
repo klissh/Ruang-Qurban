@@ -1,11 +1,13 @@
 'use client'
 
 import { useState } from 'react'
+import { toast } from 'sonner'
 import Modal from '@/components/ui/Modal'
 import { INPUT, LABEL, TOMBOL } from '@/components/ui/gaya'
 import { Printer, Download} from 'lucide-react'
 import type { Jamaah, Hewan } from '@/types'
 import { escapeHtml } from '@/lib/utils'
+import { muatTeks, PESAN_POPUP_DIBLOKIR } from '@/lib/cetak'
 
 interface LabelData { hewan: Hewan; jamaah: Jamaah[] }
 interface LabelItem { hewan: Hewan; jamaah: Jamaah; nomorUrut: number }
@@ -148,7 +150,7 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
 
   function handlePrint() {
     const win = window.open('', '_blank')
-    if (!win) return
+    if (!win) { toast.error(PESAN_POPUP_DIBLOKIR, { duration: 8000 }); return }
     win.document.write(buildPrintHTML())
     win.document.close()
     win.onload = () => win.print()
@@ -188,15 +190,19 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
         pdf.setLineWidth(0.1)
 
         // ── Nama ──────────────────────────────────────────────────────────
-        pdf.setFont('helvetica', 'bold'); pdf.setFontSize(13); pdf.setTextColor(0)
-        const nameLines = pdf.splitTextToSize(jamaah.nama_lengkap, lw - 5)
-        let curY = y + headerH + 4.5
-        nameLines.slice(0, 2).forEach((line: string) => {
-          pdf.text(line, x + 2.5, curY); curY += 5.6
+        pdf.setFont('helvetica', 'bold'); pdf.setTextColor(0)
+        const nama = muatTeks(pdf, jamaah.nama_lengkap, { lebar: lw - 5, tinggi: lh * 0.28, maks: 13, min: 7, spasi: 0.43 })
+        let curY = y + headerH + nama.huruf * 0.346
+        nama.baris.forEach((line) => {
+          pdf.text(line, x + 2.5, curY); curY += nama.tinggiBaris
         })
         if (jamaah.atas_nama) {
-          pdf.setFont('helvetica', 'italic'); pdf.setFontSize(9.5); pdf.setTextColor(120)
-          pdf.text(`a/n ${jamaah.atas_nama}`, x + 2.5, curY); curY += 4.8
+          pdf.setFont('helvetica', 'italic'); pdf.setTextColor(120)
+          const an = muatTeks(pdf, `a/n ${jamaah.atas_nama}`, { lebar: lw - 5, tinggi: 6, maks: 9.5, min: 6.5, spasi: 0.43 })
+          an.baris.forEach((line) => {
+            pdf.text(line, x + 2.5, curY); curY += an.tinggiBaris
+          })
+          curY += 0.7
         }
 
         // Garis tipis pemisah nama - alamat (beri jarak ekstra agar tidak nabrak teks alamat)
@@ -213,35 +219,12 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
         const addrAreaHeight = Math.max(4, addrAreaBottom - addrAreaTop)
         const addrText = jamaah.alamat_lengkap ?? '—'
 
-        let addrFontSize = 11.5
-        let addrLineH = 4.7
-        let addrLines: string[] = []
-        const ADDR_MIN_FONT = 8.5
-        for (let fs = 11.5; fs >= ADDR_MIN_FONT; fs -= 0.5) {
-          pdf.setFont('helvetica', 'normal'); pdf.setFontSize(fs)
-          const lh_ = fs * 0.41
-          const lines = pdf.splitTextToSize(addrText, lw - 5) as string[]
-          const maxLines = Math.max(1, Math.floor(addrAreaHeight / lh_))
-          addrFontSize = fs; addrLineH = lh_; addrLines = lines
-          if (lines.length <= maxLines || fs === ADDR_MIN_FONT) break
-        }
-        const addrMaxLines = Math.max(1, Math.floor(addrAreaHeight / addrLineH))
-        pdf.setFont('helvetica', 'normal'); pdf.setFontSize(addrFontSize); pdf.setTextColor(55)
-        const shownAddrLines = addrLines.slice(0, addrMaxLines)
-        // Jika masih kepanjangan di font minimum, beri elipsis di baris terakhir
-        if (addrLines.length > shownAddrLines.length && shownAddrLines.length > 0) {
-          const lastIdx = shownAddrLines.length - 1
-          let last = shownAddrLines[lastIdx]
-          while (pdf.getTextWidth(last + '…') > lw - 5 && last.length > 1) {
-            last = last.slice(0, -1)
-          }
-          shownAddrLines[lastIdx] = last + '…'
-        }
-        const addrContentH = shownAddrLines.length * addrLineH
-        const addrExtraSpace = Math.max(0, addrAreaHeight - addrContentH)
-        let addrY = addrAreaTop + addrExtraSpace / 2 + addrFontSize * 0.29
-        shownAddrLines.forEach((line: string) => {
-          pdf.text(line, x + 2.5, addrY); addrY += addrLineH
+        pdf.setFont('helvetica', 'normal'); pdf.setTextColor(55)
+        const alamat = muatTeks(pdf, addrText, { lebar: lw - 5, tinggi: addrAreaHeight, maks: 11.5, min: 8.5, spasi: 0.41 })
+        const addrExtraSpace = Math.max(0, addrAreaHeight - alamat.baris.length * alamat.tinggiBaris)
+        let addrY = addrAreaTop + addrExtraSpace / 2 + alamat.huruf * 0.29
+        alamat.baris.forEach((line) => {
+          pdf.text(line, x + 2.5, addrY); addrY += alamat.tinggiBaris
         })
 
         // ── Telepon ───────────────────────────────────────────────────────

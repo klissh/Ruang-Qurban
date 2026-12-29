@@ -75,6 +75,11 @@ export function formatTanggalPendek(dateStr: string): string {
   })
 }
 
+/** Tahun Hijriah berjalan, misalnya "1448". */
+export function tahunHijriah(tanggal = new Date()): string {
+  return new Intl.DateTimeFormat('en-u-ca-islamic', { year: 'numeric' }).format(tanggal).replace(/\D/g, '')
+}
+
 /**
  * Hitung jumlah maks jamaah berdasarkan jenis hewan
  */

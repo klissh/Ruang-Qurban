@@ -8,7 +8,7 @@ import { STATUS_ORDER } from '@/types'
 import { STATUS_CONFIG } from '@/lib/statusLabels'
 import type { StatusHewan, JenisHewan } from '@/types'
 import { isValidGDriveUrl, convertGDriveToPreview } from '@/lib/utils'
-import { cocokJenis, statusBerikutnya, type FilterJenis } from '@/lib/lapangan'
+import { cocokJenis, statusBerikutnya, statusMundur, type FilterJenis } from '@/lib/lapangan'
 import { pesanError } from '@/lib/errors'
 import { useWorkspace } from '@/context/WorkspaceContext'
 import Modal from '@/components/ui/Modal'
@@ -43,10 +43,21 @@ function PilihTahap({ nilai, sekarang, onPilih }: { nilai: StatusHewan; sekarang
           )
         })}
       </div>
-      {(nilai === 'SEDANG_DISEMBELIH' || nilai === 'SELESAI') && (
-        <p className="mt-3 text-xs text-muted">Menyimpan status ini mengirim pesan WhatsApp ke jamaah yang punya nomor HP.</p>
+      {nilai !== sekarang && (nilai === 'SEDANG_DISEMBELIH' || nilai === 'SELESAI') && (
+        <p className="mt-3 text-xs text-muted">Bila statusnya berubah, jamaah yang punya nomor HP dikirimi pesan WhatsApp.</p>
       )}
     </>
+  )
+}
+
+function PeringatanMundur({ sekarang, baru }: { sekarang: StatusHewan[]; baru: StatusHewan }) {
+  const mundur = sekarang.filter((s) => statusMundur(s, baru))
+  if (!mundur.length) return null
+  return (
+    <p role="alert" className="mt-3 rounded-xl border border-(--gagal-line) bg-gagal-soft px-3.5 py-2.5 text-sm text-gagal">
+      {sekarang.length > 1 ? `Status ${mundur.length} dari ${sekarang.length} hewan akan dimundurkan.` : 'Status hewan akan dimundurkan.'}
+      {mundur.includes('SELESAI') && ' Hewan yang dagingnya sudah diterima atau sedang diantar akan ditolak. Selain itu, catatan gagal antarnya dikosongkan.'}
+    </p>
   )
 }
 
@@ -62,7 +73,7 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
   const [page, setPage] = useState(1)
   const [perPage, setPerPage] = useState(20)
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [bulkModal, setBulkModal] = useState<{ ids: string[]; statusBaru: StatusHewan } | null>(null)
+  const [bulkModal, setBulkModal] = useState<{ pilihan: HewanItem[]; statusBaru: StatusHewan } | null>(null)
   const [bulkLoading, setBulkLoading] = useState(false)
   // Hewan yang sedang dimajukan. Selama terisi semua tombol Lanjut terkunci: setelah satu kartu
   // berpindah tahap, kartu lain bisa bergeser ke bawah jari dan ikut tersentuh.
@@ -112,11 +123,11 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
   }
 
   function openBulkModal() {
-    const first = list.find((h) => selected.has(h.id))
-    setBulkModal({ ids: [...selected], statusBaru: first?.status ?? 'TERDAFTAR' })
+    const pilihan = list.filter((h) => selected.has(h.id))
+    setBulkModal({ pilihan, statusBaru: pilihan[0]?.status ?? 'TERDAFTAR' })
   }
 
-  async function ubahStatus(body: { id_hewan: string; status_baru: StatusHewan; status_sebelum?: StatusHewan; url_dokumentasi?: string | null }) {
+  async function ubahStatus(body: { id_hewan: string; status_baru: StatusHewan; status_sebelum: StatusHewan; url_dokumentasi?: string | null }) {
     const res = await fetch('/api/hewan', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -142,18 +153,25 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
 
   async function handleBulkSimpan() {
     if (!bulkModal) return
-    const { ids, statusBaru } = bulkModal
+    const { pilihan, statusBaru } = bulkModal
     setBulkLoading(true)
-    const results = await Promise.allSettled(ids.map((id_hewan) => ubahStatus({ id_hewan, status_baru: statusBaru })))
-    const berhasil = ids.filter((_, i) => results[i].status === 'fulfilled')
-    const gagal = ids.length - berhasil.length
+    const results = await Promise.allSettled(pilihan.map((h) =>
+      ubahStatus({ id_hewan: h.id, status_baru: statusBaru, status_sebelum: h.status })))
+    const berhasil = pilihan.filter((_, i) => results[i].status === 'fulfilled').map((h) => h.id)
+    const alasan = results.flatMap((r) => r.status === 'rejected' ? [pesanError(r.reason, 'Gagal memperbarui status')] : [])
 
     setList((prev) => prev.map((h) => berhasil.includes(h.id) ? { ...h, status: statusBaru } : h))
-    if (gagal === 0) toast.success(`${berhasil.length} hewan: ${STATUS_CONFIG[statusBaru].label}`)
-    else toast.error(berhasil.length ? `${berhasil.length} berhasil, ${gagal} gagal diperbarui` : 'Gagal memperbarui status')
+    if (alasan.length === 0) toast.success(`${berhasil.length} hewan: ${STATUS_CONFIG[statusBaru].label}`)
+    else toast.error(`${berhasil.length} berhasil, ${alasan.length} tidak diubah`, {
+      duration: 10_000,
+      description: <ul className="list-disc pl-4">
+        {alasan.slice(0, 5).map((a, i) => <li key={i}>{a}</li>)}
+        {alasan.length > 5 && <li>dan {alasan.length - 5} hewan lain, tetap tercentang di daftar</li>}
+      </ul>,
+    })
 
     // Yang gagal tetap tercentang supaya bisa dicoba lagi
-    setSelected(new Set(ids.filter((id) => !berhasil.includes(id))))
+    setSelected(new Set(pilihan.map((h) => h.id).filter((id) => !berhasil.includes(id))))
     setBulkModal(null)
     setBulkLoading(false)
   }
@@ -171,7 +189,7 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
 
     setLoading(true)
     try {
-      await ubahStatus({ id_hewan: modal.hewan.id, status_baru: modal.statusBaru, url_dokumentasi })
+      await ubahStatus({ id_hewan: modal.hewan.id, status_baru: modal.statusBaru, status_sebelum: modal.hewan.status, url_dokumentasi })
       setList((prev) => prev.map((h) => h.id === modal.hewan.id
         ? { ...h, status: modal.statusBaru, url_dokumentasi: url_dokumentasi === undefined ? h.url_dokumentasi : url_dokumentasi }
         : h))
@@ -271,11 +289,7 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
             <button type="button" onClick={handleSimpan} disabled={loading} className={TOMBOL.utama}>{loading ? 'Menyimpan...' : 'Simpan Status'}</button>
           </>}>
           <PilihTahap nilai={modal.statusBaru} sekarang={modal.hewan.status} onPilih={(statusBaru) => setModal({ ...modal, statusBaru })} />
-          {modal.hewan.status === 'SELESAI' && modal.statusBaru !== 'SELESAI' && (
-            <p className="mt-3 rounded-xl border border-(--gagal-line) bg-gagal-soft px-3.5 py-2.5 text-sm text-gagal">
-              Memundurkan status akan mengosongkan data pengantaran jamaah hewan ini.
-            </p>
-          )}
+          <PeringatanMundur sekarang={[modal.hewan.status]} baru={modal.statusBaru} />
           <div className="mt-4">
             <Isian label="Link Dokumentasi Google Drive (opsional)" type="url" value={modal.urlDok} placeholder="https://drive.google.com/file/d/..."
               onChange={(e) => setModal({ ...modal, urlDok: e.target.value })} />
@@ -290,12 +304,13 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
       )}
 
       {bulkModal && (
-        <Modal judul="Ubah Status Massal" keterangan={`${bulkModal.ids.length} hewan akan diubah. Dokumentasi tidak berubah.`} onClose={() => setBulkModal(null)}
+        <Modal judul="Ubah Status Massal" keterangan={`${bulkModal.pilihan.length} hewan akan diubah. Dokumentasi tidak berubah.`} onClose={() => setBulkModal(null)}
           kaki={<>
             <button type="button" onClick={() => setBulkModal(null)} className={TOMBOL.sekunder}>Batal</button>
-            <button type="button" onClick={handleBulkSimpan} disabled={bulkLoading} className={TOMBOL.utama}>{bulkLoading ? 'Menyimpan...' : `Simpan ${bulkModal.ids.length} Hewan`}</button>
+            <button type="button" onClick={handleBulkSimpan} disabled={bulkLoading} className={TOMBOL.utama}>{bulkLoading ? 'Menyimpan...' : `Simpan ${bulkModal.pilihan.length} Hewan`}</button>
           </>}>
           <PilihTahap nilai={bulkModal.statusBaru} onPilih={(statusBaru) => setBulkModal({ ...bulkModal, statusBaru })} />
+          <PeringatanMundur sekarang={bulkModal.pilihan.map((h) => h.status)} baru={bulkModal.statusBaru} />
         </Modal>
       )}
     </div>

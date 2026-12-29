@@ -18,6 +18,37 @@ interface Props {
   onSuccess: () => void
 }
 
+interface HasilPeriksa { sisa: number; dilewati: string[]; peringatan: string[] }
+
+async function kirimImpor(kelompokList: ParseResult['kelompokList'], periksa: boolean) {
+  const res  = await fetch('/api/import', {
+    method:  'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body:    JSON.stringify({ kelompokList, periksa }),
+  })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error)
+  return data
+}
+
+/** Kotak pesan berisi daftar; yang panjang dilipat supaya pratinjau tetap terlihat. */
+function KotakPesan({ nada, judul, daftar = [] }: { nada: 'gagal' | 'proses' | 'selesai'; judul: string; daftar?: string[] }) {
+  return (
+    <div role={nada === 'selesai' ? 'status' : 'alert'} className="rounded-xl border px-3.5 py-2.5 text-sm"
+      style={{ background: `var(--${nada}-soft)`, borderColor: `var(--${nada}-line)`, color: `var(--${nada})` }}>
+      <p className="font-semibold">{judul}</p>
+      {daftar.length > 0 && (
+        <details className="mt-1">
+          <summary className="flex min-h-11 cursor-pointer items-center underline">Lihat rincian ({daftar.length})</summary>
+          <ul className="max-h-48 list-disc space-y-1 overflow-y-auto pl-5">
+            {daftar.map((d, i) => <li key={i} className="break-words">{d}</li>)}
+          </ul>
+        </details>
+      )}
+    </div>
+  )
+}
+
 // ─── Warna per tipe ──────────────────────────────────────────────────────
 const TC = {
   'SAPI-A': { bg: 'var(--primary-soft)',  border: 'var(--primary-line)',  color: 'var(--primary-text)' },
@@ -86,6 +117,8 @@ function downloadTemplate() {
 
 export default function ImportModal({ onClose, onSuccess }: Props) {
   const [parseResult,     setParseResult]     = useState<ParseResult | null>(null)
+  // `untuk` memastikan hasil periksa berkas lama tidak dipakai setelah berkas diganti
+  const [periksa,         setPeriksa]         = useState<{ untuk: ParseResult; hasil: HasilPeriksa | null } | null>(null)
   const [fileName,        setFileName]        = useState<string | null>(null)
   const [importing,       setImporting]       = useState(false)
   const [showAll,         setShowAll]         = useState(false)
@@ -103,7 +136,16 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
         const wb   = XLSX.read(e.target?.result, { type: 'binary' })
         const ws   = wb.Sheets[wb.SheetNames[0]]
         const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '' })
-        setParseResult(detectAndParse(rows))
+        const hasil = detectAndParse(rows)
+        setParseResult(hasil)
+        if (hasil.kelompokList.length) {
+          kirimImpor(hasil.kelompokList, true)
+            .then((p: HasilPeriksa) => setPeriksa({ untuk: hasil, hasil: p }))
+            .catch((err) => {
+              setPeriksa({ untuk: hasil, hasil: null })
+              toast.error(pesanError(err, 'Duplikat belum bisa diperiksa'))
+            })
+        }
       } catch {
         toast.error('Gagal membaca file. Pastikan format .xlsx atau .csv yang valid.')
       }
@@ -129,15 +171,9 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
     if (!parseResult || parseResult.kelompokList.length === 0) return
     setImporting(true)
     try {
-      const res  = await fetch('/api/import', {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ kelompokList: parseResult.kelompokList }),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error)
+      const data = await kirimImpor(parseResult.kelompokList, false)
 
-      toast.success(`${data.imported} kelompok berhasil diimport!`)
+      toast.success(`${data.imported} kelompok berhasil diimport!${data.dilewati ? ` ${data.dilewati} jamaah yang sudah terdaftar dilewati.` : ''}`)
       if (data.errors?.length > 0) {
         data.errors.forEach((err: string) =>
           toast.warning(err, { duration: 7000 })
@@ -159,6 +195,12 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
   const cntB      = parseResult?.kelompokList.filter((k) => k.tipe === 'SAPI-B').length  ?? 0
   const cntKmb    = parseResult?.kelompokList.filter((k) => k.tipe === 'KAMBING').length ?? 0
   const hasData   = total > 0
+  const jamaah    = parseResult?.kelompokList.flatMap((k) => k.jamaahList) ?? []
+  const tanpaHp   = jamaah.filter((j) => !j.no_hp).length
+  const tanpaAlamat = jamaah.filter((j) => !j.alamat_lengkap).length
+  const kurang    = [tanpaHp && `${tanpaHp} dari ${jamaah.length} jamaah tanpa nomor HP`, tanpaAlamat && `${tanpaAlamat} dari ${jamaah.length} jamaah tanpa alamat`].filter(Boolean)
+  const sudahDiperiksa = periksa?.untuk === parseResult
+  const cek       = sudahDiperiksa ? periksa?.hasil : null
   const PREVIEW_N = 8
   const previewItems = showAll
     ? (parseResult?.kelompokList ?? [])
@@ -169,8 +211,8 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
     <Modal judul="Import Data dari Excel / CSV" keterangan="Isi file sesuai template, lalu semua kelompok ditambahkan sekaligus" lebar="max-w-2xl" kunci onClose={onClose}
       kaki={<>
         <button type="button" onClick={onClose} className={TOMBOL.sekunder}>Batal</button>
-        <button type="button" onClick={handleImport} disabled={!hasData || importing} className={TOMBOL.utama}>
-          {importing ? 'Mengimport...' : hasData ? `Import ${total} Kelompok` : 'Pilih File Dulu'}
+        <button type="button" onClick={handleImport} disabled={!hasData || importing || !sudahDiperiksa || cek?.sisa === 0} className={TOMBOL.utama}>
+          {importing ? 'Mengimport...' : !hasData ? 'Pilih File Dulu' : !sudahDiperiksa ? 'Memeriksa duplikat...' : cek?.sisa === 0 ? 'Semua sudah terdaftar' : `Import ${cek?.sisa ?? total} Kelompok`}
         </button>
       </>}>
       <div className="flex flex-col gap-3.5">
@@ -202,6 +244,14 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
               </>
             )}
           </label>
+
+          {/* ── Yang perlu dilihat sebelum impor ── */}
+          {hasData && (kurang.length
+            ? <KotakPesan nada="gagal" judul={`${kurang.join(', ')}. ${tanpaHp === jamaah.length || tanpaAlamat === jamaah.length ? 'Periksa judul kolom di file.' : 'Lengkapi di file bila datanya ada.'}`} />
+            : <KotakPesan nada="selesai" judul={`Semua ${jamaah.length} jamaah punya nomor HP dan alamat.`} />)}
+          {!!parseResult?.peringatan.length && <KotakPesan nada="proses" judul={`${parseResult.peringatan.length} nomor HP perlu diperiksa`} daftar={parseResult.peringatan} />}
+          {!!cek?.dilewati.length && <KotakPesan nada="proses" judul={`${cek.dilewati.length} jamaah sudah terdaftar dan akan dilewati`} daftar={cek.dilewati} />}
+          {!!cek?.peringatan.length && <KotakPesan nada="proses" judul={`${cek.peringatan.length} kemungkinan data ganda`} daftar={cek.peringatan} />}
 
           {/* ── Preview hasil parse ── */}
           {parseResult && (
@@ -258,10 +308,9 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
                   {previewItems.map((k, i) => {
                     const tc         = TC[k.tipe]
                     const isSapi     = k.tipe !== 'KAMBING'
-                    const namaList   = k.jamaahList.map((j) => j.nama_lengkap).join(', ')
                     const isLast     = i === previewItems.length - 1 && (showAll || total <= PREVIEW_N)
                     return (
-                      <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', borderBottom: isLast ? undefined : '1px solid var(--border)' }}>
+                      <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '10px 16px', borderBottom: isLast ? undefined : '1px solid var(--border)' }}>
                         <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
                           <span style={{ background: tc.bg, color: tc.color, border: `1px solid ${tc.border}`, padding: '2px 8px', borderRadius: 5, fontSize: 10, fontWeight: 700 }}>
                             {k.tipe}
@@ -272,14 +321,15 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
                           : <PawPrint size={13} color="var(--muted)" style={{ flexShrink: 0 }} />
                         }
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <p style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--body)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {namaList}
-                          </p>
-                          {k.pendaftarHp && (
-                            <p style={{ fontSize: 11, color: 'var(--muted)', margin: '2px 0 0' }}>
-                              {k.pendaftarHp}
-                            </p>
-                          )}
+                          <ul className="space-y-1.5">
+                            {k.jamaahList.map((j, n) => (
+                              <li key={n} className="grid gap-x-3 text-xs sm:grid-cols-[1fr_7.5rem_1.3fr]">
+                                <span className="break-words font-semibold text-body">{j.nama_lengkap}</span>
+                                <span className={j.no_hp ? 'text-muted' : 'font-semibold text-gagal'}>{j.no_hp || 'Tanpa HP'}</span>
+                                <span className={`break-words ${j.alamat_lengkap ? 'text-muted' : 'font-semibold text-gagal'}`}>{j.alamat_lengkap || 'Tanpa alamat'}</span>
+                              </li>
+                            ))}
+                          </ul>
                         </div>
                         <span style={{ fontSize: 11, color: 'var(--muted)', flexShrink: 0, background: 'var(--surface)', padding: '2px 8px', borderRadius: 6 }}>
                           {k.jamaahList.length} orang

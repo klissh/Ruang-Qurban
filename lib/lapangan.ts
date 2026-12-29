@@ -16,6 +16,9 @@ export const statusBerikutnya = (s: StatusHewan): StatusHewan | null => URUTAN[U
 /** Hewan sudah dipotong: SUDAH_DISEMBELIH, PENCACAHAN, PACKING, atau SELESAI. */
 export const sudahDisembelih = (s: StatusHewan) => URUTAN.indexOf(s) >= URUTAN.indexOf('SUDAH_DISEMBELIH')
 
+/** Status baru berada sebelum status lama pada urutan tahap. */
+export const statusMundur = (lama: StatusHewan, baru: StatusHewan) => URUTAN.indexOf(baru) < URUTAN.indexOf(lama)
+
 /** Dibulatkan ke bawah supaya 100% hanya tampil bila benar-benar selesai semua. */
 export const persen = (bagian: number, total: number) => (total > 0 ? Math.floor((bagian / total) * 100) : 0)
 
