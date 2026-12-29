@@ -1,239 +1,163 @@
+import Link from 'next/link'
+import { ArrowRight, ChevronDown } from 'lucide-react'
 import { dataOrThrow, requirePageAccess } from '@/lib/access'
-import { STATUS_ORDER } from '@/types'
+import { FASE_SEMBELIH, persen, sudahDisembelih } from '@/lib/lapangan'
 import { STATUS_ANTAR_CONFIG, STATUS_CONFIG } from '@/lib/statusLabels'
-import { Layers, Users, Beef, PawPrint, PieChart, Truck } from 'lucide-react'
-import type { StatusHewan, StatusAntar } from '@/types'
+import { JUDUL, KARTU } from '@/components/ui/gaya'
+import TanpaPeriode from '@/components/ui/TanpaPeriode'
+import SegarkanData from './SegarkanData'
+import type { StatusAntar, StatusHewan } from '@/types'
 
-const G = {
-  card: {
-    background: 'var(--surface)',
-    border: '1px solid var(--border)',
-    borderRadius: '1.125rem',
-    boxShadow: 'var(--shadow-kartu)',
-  } as React.CSSProperties,
+function Bar({ nilai, warna }: { nilai: number; warna: string }) {
+  return (
+    <div aria-hidden className="h-2 overflow-hidden rounded-full bg-surface-3">
+      <div className="h-full rounded-full transition-[width] duration-700" style={{ width: `${nilai}%`, background: warna }} />
+    </div>
+  )
 }
 
-function NoPeriodeState({ namaWorkspace }: { namaWorkspace: string }) {
+function KartuProgres({ judul, bagian, total, satuan }: { judul: string; bagian: number; total: number; satuan: string }) {
+  const nilai = persen(bagian, total)
   return (
-    <div className="animate-slide-up">
-      <div className="mb-2">
-        <h1 style={{ fontSize: 26, fontWeight: 800, color: 'var(--heading)', letterSpacing: '-0.5px', margin: 0 }}>Ringkasan</h1>
-        <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 6 }}>{namaWorkspace}</p>
-      </div>
-      <div style={{ ...G.card, padding: 40, textAlign: 'center', marginTop: 32 }}>
-        <p style={{ fontSize: 16, fontWeight: 700, color: 'var(--muted)', margin: 0 }}>Tidak Ada Periode Aktif</p>
-        <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 8 }}>Data analitik akan muncul setelah periode aktif tersedia.</p>
-      </div>
+    <div className={`${KARTU} p-3.5 sm:p-5`}>
+      <h2 className="text-xs font-bold text-body sm:text-sm">{judul}</h2>
+      <p className="my-1 text-3xl font-extrabold tracking-tight text-primary-text sm:text-4xl">{nilai}%</p>
+      <Bar nilai={nilai} warna="var(--primary)" />
+      <p className="mt-2 text-xs text-muted">{bagian} dari {total} {satuan}</p>
     </div>
   )
 }
 
 export default async function AnalitikPage() {
-  const { supabase, workspaceId: wid, workspace } = await requirePageAccess('analitik')
-  const namaWorkspace = workspace.nama
+  const { supabase, workspaceId: wid, workspace, isSuperAdmin, permissions } = await requirePageAccess('analitik')
 
-  const periodeAktif = dataOrThrow(await supabase
+  const periode = dataOrThrow(await supabase
     .from('periode_qurban')
     .select('id, tahun, nama_event')
     .eq('id_workspace', wid)
     .eq('status', 'aktif')
     .maybeSingle())
-
-  if (!periodeAktif) return <NoPeriodeState namaWorkspace={namaWorkspace} />
+  if (!periode) return <TanpaPeriode judul="Ringkasan" slug={workspace.slug} bisaBuat={isSuperAdmin} />
 
   const [hewanRes, jamaahRes, antarRes] = await Promise.all([
     supabase
-    .from('hewan')
-    .select('jenis_hewan, status')
-    .eq('id_workspace', wid)
-    .eq('periode_id', periodeAktif.id)
-    .is('deleted_at', null),
+      .from('hewan')
+      .select('jenis_hewan, status')
+      .eq('id_workspace', wid)
+      .eq('periode_id', periode.id)
+      .is('deleted_at', null),
     supabase
-    .from('jamaah')
-    .select('id', { count: 'exact', head: true })
-    .eq('id_workspace', wid)
-    .eq('periode_id', periodeAktif.id)
-    .is('deleted_at', null),
-  // Status pengantaran — hanya jamaah dari hewan berstatus SELESAI (yang masuk halaman Pengantaran)
+      .from('jamaah')
+      .select('id', { count: 'exact', head: true })
+      .eq('id_workspace', wid)
+      .eq('periode_id', periode.id)
+      .is('deleted_at', null),
+    // Hanya hewan SELESAI, supaya angkanya sama dengan daftar di halaman Pengantaran
     supabase
-    .from('jamaah')
-    .select('status_antar')
-    .eq('id_workspace', wid)
-    .eq('periode_id', periodeAktif.id)
-    .is('deleted_at', null)
-    .not('id_hewan', 'is', null),
+      .from('jamaah')
+      .select('status_antar, hewan!inner(status)')
+      .eq('id_workspace', wid)
+      .eq('periode_id', periode.id)
+      .is('deleted_at', null)
+      .eq('hewan.status', 'SELESAI'),
   ])
   dataOrThrow(jamaahRes)
-  const totalJamaah = jamaahRes.count
-  const jamaahAntar = dataOrThrow(antarRes) ?? []
-  const antarCounts: Record<StatusAntar, number> = {
-    BELUM_DIANTAR:  jamaahAntar.filter((j) => j.status_antar === 'BELUM_DIANTAR').length,
-    SEDANG_DIANTAR: jamaahAntar.filter((j) => j.status_antar === 'SEDANG_DIANTAR').length,
-    SUDAH_DIANTAR:  jamaahAntar.filter((j) => j.status_antar === 'SUDAH_DIANTAR').length,
-    GAGAL_DIANTAR:  jamaahAntar.filter((j) => j.status_antar === 'GAGAL_DIANTAR').length,
-  }
-  const totalAntar   = jamaahAntar.length
-  const persenAntar  = totalAntar > 0 ? Math.round((antarCounts.SUDAH_DIANTAR / totalAntar) * 100) : 0
+  const hewan = (dataOrThrow(hewanRes) ?? []) as { jenis_hewan: string; status: StatusHewan }[]
+  const antar = dataOrThrow(antarRes) ?? []
 
-  const hewan = dataOrThrow(hewanRes) ?? []
-  const totalSapi    = hewan.filter((h) => h.jenis_hewan === 'SAPI').length
-  const totalKambing = hewan.filter((h) => h.jenis_hewan === 'KAMBING').length
-  const totalHewan   = hewan.length
+  const totalJamaah = jamaahRes.count ?? 0
+  const sapi = hewan.filter((h) => h.jenis_hewan === 'SAPI').length
+  const jumlahStatus = (s: StatusHewan) => hewan.filter((h) => h.status === s).length
+  const jumlahAntar = (s: StatusAntar) => antar.filter((j) => j.status_antar === s).length
 
-  const perStatus = STATUS_ORDER.reduce((acc, status) => {
-    acc[status] = hewan.filter((h) => h.status === status).length
-    return acc
-  }, {} as Record<StatusHewan, number>)
-  const persenSelesai = totalHewan > 0 ? Math.round((perStatus.SELESAI / totalHewan) * 100) : 0
-  const labelPeriode = periodeAktif.nama_event ?? `Qurban ${periodeAktif.tahun}`
-
-  const statCards = [
-    { label: 'Total Hewan',  value: totalHewan,        icon: <Layers size={18} color="var(--primary-text)" />, accent: 'var(--primary-line)',   iconBg: 'var(--primary-soft)' },
-    { label: 'Total Jamaah', value: totalJamaah ?? 0,  icon: <Users size={18} color="var(--idle)" />,  accent: 'var(--idle-line)',   iconBg: 'var(--idle-soft)' },
-    { label: 'Sapi',         value: totalSapi,          icon: <Beef size={18} color="var(--idle)" />,   accent: 'var(--idle-line)',  iconBg: 'var(--idle-soft)' },
-    { label: 'Kambing',      value: totalKambing,       icon: <PawPrint size={18} color="var(--idle)" />, accent: 'var(--idle-line)', iconBg: 'var(--idle-soft)' },
+  const angka = [
+    { label: 'Total Hewan', nilai: hewan.length },
+    { label: 'Sapi', nilai: sapi },
+    { label: 'Kambing', nilai: hewan.length - sapi },
+    { label: 'Total Jamaah', nilai: totalJamaah },
   ]
 
   return (
-    <div className="space-y-5 animate-slide-up">
-      <div className="mb-2">
-        <h1 style={{ fontSize: 26, fontWeight: 800, color: 'var(--heading)', letterSpacing: '-0.5px', margin: 0 }}>Ringkasan</h1>
-        <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 6 }}>{namaWorkspace} · {labelPeriode}</p>
+    <div className="animate-slide-up space-y-3 sm:space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className={JUDUL}>Ringkasan</h1>
+          <p className="mt-0.5 truncate text-sm text-muted">{periode.nama_event ?? `Qurban ${periode.tahun}`}</p>
+        </div>
+        <SegarkanData waktu={new Date().toISOString()} />
       </div>
 
-      {/* ── Progress bar row: Penyembelihan + Pengantaran ── */}
-      <div className="grid grid-cols-1 md:grid-cols-2" style={{ gap: 16 }}>
-
-        {/* Progress Penyembelihan */}
-        <div style={{ ...G.card, padding: 28, position: 'relative', overflow: 'hidden' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-            <div>
-              <p style={{ fontWeight: 700, fontSize: 15, color: 'var(--heading)', margin: 0 }}>Progress Penyembelihan</p>
-              <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>{perStatus.SELESAI} dari {totalHewan} hewan siap distribusi</p>
-            </div>
-            <p style={{ fontSize: 46, fontWeight: 800, color: 'var(--primary-text)', margin: 0, lineHeight: 1, letterSpacing: -2 }}>
-              {persenSelesai}<span style={{ fontSize: 20, fontWeight: 600 }}>%</span>
-            </p>
-          </div>
-          <div style={{ height: 10, background: 'var(--surface-3)', borderRadius: 99, overflow: 'hidden' }}>
-            <div style={{ height: '100%', width: `${persenSelesai}%`, background: 'var(--primary)', borderRadius: 99, transition: 'width 0.8s ease' }} />
-          </div>
-        </div>
-
-        {/* Progress Pengantaran */}
-        <div style={{ ...G.card, padding: 28, position: 'relative', overflow: 'hidden' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-            <div>
-              <p style={{ fontWeight: 700, fontSize: 15, color: 'var(--heading)', margin: 0 }}>Progress Pengantaran</p>
-              <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>{antarCounts.SUDAH_DIANTAR} dari {totalAntar} jamaah sudah menerima</p>
-            </div>
-            <p style={{ fontSize: 46, fontWeight: 800, color: 'var(--primary-text)', margin: 0, lineHeight: 1, letterSpacing: -2 }}>
-              {persenAntar}<span style={{ fontSize: 20, fontWeight: 600 }}>%</span>
-            </p>
-          </div>
-          <div style={{ height: 10, background: 'var(--surface-3)', borderRadius: 99, overflow: 'hidden' }}>
-            <div style={{ height: '100%', width: `${persenAntar}%`, background: 'var(--primary)', borderRadius: 99, transition: 'width 0.8s ease' }} />
-          </div>
-        </div>
+      <div className="grid grid-cols-2 gap-3">
+        <KartuProgres judul="Progres Sembelih" satuan="hewan sudah disembelih"
+          bagian={hewan.filter((h) => sudahDisembelih(h.status)).length} total={hewan.length} />
+        <KartuProgres judul="Progres Pengantaran" satuan="jamaah sudah menerima"
+          bagian={jumlahAntar('SUDAH_DIANTAR')} total={totalJamaah} />
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4" style={{ gap: 16 }}>
-        {statCards.map((s) => (
-          <div key={s.label} className="stat-mini" style={{ ...G.card, borderTop: `2px solid ${s.accent}`, padding: 20 }}>
-            <div className="s-icon" style={{ width: 38, height: 38, borderRadius: 11, background: s.iconBg, display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 14 }}>{s.icon}</div>
-            <p className="s-value" style={{ fontSize: 32, fontWeight: 800, color: 'var(--heading)', margin: '0 0 6px', lineHeight: 1, letterSpacing: -1 }}>{s.value}</p>
-            <p className="s-label" style={{ fontSize: 12, color: 'var(--muted)', margin: 0, fontWeight: 500 }}>{s.label}</p>
+      <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {angka.map(({ label, nilai }) => (
+          <div key={label} className={`${KARTU} flex flex-col-reverse px-3.5 py-2.5 sm:px-5 sm:py-3.5`}>
+            <dt className="text-xs font-medium text-muted">{label}</dt>
+            <dd className="text-2xl font-extrabold tracking-tight text-heading">{nilai}</dd>
           </div>
         ))}
-      </div>
+      </dl>
 
-      {/* ── Breakdown row: Status Proses + Status Pengantaran ── */}
-      <div className="grid grid-cols-1 md:grid-cols-2" style={{ gap: 16, alignItems: 'start' }}>
-
-        {/* Breakdown Per Status Proses */}
-        <div style={{ ...G.card, padding: 26 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 }}>
-            <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--body)', margin: 0 }}>Breakdown Per Status</h2>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 10px', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 20 }}>
-              <PieChart size={12} color="var(--muted)" />
-              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)' }}>{totalHewan} hewan</span>
-            </div>
-          </div>
-          {(Object.keys(perStatus) as StatusHewan[]).map((status) => {
-            const count = perStatus[status]
-            const persen = totalHewan > 0 ? Math.round((count / totalHewan) * 100) : 0
-            const acc = STATUS_CONFIG[status]
-            const label = acc.label
+      <div className="grid items-start gap-3 lg:grid-cols-2">
+        <section aria-labelledby="judul-pipeline" className={KARTU}>
+          <h2 id="judul-pipeline" className="px-4 pb-1 pt-4 text-sm font-bold text-heading">Pipeline Penyembelihan</h2>
+          {FASE_SEMBELIH.map(({ nama, status }) => {
+            const jumlah = status.reduce((n, s) => n + jumlahStatus(s), 0)
+            const nada = STATUS_CONFIG[status[0]]
             return (
-              <div key={status} style={{ marginBottom: 20 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 9 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <div style={{ width: 6, height: 6, borderRadius: '50%', background: acc.dot }} />
-                    <span style={{ fontSize: 13, fontWeight: 600, color: acc.color }}>{label}</span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--body)' }}>{count}</span>
-                    <span style={{ fontSize: 11, color: 'var(--muted)', minWidth: 38, textAlign: 'right' }}>({persen}%)</span>
-                  </div>
-                </div>
-                <div style={{ height: 6, background: 'var(--surface-3)', borderRadius: 99, overflow: 'hidden' }}>
-                  <div style={{ height: '100%', width: `${persen}%`, background: acc.dot, borderRadius: 99, transition: 'width 0.8s ease' }} />
-                </div>
-              </div>
+              <details key={nama} className="group border-t border-line first-of-type:border-t-0">
+                <summary className="cursor-pointer list-none px-4 py-3 hover:bg-surface-2 [&::-webkit-details-marker]:hidden">
+                  <span className="mb-2 flex min-h-6 items-center gap-2 text-sm">
+                    <span className="flex-1 font-semibold" style={{ color: nada.color }}>{nama}</span>
+                    <span className="font-extrabold text-heading">{jumlah}</span>
+                    <span className="w-10 text-right text-xs text-muted">{persen(jumlah, hewan.length)}%</span>
+                    <ChevronDown size={16} aria-hidden className="text-muted transition-transform group-open:rotate-180" />
+                  </span>
+                  <Bar nilai={persen(jumlah, hewan.length)} warna={nada.dot} />
+                </summary>
+                <ul className="px-4 pb-3">
+                  {status.map((s) => (
+                    <li key={s} className="flex items-center gap-2.5 py-1.5 text-sm">
+                      <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: STATUS_CONFIG[s].dot }} />
+                      <span className="flex-1 text-body">{STATUS_CONFIG[s].label}</span>
+                      <span className="font-bold text-heading">{jumlahStatus(s)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
             )
           })}
-        </div>
+        </section>
 
-        {/* Breakdown Status Pengantaran */}
-        <div style={{ ...G.card, padding: 26 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 }}>
-            <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--body)', margin: 0 }}>Status Pengantaran</h2>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 10px', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 20 }}>
-              <Truck size={12} color="var(--muted)" />
-              <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)' }}>{totalAntar} jamaah</span>
-            </div>
+        <section aria-labelledby="judul-antar" className={`${KARTU} p-4`}>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 id="judul-antar" className="text-sm font-bold text-heading">Ringkasan Pengantaran</h2>
+            {permissions.pengantaran !== 'none' && (
+              <Link href={`/w/${workspace.slug}/pengantaran`} className="-my-2 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-primary-text">
+                Buka Pengantaran <ArrowRight size={15} aria-hidden />
+              </Link>
+            )}
           </div>
-
-          {/* 3 stat mini cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10, marginBottom: 28 }}>
-            {([
-              { key: 'BELUM_DIANTAR',  label: 'Belum',   color: 'var(--idle)', bg: 'var(--idle-soft)', border: 'var(--idle-line)' },
-              { key: 'SEDANG_DIANTAR', label: 'Diantar', color: 'var(--proses)', bg: 'var(--proses-soft)',  border: 'var(--proses-line)'  },
-              { key: 'SUDAH_DIANTAR',  label: 'Sudah Diterima', color: 'var(--primary-text)', bg: 'var(--primary-soft)',  border: 'var(--primary-line)'  },
-            ] as const).map(({ key, label, color, bg, border }) => (
-              <div key={key} style={{ background: bg, border: `1px solid ${border}`, borderRadius: 12, padding: '14px 12px', textAlign: 'center' }}>
-                <p style={{ fontSize: 26, fontWeight: 800, color, margin: '0 0 4px', lineHeight: 1, letterSpacing: -1 }}>{antarCounts[key as StatusAntar]}</p>
-                <p style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)', margin: 0 }}>{label}</p>
-              </div>
-            ))}
-          </div>
-
-          {/* 3 progress bars */}
-          {([
-            'BELUM_DIANTAR', 'SEDANG_DIANTAR', 'SUDAH_DIANTAR',
-          ] as const).map((key) => {
-            const { label, color, dot: bar } = STATUS_ANTAR_CONFIG[key]
-            const count  = antarCounts[key as StatusAntar]
-            const persen = totalAntar > 0 ? Math.round((count / totalAntar) * 100) : 0
-            return (
-              <div key={key} style={{ marginBottom: 18 }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <div style={{ width: 6, height: 6, borderRadius: '50%', background: bar }} />
-                    <span style={{ fontSize: 13, fontWeight: 600, color }}>{label}</span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--body)' }}>{count}</span>
-                    <span style={{ fontSize: 11, color: 'var(--muted)', minWidth: 38, textAlign: 'right' }}>({persen}%)</span>
-                  </div>
+          <dl className="grid grid-cols-2 gap-2.5">
+            {(Object.keys(STATUS_ANTAR_CONFIG) as StatusAntar[]).map((s) => {
+              const { label, color, bg, border } = STATUS_ANTAR_CONFIG[s]
+              return (
+                <div key={s} className="flex flex-col-reverse rounded-xl border px-3.5 py-2.5" style={{ background: bg, borderColor: border, color }}>
+                  <dt className="text-xs font-semibold">{label}</dt>
+                  <dd className="text-2xl font-extrabold">{jumlahAntar(s)}</dd>
                 </div>
-                <div style={{ height: 6, background: 'var(--surface-3)', borderRadius: 99, overflow: 'hidden' }}>
-                  <div style={{ height: '100%', width: `${persen}%`, background: bar, borderRadius: 99, transition: 'width 0.8s ease' }} />
-                </div>
-              </div>
-            )
-          })}
-        </div>
+              )
+            })}
+          </dl>
+          <p className="mt-3 text-xs text-muted">
+            {antar.length} jamaah siap diantar. {totalJamaah - antar.length} lainnya menunggu hewannya Siap Distribusi.
+          </p>
+        </section>
       </div>
     </div>
   )

@@ -1,17 +1,9 @@
 import { dataOrThrow, requirePageAccess } from '@/lib/access'
+import TanpaPeriode from '@/components/ui/TanpaPeriode'
 import StatusClient from './StatusClient'
 
-function NoPeriodeState() {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '60vh', gap: 12, textAlign: 'center', padding: 24 }}>
-      <p style={{ fontSize: 18, fontWeight: 700, color: 'var(--body)', margin: 0 }}>Tidak Ada Periode Aktif</p>
-      <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0 }}>Data akan muncul setelah periode aktif tersedia.</p>
-    </div>
-  )
-}
-
 export default async function StatusPage() {
-  const { supabase, workspaceId } = await requirePageAccess('status')
+  const { supabase, workspaceId, workspace, isSuperAdmin } = await requirePageAccess('status')
 
   const periodeAktif = dataOrThrow(await supabase
     .from('periode_qurban')
@@ -20,7 +12,7 @@ export default async function StatusPage() {
     .eq('status', 'aktif')
     .maybeSingle())
 
-  if (!periodeAktif) return <NoPeriodeState />
+  if (!periodeAktif) return <TanpaPeriode judul="Progres Sembelih" slug={workspace.slug} bisaBuat={isSuperAdmin} />
 
   const hewan = dataOrThrow(await supabase
     .from('hewan')

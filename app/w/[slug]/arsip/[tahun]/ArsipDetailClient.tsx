@@ -1,11 +1,15 @@
 'use client'
 
 import { useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { pesanError } from '@/lib/errors'
-import { Search, ChevronDown, ChevronUp, ArrowLeft, Archive, Phone, MapPin, Lock } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Lock, MapPin, Phone } from 'lucide-react'
+import { cocokJenis, type FilterJenis } from '@/lib/lapangan'
+import Modal from '@/components/ui/Modal'
+import Strip from '@/components/ui/Strip'
+import { KotakCari, PilihJenis } from '@/components/ui/kontrol'
+import { JUDUL, KARTU, LENCANA, TOMBOL } from '@/components/ui/gaya'
 import Link from 'next/link'
 import type { Hewan, Jamaah, Periode, Role } from '@/types'
 
@@ -22,15 +26,14 @@ export default function ArsipDetailClient({ periode, hewanList, jamaahList, user
   const router = useRouter()
   const [search, setSearch] = useState('')
   const [expandedId, setExpandedId] = useState<string | null>(null)
-  const [filterJenis, setFilterJenis] = useState<'SEMUA' | 'SAPI' | 'KAMBING'>('SEMUA')
+  const [filterJenis, setFilterJenis] = useState<FilterJenis>('SEMUA')
   const [showBukaKembali, setShowBukaKembali] = useState(false)
   const [saving, setSaving] = useState(false)
 
   const getJamaahFor = (idHewan: string) => jamaahList.filter((j) => j.id_hewan === idHewan)
 
   const filtered = hewanList.filter((h) => {
-    if (filterJenis === 'SAPI' && h.jenis_hewan !== 'SAPI') return false
-    if (filterJenis === 'KAMBING' && h.jenis_hewan !== 'KAMBING') return false
+    if (!cocokJenis(h, filterJenis)) return false
     if (!search.trim()) return true
     const q = search.toLowerCase()
     if (h.kode_resi.toLowerCase().includes(q)) return true
@@ -43,7 +46,7 @@ export default function ArsipDetailClient({ periode, hewanList, jamaahList, user
 
   const sapiCount = hewanList.filter((h) => h.jenis_hewan === 'SAPI').length
   const kambingCount = hewanList.filter((h) => h.jenis_hewan === 'KAMBING').length
-  const totalJamaah = jamaahList.length
+  const namaPeriode = periode.nama_event ?? `Qurban ${periode.tahun}`
 
   async function handleBukaKembali() {
     setSaving(true)
@@ -66,156 +69,75 @@ export default function ArsipDetailClient({ periode, hewanList, jamaahList, user
     }
   }
 
-  const G = {
-    input: {
-      width: '100%', background: 'var(--surface)',
-      border: '1px solid var(--border)', color: 'var(--heading)',
-      borderRadius: 10, padding: '10px 14px', fontSize: 13.5, outline: 'none',
-    } as React.CSSProperties,
-  }
-
   return (
-    <div className="animate-slide-up">
-
-      {/* Back + Header */}
-      <div style={{ marginBottom: 24 }}>
-        <Link href={`/w/${slug}/arsip`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--muted)', textDecoration: 'none', marginBottom: 16 }}>
-          <ArrowLeft size={14} /> Kembali ke Arsip
-        </Link>
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
-              <Archive size={16} color="var(--idle)" />
-              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--idle)', letterSpacing: '0.4px', textTransform: 'uppercase' }}>
-                Arsip {periode.tahun}
-              </span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, padding: '2px 8px', borderRadius: 6, background: 'var(--idle-soft)', color: 'var(--idle)', border: '1px solid var(--idle-line)' }}>
-                <Lock size={10} /> Read-only
-              </span>
-            </div>
-            <h1 style={{ fontSize: 24, fontWeight: 800, color: 'var(--heading)', margin: 0, letterSpacing: '-0.5px' }}>
-              {periode.nama_event ?? `Qurban ${periode.tahun}`}
-            </h1>
-            {periode.diarsipkan_pada && (
-              <p style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 5 }}>
-                Diarsipkan pada {new Date(periode.diarsipkan_pada).toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' })}
-              </p>
-            )}
-          </div>
-          {userRole === 'SUPER_ADMIN' && !adaPeriodeAktifLain && periode.status === 'arsip' && (
-            <button
-              onClick={() => setShowBukaKembali(true)}
-              style={{ padding: '8px 16px', background: 'var(--proses-soft)', border: '1px solid var(--proses-line)', borderRadius: 10, color: 'var(--proses)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}
-            >
-              Buka Kembali Arsip
-            </button>
-          )}
+    <div className="animate-slide-up space-y-3">
+      <Link href={`/w/${slug}/arsip`} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary-text">
+        <ArrowLeft size={16} aria-hidden /> Kembali ke Arsip
+      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className={JUDUL}>{namaPeriode}</h1>
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
+            <span className={`${LENCANA} border-(--idle-line) bg-(--idle-soft) text-(--idle)`}><Lock size={12} aria-hidden /> Hanya lihat</span>
+            {periode.diarsipkan_pada && <>Diarsipkan {new Date(periode.diarsipkan_pada).toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' })}</>}
+          </p>
         </div>
-      </div>
-
-      {/* Stats summary */}
-      <div className="grid grid-cols-1 sm:grid-cols-3" style={{ gap: 12, marginBottom: 22 }}>
-        {[
-          { label: 'Sapi', value: sapiCount, color: 'var(--idle)' },
-          { label: 'Kambing', value: kambingCount, color: 'var(--primary-text)' },
-          { label: 'Total Jamaah', value: totalJamaah, color: 'var(--idle)' },
-        ].map(({ label, value, color }) => (
-          <div key={label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: '14px 18px', textAlign: 'center' }}>
-            <p style={{ fontSize: 28, fontWeight: 800, color, margin: 0, lineHeight: 1 }}>{value}</p>
-            <p style={{ fontSize: 12, color: 'var(--muted)', margin: '6px 0 0', fontWeight: 600 }}>{label}</p>
-          </div>
-        ))}
-      </div>
-
-      {/* Search + Filter */}
-      <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
-        <div style={{ flex: 1, minWidth: 200, position: 'relative' }}>
-          <Search size={14} style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)', pointerEvents: 'none' }} />
-          <input value={search} onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari kode resi, nama, alamat, no HP..."
-            style={{ ...G.input, paddingLeft: 40 }} />
-        </div>
-        {(['SEMUA', 'SAPI', 'KAMBING'] as const).map((f) => (
-          <button key={f} onClick={() => setFilterJenis(f)} style={{
-            padding: '8px 16px', borderRadius: 10, fontSize: 13, fontWeight: 600, cursor: 'pointer',
-            background: filterJenis === f ? 'var(--surface-3)' : 'var(--surface)',
-            border: filterJenis === f ? '1px solid var(--border-strong)' : '1px solid var(--border)',
-            color: filterJenis === f ? 'var(--body)' : 'var(--muted)',
-          }}>{f}</button>
-        ))}
-      </div>
-
-      {/* Hewan cards — read-only */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {filtered.length === 0 && (
-          <p style={{ textAlign: 'center', color: 'var(--muted)', paddingTop: 40, fontSize: 14 }}>Tidak ada data ditemukan</p>
+        {userRole === 'SUPER_ADMIN' && !adaPeriodeAktifLain && periode.status === 'arsip' && (
+          <button type="button" onClick={() => setShowBukaKembali(true)} className={TOMBOL.peringatan}>Buka Kembali Arsip</button>
         )}
+      </div>
+
+      <Strip data={[
+        { label: 'Total', nilai: hewanList.length },
+        { label: 'Sapi', nilai: sapiCount },
+        { label: 'Kambing', nilai: kambingCount },
+        { label: 'Jamaah', nilai: jamaahList.length },
+      ]} />
+
+      <div className="flex flex-col gap-2 lg:flex-row">
+        <KotakCari label="Cari kode, nama, alamat, atau no. HP" nilai={search} onUbah={setSearch} />
+        <PilihJenis nilai={filterJenis} onPilih={setFilterJenis} jumlah={(f) => hewanList.filter((h) => cocokJenis(h, f)).length} />
+      </div>
+
+      {filtered.length === 0 && <p className={`${KARTU} px-4 py-10 text-center text-sm text-muted`}>Tidak ada data ditemukan</p>}
+      <ul className="space-y-2">
         {filtered.map((h) => {
           const jList = getJamaahFor(h.id)
           const isOpen = expandedId === h.id
           return (
-            <div key={h.id} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, overflow: 'hidden' }}>
-              <button
-                onClick={() => setExpandedId(isOpen ? null : h.id)}
-                style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', gap: 12 }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--body)', fontFamily: 'monospace' }}>{h.kode_resi}</span>
-                  <span style={{ fontSize: 12, padding: '2px 8px', borderRadius: 6, background: 'var(--idle-soft)', color: 'var(--idle)', border: '1px solid var(--idle-line)', fontWeight: 600 }}>{h.jenis_hewan}</span>
-                  <span style={{ fontSize: 12, color: 'var(--muted)' }}>{jList.length} jamaah</span>
-                </div>
-                {isOpen ? <ChevronUp size={16} color="var(--muted)" /> : <ChevronDown size={16} color="var(--muted)" />}
+            <li key={h.id} className={KARTU}>
+              <button type="button" aria-expanded={isOpen} aria-controls={`arsip-${h.id}`} onClick={() => setExpandedId(isOpen ? null : h.id)}
+                className="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-2xl px-4 text-left">
+                <span className="font-mono text-[15px] font-extrabold text-heading">{h.kode_resi}</span>
+                <span className="text-xs text-muted">{h.jenis_hewan === 'SAPI' ? 'Sapi' : 'Kambing'} · {jList.length} jamaah</span>
+                <ChevronDown size={16} aria-hidden className={`ml-auto text-muted transition-transform ${isOpen ? 'rotate-180' : ''}`} />
               </button>
               {isOpen && (
-                <div style={{ borderTop: '1px solid var(--border)', padding: '12px 18px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <ol id={`arsip-${h.id}`} className="space-y-2.5 border-t border-line px-4 py-3">
                   {jList.map((j, idx) => (
-                    <div key={j.id} style={{ padding: '10px 14px', background: 'var(--surface)', borderRadius: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', minWidth: 20 }}>{idx + 1}.</span>
-                        <span style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--body)' }}>{j.nama_lengkap}</span>
-                        {j.atas_nama && <span style={{ fontSize: 12, color: 'var(--muted)' }}>a/n {j.atas_nama}</span>}
-                      </div>
-                      <div style={{ paddingLeft: 28, display: 'flex', flexWrap: 'wrap', gap: '4px 16px' }}>
-                        {j.no_hp && (
-                          <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: 'var(--muted)' }}>
-                            <Phone size={11} /> {j.no_hp}
-                          </span>
-                        )}
-                        {j.alamat_lengkap && (
-                          <span style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, color: 'var(--muted)' }}>
-                            <MapPin size={11} /> {j.alamat_lengkap}
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                    <li key={j.id}>
+                      <p className="text-sm font-semibold text-heading">{idx + 1}. {j.nama_lengkap}</p>
+                      {j.atas_nama && <p className="text-xs text-muted">a.n. {j.atas_nama}</p>}
+                      {j.no_hp && <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted"><Phone size={12} aria-hidden /> {j.no_hp}</p>}
+                      {j.alamat_lengkap && <p className="mt-0.5 flex items-start gap-1.5 text-xs text-muted"><MapPin size={12} aria-hidden className="mt-0.5 flex-shrink-0" /> {j.alamat_lengkap}</p>}
+                    </li>
                   ))}
-                  {jList.length === 0 && (
-                    <p style={{ fontSize: 12.5, color: 'var(--muted)', textAlign: 'center', padding: '8px 0' }}>Tidak ada jamaah tercatat</p>
-                  )}
-                </div>
+                  {jList.length === 0 && <li className="text-center text-sm text-muted">Tidak ada jamaah tercatat</li>}
+                </ol>
               )}
-            </div>
+            </li>
           )
         })}
-      </div>
+      </ul>
 
-      {/* Modal Buka Kembali — pakai createPortal agar tidak terjebak layout overflow */}
-      {showBukaKembali && createPortal(
-        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, background: 'var(--overlay)', backdropFilter: 'blur(4px)' }}>
-          <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 20, padding: 28, maxWidth: 420, width: '100%', boxShadow: 'var(--shadow-modal)' }}>
-            <h3 style={{ fontSize: 16, fontWeight: 800, color: 'var(--heading)', margin: '0 0 12px' }}>Buka Kembali Arsip?</h3>
-            <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6, marginBottom: 20 }}>
-              Periode <strong style={{ color: 'var(--proses)' }}>{periode.nama_event ?? `Qurban ${periode.tahun}`}</strong> akan dijadikan periode aktif kembali. Semua data akan bisa diedit lagi.
-            </p>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button onClick={() => setShowBukaKembali(false)} style={{ flex: 1, padding: '10px 0', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, color: 'var(--muted)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Batal</button>
-              <button onClick={handleBukaKembali} disabled={saving} style={{ flex: 1, padding: '10px 0', background: 'var(--proses-soft)', border: '1px solid var(--proses-line)', borderRadius: 10, color: 'var(--proses)', fontSize: 13, fontWeight: 700, cursor: saving ? 'not-allowed' : 'pointer' }}>
-                {saving ? 'Membuka...' : 'Ya, Buka Kembali'}
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
+      {showBukaKembali && (
+        <Modal judul="Buka Kembali Arsip?" onClose={() => setShowBukaKembali(false)}
+          kaki={<>
+            <button type="button" onClick={() => setShowBukaKembali(false)} className={TOMBOL.sekunder}>Batal</button>
+            <button type="button" onClick={handleBukaKembali} disabled={saving} className={TOMBOL.peringatan}>{saving ? 'Membuka...' : 'Ya, Buka Kembali'}</button>
+          </>}>
+          <p className="text-sm">Periode <strong>{namaPeriode}</strong> akan menjadi periode aktif lagi, dan semua datanya bisa diubah.</p>
+        </Modal>
       )}
     </div>
   )

@@ -12,9 +12,12 @@ interface Props {
   onChange: (value: string) => void
   options: SelectOption[]
   placeholder?: string
+  id?: string
+  /** Nama untuk pembaca layar; nilai terpilih ikut dibacakan */
+  label?: string
 }
 
-export function CustomSelect({ value, onChange, options, placeholder = '— Pilih —' }: Props) {
+export function CustomSelect({ value, onChange, options, placeholder = '— Pilih —', id, label }: Props) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const selected = options.find((o) => o.value === value)
@@ -29,15 +32,17 @@ export function CustomSelect({ value, onChange, options, placeholder = '— Pili
   }, [open])
 
   return (
-    <div ref={ref} style={{ position: 'relative' }}>
+    <div ref={ref} style={{ position: 'relative', minWidth: 0 }}>
       {/* Trigger button */}
       <button
+        id={id}
         type="button"
+        aria-label={label && `${label}: ${selected?.label ?? placeholder}`}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={(e) => { if (open && e.key === 'Escape') { e.stopPropagation(); setOpen(false) } }}
-        className="min-h-[44px] text-base sm:text-sm"
+        className="min-h-[44px] text-sm"
         style={{
           width: '100%',
           background: 'var(--surface)',
@@ -75,8 +80,10 @@ export function CustomSelect({ value, onChange, options, placeholder = '— Pili
           style={{
             position: 'absolute',
             top: 'calc(100% + 6px)',
-            left: 0,
             right: 0,
+            minWidth: '100%',
+            width: 'max-content',
+            maxWidth: 'max(100%, 15rem)',
             background: 'var(--surface)',
             border: '1px solid var(--border-strong)',
             borderRadius: 10,

@@ -1,9 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { Building2, Plus, Trash2, Edit2, X, ShieldCheck, Truck, Pencil } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { Check, Copy, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import ModalPortal from '@/components/ui/ModalPortal'
+import Modal from '@/components/ui/Modal'
+import ThemeToggle from '@/components/ui/ThemeToggle'
+import TabKelola from '@/components/dashboard/TabKelola'
+import { Isian, salin } from '@/components/ui/kontrol'
+import { JUDUL, KARTU, TOMBOL } from '@/components/ui/gaya'
 import { pesanError } from '@/lib/errors'
 import type { WorkspacePermissions as Permissions } from '@/lib/permissions'
 import type { Kurir } from '@/types'
@@ -29,21 +34,11 @@ const PAGES_CFG: { key: keyof Permissions; label: string; hasVisitor: boolean }[
   { key:'manajemen_anggota', label:'Manajemen Anggota',  hasVisitor:false },
 ]
 
-const G = {
-  card:  { background:'var(--surface)', border:'1px solid var(--border)', borderRadius:'1.125rem', overflow:'hidden' } as React.CSSProperties,
-  modal: { background:'var(--surface)', border:'1px solid var(--border)', borderRadius:24, width:'100%', maxWidth:520, boxShadow: 'var(--shadow-modal)' } as React.CSSProperties,
-  input: { width:'100%', background:'var(--surface)', border:'1px solid var(--border)', color:'var(--heading)', borderRadius:10, padding:'10px 14px', fontSize:13.5, outline:'none' } as React.CSSProperties,
-  overlay: { position:'fixed', inset:0, background:'var(--overlay)', backdropFilter:'blur(10px)', zIndex:9999, display:'flex', overflowY:'auto', padding:'24px 16px' } as React.CSSProperties,
-}
-
-// Dot radio button untuk tabel permissions
-function RadioDot({ active, color }: { active: boolean; color: string }) {
-  return (
-    <div style={{ width:22, height:22, borderRadius:'50%', border:`2px solid ${active ? color : 'var(--border-strong)'}`, background: active ? `color-mix(in srgb, ${color} 20%, transparent)` : 'transparent', cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center' }}>
-      {active && <div style={{ width:8, height:8, borderRadius:'50%', background:color }} />}
-    </div>
-  )
-}
+const TINGKAT = [
+  { nilai: 'none', label: 'Tidak Ada', warna: 'text-gagal' },
+  { nilai: 'visitor', label: 'Lihat', warna: 'text-(--proses)' },
+  { nilai: 'full', label: 'Penuh', warna: 'text-primary-text' },
+] as const
 
 // ── RoleModal ──────────────────────────────────────────────────────────────────
 function RoleModal({ role, onClose, onSave }: {
@@ -70,110 +65,125 @@ function RoleModal({ role, onClose, onSave }: {
   }
 
   return (
-    <ModalPortal>
-      <div style={G.overlay} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-        <div style={{ ...G.modal, margin:'auto' }}>
-          <div style={{ padding:'22px 26px 18px', borderBottom:'1px solid var(--border)', display:'flex', alignItems:'center', justifyContent:'space-between' }}>
-            <h2 style={{ fontSize:16, fontWeight:800, color:'var(--heading)', margin:0 }}>
-              {isEdit ? 'Edit Role' : 'Buat Role Baru'}
-            </h2>
-            <button onClick={onClose} style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:10, width:34, height:34, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:'var(--muted)' }}>
-              <X size={15} />
-            </button>
-          </div>
-
-          <div style={{ padding:'20px 26px', display:'flex', flexDirection:'column', gap:20 }}>
-            <div>
-              <label style={{ display:'block', fontSize:11, fontWeight:700, color:'var(--muted)', letterSpacing:'0.8px', textTransform:'uppercase', marginBottom:8 }}>Nama Role</label>
-              <input value={nama} onChange={(e) => setNama(e.target.value)} placeholder="contoh: Kurir, Panitia Utama..." style={G.input} />
-            </div>
-
-            <div>
-              <label style={{ display:'block', fontSize:11, fontWeight:700, color:'var(--muted)', letterSpacing:'0.8px', textTransform:'uppercase', marginBottom:12 }}>Akses Halaman</label>
-
-              {/* Mobile compact */}
-              <div className="sm:hidden" style={{ borderRadius:12, border:'1px solid var(--border)', overflow:'hidden' }}>
-                <div style={{ display:'grid', gridTemplateColumns:'1fr 55px 55px 55px', padding:'8px 12px', background:'var(--surface)', borderBottom:'1px solid var(--border)' }}>
-                  {([['Halaman','left'],['T.Ada','center'],['Lihat','center'],['Full','center']] as const).map(([h, align]) => (
-                    <span key={h} style={{ fontSize:10, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', textAlign: align }}>{h}</span>
-                  ))}
-                </div>
-                {PAGES_CFG.map(({ key, label, hasVisitor }, idx) => {
-                  const cur = perms[key]
-                  return (
-                    <div key={key} style={{ display:'grid', gridTemplateColumns:'1fr 55px 55px 55px', padding:'10px 12px', alignItems:'center', borderBottom: idx < PAGES_CFG.length-1 ? '1px solid var(--border)' : 'none', background: idx%2===0 ? 'transparent' : 'var(--surface)' }}>
-                      <span style={{ fontSize:12, color:'var(--body)', fontWeight:500, paddingRight:4 }}>{label}</span>
-                      <div style={{ display:'flex', justifyContent:'center' }} onClick={() => setPerms((p) => ({ ...p, [key]:'none' }))}>
-                        <RadioDot active={cur==='none'} color="var(--gagal)" />
-                      </div>
-                      <div style={{ display:'flex', justifyContent:'center' }}>
-                        {hasVisitor
-                          ? <div onClick={() => setPerms((p) => ({ ...p, [key]:'visitor' }))}><RadioDot active={cur==='visitor'} color="var(--proses)" /></div>
-                          : <span style={{ fontSize:11, color:'var(--muted)', display:'block', textAlign:'center' }}>—</span>}
-                      </div>
-                      <div style={{ display:'flex', justifyContent:'center' }} onClick={() => setPerms((p) => ({ ...p, [key]:'full' }))}>
-                        <RadioDot active={cur==='full'} color="var(--primary-text)" />
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-
-              {/* Desktop tabel */}
-              <div className="hidden sm:block" style={{ borderRadius:12, border:'1px solid var(--border)', overflowX:'auto', WebkitOverflowScrolling:'touch' }}>
-               <div style={{ minWidth:380 }}>
-                <div style={{ display:'grid', gridTemplateColumns:'1fr 90px 90px 90px', padding:'8px 14px', background:'var(--surface)', borderBottom:'1px solid var(--border)' }}>
-                  {['Halaman','Tidak Ada','Lihat Saja','Full'].map((h) => (
-                    <span key={h} style={{ fontSize:10, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', textAlign: h==='Halaman' ? 'left' : 'center' }}>{h}</span>
-                  ))}
-                </div>
-                {PAGES_CFG.map(({ key, label, hasVisitor }, idx) => {
-                  const cur = perms[key]
-                  return (
-                    <div key={key} style={{ display:'grid', gridTemplateColumns:'1fr 90px 90px 90px', padding:'11px 14px', alignItems:'center', borderBottom: idx < PAGES_CFG.length-1 ? '1px solid var(--border)' : 'none', background: idx%2===0 ? 'transparent' : 'var(--surface)' }}>
-                      <span style={{ fontSize:13, color:'var(--body)', fontWeight:500 }}>{label}</span>
-                      <div style={{ display:'flex', justifyContent:'center' }} onClick={() => setPerms((p) => ({ ...p, [key]:'none' }))}>
-                        <RadioDot active={cur==='none'} color="var(--gagal)" />
-                      </div>
-                      <div style={{ display:'flex', justifyContent:'center' }}>
-                        {hasVisitor
-                          ? <div onClick={() => setPerms((p) => ({ ...p, [key]:'visitor' }))}><RadioDot active={cur==='visitor'} color="var(--proses)" /></div>
-                          : <span style={{ fontSize:11, color:'var(--muted)', textAlign:'center' }}>—</span>}
-                      </div>
-                      <div style={{ display:'flex', justifyContent:'center' }} onClick={() => setPerms((p) => ({ ...p, [key]:'full' }))}>
-                        <RadioDot active={cur==='full'} color="var(--primary-text)" />
-                      </div>
-                    </div>
-                  )
-                })}
-               </div>
-              </div>
-
-              <p style={{ fontSize:11, color:'var(--muted)', marginTop:8, lineHeight:1.6 }}>
-                <span style={{ color:'var(--gagal)' }}>● T.Ada</span> — tersembunyi dari sidebar &nbsp;·&nbsp;
-                <span style={{ color:'var(--proses)' }}>● Lihat</span> — bisa masuk, tidak bisa ubah &nbsp;·&nbsp;
-                <span style={{ color:'var(--primary-text)' }}>● Full</span> — akses penuh
-              </p>
-            </div>
-          </div>
-
-          <div style={{ padding:'16px 26px', borderTop:'1px solid var(--border)', display:'flex', gap:10 }}>
-            <button onClick={onClose} style={{ flex:1, padding:11, background:'var(--surface)', border:'1px solid var(--border)', borderRadius:12, color:'var(--body)', fontSize:13.5, fontWeight:600, cursor:'pointer' }}>Batal</button>
-            <button onClick={handleSave} disabled={saving} style={{ flex:1, padding:11, background:'var(--primary-solid)', border:'none', borderRadius:12, color:'white', fontSize:13.5, fontWeight:700, cursor:'pointer', opacity: saving ? 0.6 : 1 }}>
-              {saving ? 'Menyimpan...' : (isEdit ? 'Simpan Perubahan' : 'Buat Role')}
-            </button>
-          </div>
+    <Modal kunci judul={isEdit ? 'Edit Role' : 'Buat Role Baru'} lebar="max-w-lg" onClose={onClose}
+      kaki={<>
+        <button type="button" onClick={onClose} className={TOMBOL.sekunder}>Batal</button>
+        <button type="button" onClick={handleSave} disabled={saving} className={TOMBOL.utama}>
+          {saving ? 'Menyimpan...' : (isEdit ? 'Simpan Perubahan' : 'Buat Role')}
+        </button>
+      </>}>
+      <Isian label="Nama Role" value={nama} onChange={(e) => setNama(e.target.value)} placeholder="contoh: Kurir, Panitia Utama" />
+      <h3 className="mb-1.5 mt-4 text-sm font-semibold text-body">Akses Halaman</h3>
+      <div className="overflow-hidden rounded-xl border border-line">
+        <div aria-hidden className="grid grid-cols-[1fr_repeat(3,3.75rem)] items-center border-b border-line bg-surface-2 py-2 pl-3 text-xs font-bold sm:grid-cols-[1fr_repeat(3,5rem)]">
+          <span className="text-body">Halaman</span>
+          {TINGKAT.map(({ label, warna }) => <span key={label} className={`text-center ${warna}`}>{label}</span>)}
         </div>
+        {PAGES_CFG.map(({ key, label, hasVisitor }) => (
+          <fieldset key={key} className="border-b border-line last:border-b-0">
+            <legend className="sr-only">{label}</legend>
+            <div className="grid grid-cols-[1fr_repeat(3,3.75rem)] items-center pl-3 sm:grid-cols-[1fr_repeat(3,5rem)]">
+              <span aria-hidden className="text-sm text-body">{label}</span>
+              {TINGKAT.map(({ nilai, label: tingkat }) => nilai === 'visitor' && !hasVisitor
+                ? <span key={nilai} aria-hidden className="text-center text-sm text-muted">-</span>
+                : (
+                  <label key={nilai} htmlFor={`izin-${key}-${nilai}`} className="flex min-h-11 cursor-pointer items-center justify-center hover:bg-surface-2">
+                    <span className="sr-only">{tingkat}</span>
+                    <input id={`izin-${key}-${nilai}`} type="radio" name={`izin-${key}`} checked={perms[key] === nilai}
+                      onChange={() => setPerms((p) => ({ ...p, [key]: nilai }))} className="h-5 w-5 cursor-pointer accent-(--primary-solid)" />
+                  </label>
+                ))}
+            </div>
+          </fieldset>
+        ))}
       </div>
-    </ModalPortal>
+      <p className="mt-2 text-xs text-muted">Tidak Ada: menu disembunyikan. Lihat: bisa membuka, tidak bisa mengubah. Penuh: bisa mengubah data.</p>
+    </Modal>
+  )
+}
+
+// ── Info masjid ────────────────────────────────────────────────────────────────
+function InfoMasjid({ workspace }: { workspace: Workspace }) {
+  const router = useRouter()
+  const [nama, setNama]         = useState(workspace.nama)
+  const [saving, setSaving]     = useState(false)
+  const [tersalin, setTersalin] = useState(false)
+  const berubah = nama.trim() !== workspace.nama
+
+  async function handleSimpanNama() {
+    if (!berubah || saving) return
+    if (nama.trim().length < 3) { toast.error('Nama masjid minimal 3 huruf'); return }
+    setSaving(true)
+    try {
+      const res  = await fetch('/api/workspace', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nama: nama.trim() }) })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error)
+      setNama(data.nama)
+      toast.success('Nama masjid diperbarui')
+      router.refresh() // nama di header dan sidebar
+    } catch (e) { toast.error(pesanError(e, 'Gagal mengganti nama masjid')) }
+    finally { setSaving(false) }
+  }
+
+  async function handleSalin() {
+    if (!await salin(`${window.location.origin}/tracking`)) return
+    setTersalin(true)
+    setTimeout(() => setTersalin(false), 2000)
+  }
+
+  return (
+    <div className="space-y-3">
+      <section className={`${KARTU} flex flex-col gap-3 p-4 sm:flex-row sm:items-end`}>
+        <div className="flex-1">
+          <Isian label="Nama Masjid" value={nama} maxLength={255} onChange={(e) => setNama(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') handleSimpanNama() }} />
+        </div>
+        <button type="button" onClick={handleSimpanNama} disabled={!berubah || saving} className={TOMBOL.utama}>{saving ? 'Menyimpan...' : 'Simpan Nama'}</button>
+      </section>
+
+      <section className={`${KARTU} flex flex-col gap-3 p-4 sm:flex-row sm:items-center`}>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold text-body">Link Tracking Publik</h2>
+          <p className="mt-0.5 text-sm text-muted">Bagikan ke jamaah. Mereka membukanya lalu memasukkan kode tracking masing-masing.</p>
+        </div>
+        <button type="button" onClick={handleSalin} className={`${TOMBOL.sekunder} sm:min-w-52`}>
+          {tersalin ? <Check size={16} aria-hidden /> : <Copy size={16} aria-hidden />}
+          <span aria-live="polite">{tersalin ? 'Tersalin!' : 'Salin Link Tracking'}</span>
+        </button>
+      </section>
+
+      <section className={`${KARTU} flex flex-col gap-3 p-4 sm:flex-row sm:items-center`}>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold text-body">Tema Tampilan</h2>
+          <p className="mt-0.5 text-sm text-muted">Terang atau gelap, tersimpan di perangkat ini saja.</p>
+        </div>
+        <div className="rounded-xl border border-line-strong sm:min-w-52"><ThemeToggle denganLabel /></div>
+      </section>
+
+      <details className={`${KARTU} px-4`}>
+        <summary className="flex min-h-12 cursor-pointer items-center text-sm font-semibold text-body">Info Teknis</summary>
+        <dl className="pb-3 text-sm">
+          {[
+            ['ID Workspace', workspace.id],
+            ['Slug (URL)', workspace.slug],
+            ['URL Dashboard', `/w/${workspace.slug}`],
+            ['Dibuat', new Date(workspace.created_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' })],
+          ].map(([label, nilai]) => (
+            <div key={label} className="flex flex-col border-t border-line py-2 sm:flex-row sm:justify-between sm:gap-4">
+              <dt className="text-muted">{label}</dt>
+              <dd className="break-all font-medium text-body">{nilai}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
+    </div>
   )
 }
 
 // ── PengaturanClient ───────────────────────────────────────────────────────────
-export default function PengaturanClient({ workspace, roles: initialRoles, kurirList: initialKurirList }: {
-  workspace: Workspace; roles: WorkspaceRole[]; kurirList: Kurir[]
+export default function PengaturanClient({ tab, workspace, roles: initialRoles, kurirList: initialKurirList }: {
+  tab: 'info' | 'role' | 'kurir'; workspace: Workspace; roles: WorkspaceRole[]; kurirList: Kurir[]
 }) {
-  const [tab, setTab]             = useState<'info'|'roles'|'kurir'>('info')
   const [roles, setRoles]         = useState<WorkspaceRole[]>(initialRoles)
   const [modalRole, setModalRole] = useState<Partial<WorkspaceRole> | null>(null)
   const [showModal, setShowModal] = useState(false)
@@ -199,7 +209,7 @@ export default function PengaturanClient({ workspace, roles: initialRoles, kurir
       if (!res.ok) throw new Error(data.error)
       setRoles((p) => p.filter((x) => x.id !== r.id))
       toast.success(`Role "${r.nama}" dihapus`)
-    } catch (e) { toast.error(pesanError(e, 'Gagal menyimpan role')) }
+    } catch (e) { toast.error(pesanError(e, 'Gagal menghapus role')) }
     finally { setDeleting(null) }
   }
 
@@ -225,9 +235,7 @@ export default function PengaturanClient({ workspace, roles: initialRoles, kurir
     setSavingKurir(true)
     try {
       const method = editKurir ? 'PATCH' : 'POST'
-      const body: Record<string, string> = { nama: kurirNama.trim() }
-      if (editKurir) body.id = editKurir.id
-      if (kurirHp.trim()) body.no_hp = kurirHp.trim()
+      const body = { id: editKurir?.id, nama: kurirNama.trim(), no_hp: kurirHp.trim() }
       const res  = await fetch('/api/kurir', { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)
@@ -255,196 +263,80 @@ export default function PengaturanClient({ workspace, roles: initialRoles, kurir
     finally { setDeletingKurir(null) }
   }
 
-  const tabStyle = (active: boolean): React.CSSProperties => ({
-    padding:'8px 18px', borderRadius:10, fontSize:13, fontWeight:600, cursor:'pointer',
-    background: active ? 'var(--primary-soft)' : 'transparent',
-    color: active ? 'var(--primary-text)' : 'var(--muted)',
-    border: active ? '1px solid var(--primary-line)' : '1px solid transparent',
-  })
+  const daftarKosong = (teks: string) => <p className={`${KARTU} px-4 py-10 text-center text-sm text-muted`}>{teks}</p>
+  const barisDaftar = 'flex items-center gap-2 border-b border-line py-2 pl-4 pr-2 last:border-b-0'
 
   return (
-    <div className="animate-slide-up">
-      <div style={{ marginBottom:24 }}>
-        <h1 style={{ fontSize:26, fontWeight:800, color:'var(--heading)', letterSpacing:'-0.5px', margin:0 }}>Pengaturan</h1>
-        <p style={{ fontSize:13, color:'var(--muted)', marginTop:6 }}>{workspace.nama}</p>
-      </div>
+    <div className="animate-slide-up space-y-4">
+      <TabKelola aktif={tab} slug={workspace.slug} />
+      <h1 className={JUDUL}>Pengaturan</h1>
 
-      {/* Tabs — 3-col equal-width grid mobile, flex row desktop */}
-      <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-2 mb-6">
-        <button onClick={() => setTab('info')}
-          style={{ ...tabStyle(tab==='info'), textAlign:'center', padding:'8px 6px', fontSize:12 }}>
-          Info Workspace
-        </button>
-        <button onClick={() => setTab('roles')}
-          style={{ ...tabStyle(tab==='roles'), textAlign:'center', padding:'8px 6px', fontSize:12 }}>
-          Manajemen Role
-        </button>
-        <button onClick={() => setTab('kurir')}
-          style={{ ...tabStyle(tab==='kurir'), textAlign:'center', padding:'8px 6px', fontSize:12 }}>
-          Manajemen Kurir
-        </button>
-      </div>
+      {tab === 'info' && <InfoMasjid key={workspace.nama} workspace={workspace} />}
 
-      {/* Tab: Info */}
-      {tab === 'info' && (
-        <div style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:'1.125rem', padding:24 }}>
-          <div style={{ display:'flex', alignItems:'center', gap:14, marginBottom:24 }}>
-            <div style={{ width:48, height:48, borderRadius:14, background:'var(--primary-soft)', border:'1px solid var(--primary-line)', display:'flex', alignItems:'center', justifyContent:'center' }}>
-              <Building2 size={22} color="var(--primary-text)" />
-            </div>
-            <div>
-              <p style={{ fontSize:18, fontWeight:800, color:'var(--heading)', margin:0 }}>{workspace.nama}</p>
-              <p style={{ fontSize:12, color:'var(--muted)', marginTop:2 }}>ID: {workspace.id}</p>
-            </div>
-          </div>
-          {[
-            { label:'Nama Workspace', value: workspace.nama },
-            { label:'Slug (URL)',      value: workspace.slug },
-            { label:'URL Dashboard',   value: `/w/${workspace.slug}` },
-            { label:'Dibuat', value: workspace.created_at ? new Date(workspace.created_at).toLocaleDateString('id-ID',{day:'2-digit',month:'long',year:'numeric'}) : '-' },
-          ].map(({ label, value }) => (
-            <div key={label} style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:'12px 0', borderBottom:'1px solid var(--border)' }}>
-              <span style={{ fontSize:13, color:'var(--muted)', fontWeight:500 }}>{label}</span>
-              <span style={{ fontSize:13, color:'var(--body)', fontWeight:600, fontFamily: label.includes('URL')||label.includes('Slug') ? 'monospace' : undefined }}>{value}</span>
-            </div>
-          ))}
+      {tab === 'role' && <>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted">{roles.length} role tersedia</p>
+          <button type="button" onClick={() => { setModalRole({}); setShowModal(true) }} className={TOMBOL.utama}><Plus size={16} aria-hidden /> Buat Role Baru</button>
         </div>
-      )}
-
-      {/* Tab: Roles */}
-      {tab === 'roles' && (
-        <div>
-          <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16 }}>
-            <p style={{ fontSize:13, color:'var(--muted)', margin:0 }}>{roles.length} role tersedia</p>
-            <button onClick={() => { setModalRole({}); setShowModal(true) }}
-              style={{ display:'flex', alignItems:'center', gap:7, padding:'8px 16px', background:'var(--primary-solid)', border:'none', borderRadius:10, color:'white', fontSize:13, fontWeight:700, cursor:'pointer' }}>
-              <Plus size={14} /> Buat Role Baru
-            </button>
-          </div>
-
-          <div style={G.card}>
-            {roles.length === 0 && (
-              <div style={{ padding:'48px 0', textAlign:'center' }}>
-                <p style={{ fontSize:14, color:'var(--muted)', margin:0 }}>Belum ada role</p>
-              </div>
-            )}
-            {roles.map((r, idx) => {
-              const fullCount    = Object.values(r.permissions).filter((v) => v==='full').length
-              const visitorCount = Object.values(r.permissions).filter((v) => v==='visitor').length
+        {roles.length === 0 ? daftarKosong('Belum ada role') : (
+          <ul className={KARTU}>
+            {roles.map((r) => {
+              const izin = Object.values(r.permissions)
               return (
-                <div key={r.id} style={{ display:'flex', alignItems:'center', gap:14, padding:'16px 22px', borderBottom: idx < roles.length-1 ? '1px solid var(--border)' : 'none' }}>
-                  <div style={{ width:38, height:38, borderRadius:12, background: r.is_super_admin ? 'var(--idle-soft)' : 'var(--primary-soft)', border:`1px solid ${r.is_super_admin ? 'var(--idle-line)' : 'var(--primary-line)'}`, display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
-                    <ShieldCheck size={17} color={r.is_super_admin ? 'var(--idle)' : 'var(--primary-text)'} />
-                  </div>
-                  <div style={{ flex:1, minWidth:0 }}>
-                    <p style={{ fontSize:14, fontWeight:600, color:'var(--heading)', margin:0 }}>{r.nama}</p>
-                    <p style={{ fontSize:11.5, color:'var(--muted)', marginTop:2 }}>
-                      {fullCount} full · {visitorCount} lihat saja{r.is_super_admin && ' · Role sistem'}
+                <li key={r.id} className={barisDaftar}>
+                  <div className="min-w-0 flex-1 py-1">
+                    <p className="text-sm font-semibold text-heading">{r.nama}</p>
+                    <p className="text-xs text-muted">
+                      {izin.filter((v) => v === 'full').length} penuh · {izin.filter((v) => v === 'visitor').length} lihat saja{r.is_super_admin && ' · Role sistem'}
                     </p>
                   </div>
-                  {!r.is_super_admin && (
-                    <div style={{ display:'flex', gap:6 }}>
-                      <button onClick={() => { setModalRole(r); setShowModal(true) }}
-                        style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:8, padding:'6px 10px', cursor:'pointer', color:'var(--muted)', display:'flex', alignItems:'center', gap:5, fontSize:12 }}>
-                        <Edit2 size={12} /> Edit
-                      </button>
-                      <button onClick={() => handleDelete(r)} disabled={deleting === r.id}
-                        style={{ background:'var(--gagal-soft)', border:'1px solid var(--gagal-line)', borderRadius:8, padding:'6px 10px', cursor:'pointer', color:'var(--gagal)', display:'flex', alignItems:'center', gap:5, fontSize:12, opacity: deleting===r.id ? 0.5 : 1 }}>
-                        <Trash2 size={12} /> Hapus
-                      </button>
-                    </div>
-                  )}
-                </div>
+                  {!r.is_super_admin && <>
+                    <button type="button" onClick={() => { setModalRole(r); setShowModal(true) }} aria-label={`Edit role ${r.nama}`} className={`${TOMBOL.sekunder} px-3`}><Pencil size={15} aria-hidden /><span className="hidden sm:inline">Edit</span></button>
+                    <button type="button" onClick={() => handleDelete(r)} disabled={deleting === r.id} aria-label={`Hapus role ${r.nama}`} className={`${TOMBOL.bahayaLembut} px-3`}><Trash2 size={15} aria-hidden /><span className="hidden sm:inline">Hapus</span></button>
+                  </>}
+                </li>
               )
             })}
-          </div>
+          </ul>
+        )}
+      </>}
+
+      {tab === 'kurir' && <>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted">Pilihan pengantar di halaman Pengantaran</p>
+          <button type="button" onClick={() => openKurirModal()} className={TOMBOL.utama}><Plus size={16} aria-hidden /> Tambah Kurir</button>
         </div>
-      )}
-
-      {/* Tab: Kurir */}
-      {tab === 'kurir' && (
-        <div>
-          <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-4">
-            <div>
-              <p style={{ fontSize:14, fontWeight:700, color:'var(--body)', margin:0 }}>Daftar Pengantar / Kurir</p>
-              <p style={{ fontSize:12, color:'var(--muted)', marginTop:3 }}>Nama-nama kurir yang tersedia sebagai pilihan di halaman Pengantaran</p>
-            </div>
-            <button onClick={() => openKurirModal()}
-              className="flex items-center justify-center gap-2"
-              style={{ padding:'10px 16px', background:'var(--primary-solid)', border:'none', borderRadius:10, color:'white', fontSize:13, fontWeight:700, cursor:'pointer', flexShrink:0 }}>
-              <Plus size={14} /> Tambah Kurir
-            </button>
-          </div>
-
-          <div style={G.card}>
-            {kurirList.length === 0 && (
-              <div style={{ padding:'48px 0', textAlign:'center' }}>
-                <Truck size={28} style={{ color:'var(--muted)', marginBottom:10 }} />
-                <p style={{ fontSize:13, color:'var(--muted)', margin:0 }}>Belum ada kurir — klik Tambah Kurir untuk memulai</p>
-              </div>
-            )}
-            {kurirList.map((k, idx) => (
-              <div key={k.id} style={{ display:'flex', alignItems:'center', gap:12, padding:'14px 20px', borderBottom: idx < kurirList.length-1 ? '1px solid var(--border)' : 'none' }}>
-                <div style={{ width:36, height:36, borderRadius:10, background:'var(--primary-soft)', border:'1px solid var(--primary-line)', display:'flex', alignItems:'center', justifyContent:'center', flexShrink:0 }}>
-                  <Truck size={15} color="var(--primary-text)" />
+        {kurirList.length === 0 ? daftarKosong('Belum ada kurir') : (
+          <ul className={KARTU}>
+            {kurirList.map((k) => (
+              <li key={k.id} className={barisDaftar}>
+                <div className="min-w-0 flex-1 py-1">
+                  <p className="text-sm font-semibold text-heading">{k.nama}</p>
+                  {k.no_hp && <p className="text-xs text-muted">{k.no_hp}</p>}
                 </div>
-                <div style={{ flex:1, minWidth:0 }}>
-                  <p style={{ fontSize:13.5, fontWeight:600, color:'var(--heading)', margin:0 }}>{k.nama}</p>
-                  {k.no_hp && <p style={{ fontSize:12, color:'var(--muted)', margin:'2px 0 0' }}>{k.no_hp}</p>}
-                </div>
-                <div style={{ display:'flex', gap:6 }}>
-                  <button onClick={() => openKurirModal(k)}
-                    style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:8, padding:'6px 10px', cursor:'pointer', color:'var(--muted)', display:'flex', alignItems:'center', gap:5, fontSize:12 }}>
-                    <Pencil size={12} /> Edit
-                  </button>
-                  <button onClick={() => handleDeleteKurir(k.id, k.nama)} disabled={deletingKurir === k.id}
-                    style={{ background:'var(--gagal-soft)', border:'1px solid var(--gagal-line)', borderRadius:8, padding:'6px 10px', cursor:'pointer', color:'var(--gagal)', display:'flex', alignItems:'center', gap:5, fontSize:12, opacity: deletingKurir===k.id ? 0.5 : 1 }}>
-                    <Trash2 size={12} /> Hapus
-                  </button>
-                </div>
-              </div>
+                <button type="button" onClick={() => openKurirModal(k)} aria-label={`Edit ${k.nama}`} className={`${TOMBOL.sekunder} px-3`}><Pencil size={15} aria-hidden /><span className="hidden sm:inline">Edit</span></button>
+                <button type="button" onClick={() => handleDeleteKurir(k.id, k.nama)} disabled={deletingKurir === k.id} aria-label={`Hapus ${k.nama}`} className={`${TOMBOL.bahayaLembut} px-3`}><Trash2 size={15} aria-hidden /><span className="hidden sm:inline">Hapus</span></button>
+              </li>
             ))}
-          </div>
-        </div>
-      )}
+          </ul>
+        )}
+      </>}
 
-      {/* Modal Role */}
-      {showModal && (
-        <RoleModal role={modalRole} onClose={() => setShowModal(false)} onSave={handleSaved} />
-      )}
+      {showModal && <RoleModal role={modalRole} onClose={() => setShowModal(false)} onSave={handleSaved} />}
 
-      {/* Modal Tambah/Edit Kurir */}
       {showKurirModal && (
-        <ModalPortal>
-          <div style={G.overlay} onClick={(e) => { if (e.target === e.currentTarget) setShowKurirModal(false) }}>
-            <div style={{ ...G.modal, maxWidth:400, margin:'auto' }}>
-              <div style={{ padding:'20px 24px 16px', borderBottom:'1px solid var(--border)', display:'flex', alignItems:'center', justifyContent:'space-between' }}>
-                <h2 style={{ fontSize:15, fontWeight:800, color:'var(--heading)', margin:0 }}>
-                  {editKurir ? 'Edit Kurir' : 'Tambah Kurir'}
-                </h2>
-                <button onClick={() => setShowKurirModal(false)} style={{ background:'var(--surface)', border:'1px solid var(--border)', borderRadius:10, width:32, height:32, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:'var(--muted)' }}>
-                  <X size={14} />
-                </button>
-              </div>
-              <div style={{ padding:'20px 24px', display:'flex', flexDirection:'column', gap:14 }}>
-                <div>
-                  <label style={{ display:'block', fontSize:11, fontWeight:700, color:'var(--muted)', letterSpacing:'0.8px', textTransform:'uppercase', marginBottom:7 }}>Nama Kurir</label>
-                  <input value={kurirNama} onChange={(e) => setKurirNama(e.target.value)} placeholder="Nama lengkap pengantar" style={G.input} autoFocus onKeyDown={(e) => e.key === 'Enter' && handleSaveKurir()} />
-                </div>
-                <div>
-                  <label style={{ display:'block', fontSize:11, fontWeight:700, color:'var(--muted)', letterSpacing:'0.8px', textTransform:'uppercase', marginBottom:7 }}>No. HP <span style={{ fontWeight:400, textTransform:'none' }}>(opsional)</span></label>
-                  <input value={kurirHp} onChange={(e) => setKurirHp(e.target.value)} placeholder="08xxxxxxxxxx" style={G.input} onKeyDown={(e) => e.key === 'Enter' && handleSaveKurir()} />
-                </div>
-              </div>
-              <div style={{ padding:'16px 24px', borderTop:'1px solid var(--border)', display:'flex', gap:10 }}>
-                <button onClick={() => setShowKurirModal(false)} style={{ flex:1, padding:10, background:'var(--surface)', border:'1px solid var(--border)', borderRadius:12, color:'var(--body)', fontSize:13.5, fontWeight:600, cursor:'pointer' }}>Batal</button>
-                <button onClick={handleSaveKurir} disabled={savingKurir} style={{ flex:1, padding:10, background:'var(--primary-solid)', border:'none', borderRadius:12, color:'white', fontSize:13.5, fontWeight:700, cursor:'pointer', opacity: savingKurir ? 0.6 : 1 }}>
-                  {savingKurir ? 'Menyimpan...' : (editKurir ? 'Simpan' : 'Tambahkan')}
-                </button>
-              </div>
-            </div>
+        <Modal judul={editKurir ? 'Edit Kurir' : 'Tambah Kurir'} onClose={() => setShowKurirModal(false)}
+          kaki={<>
+            <button type="button" onClick={() => setShowKurirModal(false)} className={TOMBOL.sekunder}>Batal</button>
+            <button type="button" onClick={handleSaveKurir} disabled={savingKurir} className={TOMBOL.utama}>{savingKurir ? 'Menyimpan...' : (editKurir ? 'Simpan' : 'Tambahkan')}</button>
+          </>}>
+          <div className="space-y-4">
+            <Isian label="Nama Kurir" value={kurirNama} onChange={(e) => setKurirNama(e.target.value)} placeholder="Nama lengkap pengantar"
+              onKeyDown={(e) => { if (e.key === 'Enter' && !savingKurir) handleSaveKurir() }} />
+            <Isian label="No. HP (opsional)" type="tel" value={kurirHp} onChange={(e) => setKurirHp(e.target.value)} placeholder="08xxxxxxxxxx"
+              onKeyDown={(e) => { if (e.key === 'Enter' && !savingKurir) handleSaveKurir() }} />
           </div>
-        </ModalPortal>
+        </Modal>
       )}
     </div>
   )

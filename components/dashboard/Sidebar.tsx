@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef } from 'react'
+import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Eye, LogOut, Menu, X } from 'lucide-react'
@@ -11,6 +12,8 @@ import { menuUntuk, type MenuItem } from './menu'
 
 async function keluar() {
   await createClient().auth.signOut()
+  // Sengaja muat ulang penuh supaya tidak ada data masjid yang tersisa di memori
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
   window.location.href = '/login'
 }
 
@@ -18,7 +21,7 @@ function Logo({ className }: { className: string }) {
   // Logo memakai latar putih di kedua tema karena gambarnya berwarna gelap
   return (
     <span className={`flex flex-shrink-0 items-center justify-center rounded-xl border border-line bg-white p-1 ${className}`}>
-      <img src="/logo.png" alt="" className="h-full w-full object-contain" />
+      <Image src="/logo.png" alt="" width={40} height={40} className="h-full w-full object-contain" />
     </span>
   )
 }

@@ -1,14 +1,15 @@
 'use client'
 
-import { useState, useRef } from 'react'
-import { createPortal } from 'react-dom'
+import { useState } from 'react'
 import * as XLSX from 'xlsx'
 import { toast } from 'sonner'
 import { pesanError } from '@/lib/errors'
 import {
-  X, Upload, Download, FileSpreadsheet, CheckCircle2,
+  Upload, Download, CheckCircle2,
   AlertTriangle, Beef, PawPrint, ChevronDown, ChevronUp, Info,
 } from 'lucide-react'
+import Modal from '@/components/ui/Modal'
+import { TOMBOL } from '@/components/ui/gaya'
 import { detectAndParse } from '@/lib/importParser'
 import type { ParseResult } from '@/lib/importParser'
 
@@ -23,19 +24,6 @@ const TC = {
   'SAPI-B': { bg: 'var(--idle-soft)',  border: 'var(--idle-line)',  color: 'var(--idle)' },
   'KAMBING': { bg: 'var(--idle-soft)', border: 'var(--idle-line)',  color: 'var(--idle)' },
 } as const
-
-// ─── Shared style tokens ──────────────────────────────────────────────────
-const MODAL: React.CSSProperties = {
-  background: 'var(--surface)',
-  border: '1px solid var(--border)',
-  borderRadius: 24,
-  width: '100%',
-  maxWidth: 660,
-  maxHeight: '92vh',
-  display: 'flex',
-  flexDirection: 'column',
-  boxShadow: 'var(--shadow-modal)',
-}
 
 // ─── Download template helper (format persis Google Forms export) ─────────
 function downloadTemplate() {
@@ -102,7 +90,6 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
   const [importing,       setImporting]       = useState(false)
   const [showAll,         setShowAll]         = useState(false)
   const [isDragging,      setIsDragging]      = useState(false)
-  const fileRef = useRef<HTMLInputElement>(null)
 
   // ── Parse file yang dipilih ─────────────────────────────────────────
   function processFile(file: File) {
@@ -178,37 +165,148 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
     : (parseResult?.kelompokList.slice(0, PREVIEW_N) ?? [])
 
   // ── Render ──────────────────────────────────────────────────────────
-  return createPortal(
-    <div
-      style={{ position: 'fixed', inset: 0, background: 'var(--overlay)', backdropFilter: 'blur(12px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-    >
-      <div style={MODAL}>
+  return (
+    <Modal judul="Import Data dari Excel / CSV" keterangan="Isi file sesuai template, lalu semua kelompok ditambahkan sekaligus" lebar="max-w-2xl" kunci onClose={onClose}
+      kaki={<>
+        <button type="button" onClick={onClose} className={TOMBOL.sekunder}>Batal</button>
+        <button type="button" onClick={handleImport} disabled={!hasData || importing} className={TOMBOL.utama}>
+          {importing ? 'Mengimport...' : hasData ? `Import ${total} Kelompok` : 'Pilih File Dulu'}
+        </button>
+      </>}>
+      <div className="flex flex-col gap-3.5">
+          {/* ── Pilih file ── */}
+          <label
+            htmlFor="file-impor"
+            onDragOver={(e) => { e.preventDefault(); setIsDragging(true) }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={handleDrop}
+            className={`block cursor-pointer rounded-2xl border-2 border-dashed px-5 py-7 text-center has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary ${isDragging || parseResult ? 'border-primary bg-primary-soft' : 'border-line-strong bg-surface-2'}`}
+          >
+            <input id="file-impor" type="file" accept=".xlsx,.xls,.csv" className="sr-only" onChange={handleFileChange} />
 
-        {/* ══════════ HEADER ══════════ */}
-        <div style={{ padding: '22px 26px 18px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-            <div>
-              <h2 style={{ fontSize: 16, fontWeight: 800, color: 'var(--heading)', margin: 0 }}>
-                Import Data dari Excel / CSV
-              </h2>
-              <p style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 0 0' }}>
-                Upload file sesuai template — data qurban ditambahkan secara massal
-              </p>
+            {parseResult ? (
+              <>
+                <CheckCircle2 size={28} color="var(--primary-text)" style={{ margin: '0 auto 10px', display: 'block' }} />
+                <span className="block" style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--primary-text)', margin: '0 0 3px' }}>{fileName}</span>
+                <span className="block" style={{ fontSize: 11.5, color: 'var(--body)', margin: 0 }}>Klik untuk ganti file</span>
+              </>
+            ) : (
+              <>
+                <Upload size={28} color={isDragging ? 'var(--primary-text)' : 'var(--body)'} style={{ margin: '0 auto 12px', display: 'block' }} />
+                <span className="block" style={{ fontSize: 13.5, fontWeight: 600, color: isDragging ? 'var(--primary-text)' : 'var(--body)', margin: '0 0 5px' }}>
+                  {isDragging ? 'Lepaskan file di sini' : 'Drag & drop atau klik untuk pilih file'}
+                </span>
+                <span className="block" style={{ fontSize: 11.5, color: 'var(--body)', margin: 0 }}>
+                  Mendukung .xlsx · .xls · .csv
+                </span>
+              </>
+            )}
+          </label>
+
+          {/* ── Preview hasil parse ── */}
+          {parseResult && (
+            <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16, overflow: 'hidden' }}>
+
+              {/* Summary chips */}
+              <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
+                  {[
+                    { label: `${cntA} Sapi A`,     tipe: 'SAPI-A'  as const, icon: <Beef size={11} />   },
+                    { label: `${cntB} Sapi B`,     tipe: 'SAPI-B'  as const, icon: <Beef size={11} />   },
+                    { label: `${cntKmb} Kambing`,  tipe: 'KAMBING' as const, icon: <PawPrint size={11} /> },
+                  ].map(({ label, tipe, icon }) => {
+                    const tc = TC[tipe]
+                    return (
+                      <div key={tipe} style={{ display: 'flex', alignItems: 'center', gap: 5, background: tc.bg, border: `1px solid ${tc.border}`, color: tc.color, padding: '4px 10px', borderRadius: 8, fontSize: 12, fontWeight: 700 }}>
+                        {icon} {label}
+                      </div>
+                    )
+                  })}
+                </div>
+                {(parseResult.skippedRows > 0) && (
+                  <span style={{ fontSize: 11, color: 'var(--muted)' }}>
+                    {parseResult.skippedRows} baris dilewati
+                  </span>
+                )}
+              </div>
+
+              {/* Format tidak dikenali */}
+              {parseResult.format === 'unknown' && (
+                <div style={{ padding: '20px 16px', textAlign: 'center' }}>
+                  <AlertTriangle size={24} color="var(--gagal)" style={{ margin: '0 auto 10px', display: 'block' }} />
+                  <p style={{ fontSize: 13, color: 'var(--gagal)', margin: 0 }}>
+                    Format tidak dikenali. Gunakan template yang tersedia atau file export Google Forms.
+                  </p>
+                </div>
+              )}
+
+              {/* Error list */}
+              {parseResult.errors.length > 0 && (
+                <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--border)', background: 'var(--gagal-soft)' }}>
+                  {parseResult.errors.map((err, i) => (
+                    <div key={i} style={{ display: 'flex', gap: 7, alignItems: 'flex-start', marginBottom: i < parseResult.errors.length - 1 ? 5 : 0 }}>
+                      <AlertTriangle size={12} color="var(--gagal)" style={{ flexShrink: 0, marginTop: 2 }} />
+                      <span style={{ fontSize: 11, color: 'var(--gagal)', lineHeight: 1.5 }}>{err}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Daftar kelompok */}
+              {total > 0 && (
+                <>
+                  {previewItems.map((k, i) => {
+                    const tc         = TC[k.tipe]
+                    const isSapi     = k.tipe !== 'KAMBING'
+                    const namaList   = k.jamaahList.map((j) => j.nama_lengkap).join(', ')
+                    const isLast     = i === previewItems.length - 1 && (showAll || total <= PREVIEW_N)
+                    return (
+                      <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', borderBottom: isLast ? undefined : '1px solid var(--border)' }}>
+                        <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
+                          <span style={{ background: tc.bg, color: tc.color, border: `1px solid ${tc.border}`, padding: '2px 8px', borderRadius: 5, fontSize: 10, fontWeight: 700 }}>
+                            {k.tipe}
+                          </span>
+                        </div>
+                        {isSapi
+                          ? <Beef size={13} color="var(--muted)" style={{ flexShrink: 0 }} />
+                          : <PawPrint size={13} color="var(--muted)" style={{ flexShrink: 0 }} />
+                        }
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <p style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--body)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {namaList}
+                          </p>
+                          {k.pendaftarHp && (
+                            <p style={{ fontSize: 11, color: 'var(--muted)', margin: '2px 0 0' }}>
+                              {k.pendaftarHp}
+                            </p>
+                          )}
+                        </div>
+                        <span style={{ fontSize: 11, color: 'var(--muted)', flexShrink: 0, background: 'var(--surface)', padding: '2px 8px', borderRadius: 6 }}>
+                          {k.jamaahList.length} orang
+                        </span>
+                      </div>
+                    )
+                  })}
+
+                  {total > PREVIEW_N && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAll((v) => !v)}
+                      style={{ width: '100%', minHeight: 44, padding: '10px 16px', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, borderTop: '1px solid var(--border)' }}
+                    >
+                      {showAll
+                        ? <><ChevronUp size={13} /> Sembunyikan</>
+                        : <><ChevronDown size={13} /> Lihat semua {total} kelompok</>
+                      }
+                    </button>
+                  )}
+                </>
+              )}
             </div>
-            <button
-              onClick={onClose}
-              style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, width: 34, height: 34, flexShrink: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--muted)' }}
-            >
-              <X size={15} />
-            </button>
-          </div>
-        </div>
+          )}
 
-        {/* ══════════ BODY ══════════ */}
-        <div style={{ overflowY: 'auto', flex: 1, padding: '20px 26px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-
-          {/* ── Section 1: Panduan Format ── */}
+          {/* ── Panduan format, tidak perlu lagi setelah file terbaca ── */}
+          {!parseResult && (
           <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16, overflow: 'hidden' }}>
 
             {/* Header */}
@@ -220,10 +318,11 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
                 </span>
               </div>
               <button
+                type="button"
                 onClick={downloadTemplate}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 13px', borderRadius: 8, fontSize: 11, fontWeight: 600, cursor: 'pointer', background: 'var(--primary-soft)', color: 'var(--primary-text)', border: '1px solid var(--primary-line)' }}
+                className={TOMBOL.sekunder}
               >
-                <Download size={12} /> Download Template
+                <Download size={16} aria-hidden /> Template
               </button>
             </div>
 
@@ -333,177 +432,8 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
 
             </div>
           </div>
-
-          {/* ── Section 2: Drop zone ── */}
-          <div
-            onDragOver={(e) => { e.preventDefault(); setIsDragging(true) }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={handleDrop}
-            onClick={() => fileRef.current?.click()}
-            style={{
-              border: `2px dashed ${isDragging ? 'var(--primary)' : parseResult ? 'var(--primary-line)' : 'var(--border)'}`,
-              borderRadius: 16,
-              background:   isDragging || parseResult ? 'var(--primary-soft)' : 'var(--surface-2)',
-              padding:      '28px 20px',
-              cursor:       'pointer',
-              textAlign:    'center',
-              transition:   'all 0.2s',
-            }}
-          >
-            <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" style={{ display: 'none' }} onChange={handleFileChange} />
-
-            {parseResult ? (
-              <>
-                <CheckCircle2 size={28} color="var(--primary-text)" style={{ margin: '0 auto 10px', display: 'block' }} />
-                <p style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--primary-text)', margin: '0 0 3px' }}>{fileName}</p>
-                <p style={{ fontSize: 11.5, color: 'var(--muted)', margin: 0 }}>Klik untuk ganti file</p>
-              </>
-            ) : (
-              <>
-                <Upload size={28} color={isDragging ? 'var(--primary-text)' : 'var(--muted)'} style={{ margin: '0 auto 12px', display: 'block' }} />
-                <p style={{ fontSize: 13.5, fontWeight: 600, color: isDragging ? 'var(--primary-text)' : 'var(--muted)', margin: '0 0 5px' }}>
-                  {isDragging ? 'Lepaskan file di sini' : 'Drag & drop atau klik untuk pilih file'}
-                </p>
-                <p style={{ fontSize: 11.5, color: 'var(--muted)', margin: 0 }}>
-                  Mendukung .xlsx · .xls · .csv
-                </p>
-              </>
-            )}
-          </div>
-
-          {/* ── Section 3: Preview hasil parse ── */}
-          {parseResult && (
-            <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16, overflow: 'hidden' }}>
-
-              {/* Summary chips */}
-              <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, justifyContent: 'space-between' }}>
-                <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
-                  {[
-                    { label: `${cntA} Sapi A`,     tipe: 'SAPI-A'  as const, icon: <Beef size={11} />   },
-                    { label: `${cntB} Sapi B`,     tipe: 'SAPI-B'  as const, icon: <Beef size={11} />   },
-                    { label: `${cntKmb} Kambing`,  tipe: 'KAMBING' as const, icon: <PawPrint size={11} /> },
-                  ].map(({ label, tipe, icon }) => {
-                    const tc = TC[tipe]
-                    return (
-                      <div key={tipe} style={{ display: 'flex', alignItems: 'center', gap: 5, background: tc.bg, border: `1px solid ${tc.border}`, color: tc.color, padding: '4px 10px', borderRadius: 8, fontSize: 12, fontWeight: 700 }}>
-                        {icon} {label}
-                      </div>
-                    )
-                  })}
-                </div>
-                {(parseResult.skippedRows > 0) && (
-                  <span style={{ fontSize: 11, color: 'var(--muted)' }}>
-                    {parseResult.skippedRows} baris dilewati
-                  </span>
-                )}
-              </div>
-
-              {/* Format tidak dikenali */}
-              {parseResult.format === 'unknown' && (
-                <div style={{ padding: '20px 16px', textAlign: 'center' }}>
-                  <AlertTriangle size={24} color="var(--gagal)" style={{ margin: '0 auto 10px', display: 'block' }} />
-                  <p style={{ fontSize: 13, color: 'var(--gagal)', margin: 0 }}>
-                    Format tidak dikenali. Gunakan template yang tersedia atau file export Google Forms.
-                  </p>
-                </div>
-              )}
-
-              {/* Error list */}
-              {parseResult.errors.length > 0 && (
-                <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--border)', background: 'var(--gagal-soft)' }}>
-                  {parseResult.errors.map((err, i) => (
-                    <div key={i} style={{ display: 'flex', gap: 7, alignItems: 'flex-start', marginBottom: i < parseResult.errors.length - 1 ? 5 : 0 }}>
-                      <AlertTriangle size={12} color="var(--gagal)" style={{ flexShrink: 0, marginTop: 2 }} />
-                      <span style={{ fontSize: 11, color: 'var(--gagal)', lineHeight: 1.5 }}>{err}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Daftar kelompok */}
-              {total > 0 && (
-                <>
-                  {previewItems.map((k, i) => {
-                    const tc         = TC[k.tipe]
-                    const isSapi     = k.tipe !== 'KAMBING'
-                    const namaList   = k.jamaahList.map((j) => j.nama_lengkap).join(', ')
-                    const isLast     = i === previewItems.length - 1 && (showAll || total <= PREVIEW_N)
-                    return (
-                      <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', borderBottom: isLast ? undefined : '1px solid var(--border)' }}>
-                        <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
-                          <span style={{ background: tc.bg, color: tc.color, border: `1px solid ${tc.border}`, padding: '2px 8px', borderRadius: 5, fontSize: 10, fontWeight: 700 }}>
-                            {k.tipe}
-                          </span>
-                        </div>
-                        {isSapi
-                          ? <Beef size={13} color="var(--muted)" style={{ flexShrink: 0 }} />
-                          : <PawPrint size={13} color="var(--muted)" style={{ flexShrink: 0 }} />
-                        }
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <p style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--body)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {namaList}
-                          </p>
-                          {k.pendaftarHp && (
-                            <p style={{ fontSize: 11, color: 'var(--muted)', margin: '2px 0 0' }}>
-                              {k.pendaftarHp}
-                            </p>
-                          )}
-                        </div>
-                        <span style={{ fontSize: 11, color: 'var(--muted)', flexShrink: 0, background: 'var(--surface)', padding: '2px 8px', borderRadius: 6 }}>
-                          {k.jamaahList.length} orang
-                        </span>
-                      </div>
-                    )
-                  })}
-
-                  {total > PREVIEW_N && (
-                    <button
-                      onClick={() => setShowAll((v) => !v)}
-                      style={{ width: '100%', padding: '10px 16px', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, borderTop: '1px solid var(--border)' }}
-                    >
-                      {showAll
-                        ? <><ChevronUp size={13} /> Sembunyikan</>
-                        : <><ChevronDown size={13} /> Lihat semua {total} kelompok</>
-                      }
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
           )}
-        </div>
-
-        {/* ══════════ FOOTER ══════════ */}
-        <div style={{ padding: '18px 26px', borderTop: '1px solid var(--border)', display: 'flex', gap: 10, flexShrink: 0 }}>
-          <button
-            onClick={onClose}
-            style={{ flex: 1, padding: 11, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, color: 'var(--body)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}
-          >
-            Batal
-          </button>
-          <button
-            onClick={handleImport}
-            disabled={!hasData || importing}
-            style={{
-              flex: 2, padding: 11, borderRadius: 12, fontSize: 13.5, fontWeight: 700, cursor: hasData && !importing ? 'pointer' : 'not-allowed',
-              background: hasData ? 'var(--primary-solid)' : 'var(--disabled)',
-              border: 'none',
-              color:  'white',
-              opacity: importing ? 0.65 : 1,
-              transition: 'all 0.2s',
-            }}
-          >
-            {importing
-              ? 'Mengimport...'
-              : hasData
-                ? `Import ${total} Kelompok`
-                : 'Pilih File Terlebih Dahulu'
-            }
-          </button>
-        </div>
-
       </div>
-    </div>,
-    document.body
+    </Modal>
   )
 }

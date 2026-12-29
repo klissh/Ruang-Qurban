@@ -1,56 +1,7 @@
 import { dataOrThrow, requirePageAccess } from '@/lib/access'
+import TanpaPeriode from '@/components/ui/TanpaPeriode'
 import HewanClient from './HewanClient'
 import type { Periode } from '@/types'
-
-// Komponen empty state ketika tidak ada periode aktif
-function NoPeriodeState({ isSuperAdmin, slug }: { isSuperAdmin: boolean; slug: string }) {
-  return (
-    <div className="animate-slide-up">
-      <div style={{
-        marginTop: 80,
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: 16,
-        textAlign: 'center',
-      }}>
-        <div style={{
-          width: 72, height: 72, borderRadius: 20,
-          background: 'var(--primary-soft)',
-          border: '1px solid var(--primary-line)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: 32,
-        }}>
-          📦
-        </div>
-        <div>
-          <h2 style={{ fontSize: 22, fontWeight: 800, color: 'var(--heading)', margin: 0 }}>
-            Tidak Ada Periode Aktif
-          </h2>
-          <p style={{ fontSize: 14, color: 'var(--muted)', marginTop: 8, lineHeight: 1.6 }}>
-            Data periode sebelumnya sudah diarsipkan atau belum ada periode yang dibuat.
-            {isSuperAdmin && <><br />Buat periode baru untuk mulai input data qurban tahun ini.</>}
-          </p>
-        </div>
-        {isSuperAdmin && (
-          <a
-            href={`/w/${slug}/arsip`}
-            style={{
-              display: 'inline-flex', alignItems: 'center', gap: 8,
-              padding: '10px 22px',
-              background: 'var(--primary-solid)',
-              border: 'none', borderRadius: 12,
-              color: 'white', fontSize: 13.5, fontWeight: 700,
-              textDecoration: 'none', cursor: 'pointer',
-            }}
-          >
-            Kelola Periode di Halaman Arsip
-          </a>
-        )}
-      </div>
-    </div>
-  )
-}
 
 export default async function HewanPage() {
   const { supabase, workspace, workspaceId: wid, role, isSuperAdmin } = await requirePageAccess('data_hewan')
@@ -65,7 +16,7 @@ export default async function HewanPage() {
 
   // Tidak ada periode aktif → tampilkan empty state
   if (!periodeAktif) {
-    return <NoPeriodeState isSuperAdmin={isSuperAdmin} slug={workspace.slug} />
+    return <TanpaPeriode judul="Data Hewan Qurban" slug={workspace.slug} bisaBuat={isSuperAdmin} />
   }
 
   const periode = periodeAktif as Periode

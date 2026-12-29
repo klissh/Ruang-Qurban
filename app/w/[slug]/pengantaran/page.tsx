@@ -1,4 +1,5 @@
 import { dataOrThrow, requirePageAccess } from '@/lib/access'
+import TanpaPeriode from '@/components/ui/TanpaPeriode'
 import PengantaranClient from './PengantaranClient'
 import type { StatusAntar, JenisHewan, Kurir } from '@/types'
 
@@ -17,17 +18,8 @@ interface JamaahRow {
   hewan: { id: string; kode_resi: string; jenis_hewan: JenisHewan; status: string } | { id: string; kode_resi: string; jenis_hewan: JenisHewan; status: string }[] | null
 }
 
-function NoPeriodeState() {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '60vh', gap: 12, textAlign: 'center', padding: 24 }}>
-      <p style={{ fontSize: 18, fontWeight: 700, color: 'var(--body)', margin: 0 }}>Tidak Ada Periode Aktif</p>
-      <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0 }}>Data akan muncul setelah periode aktif tersedia.</p>
-    </div>
-  )
-}
-
 export default async function PengantaranPage() {
-  const { supabase, workspaceId, isSuperAdmin } = await requirePageAccess('pengantaran')
+  const { supabase, workspaceId, workspace, isSuperAdmin } = await requirePageAccess('pengantaran')
 
   const periodeAktif = dataOrThrow(await supabase
     .from('periode_qurban')
@@ -36,7 +28,7 @@ export default async function PengantaranPage() {
     .eq('status', 'aktif')
     .maybeSingle())
 
-  if (!periodeAktif) return <NoPeriodeState />
+  if (!periodeAktif) return <TanpaPeriode judul="Pengantaran" slug={workspace.slug} bisaBuat={isSuperAdmin} />
 
   const [jamaahRes, kurirRes] = await Promise.all([
     supabase

@@ -1,4 +1,5 @@
 import 'server-only'
+import { normalisasiHp } from '@/lib/lapangan'
 
 // ============================================================
 // Fonnte WhatsApp API Integration
@@ -12,14 +13,6 @@ interface SendMessageParams {
   delay?: number    // delay antar pesan dalam detik (hindari spam)
 }
 
-function formatPhoneNumber(noHp: string): string {
-  // Normalisasi nomor HP ke format internasional Indonesia
-  const cleaned = noHp.replace(/\D/g, '')
-  if (cleaned.startsWith('0')) return '62' + cleaned.slice(1)
-  if (cleaned.startsWith('62')) return cleaned
-  return '62' + cleaned
-}
-
 export async function sendWhatsApp({ target, message, delay = 2 }: SendMessageParams) {
   const token = process.env.FONNTE_TOKEN
   if (!token) {
@@ -27,7 +20,7 @@ export async function sendWhatsApp({ target, message, delay = 2 }: SendMessagePa
     return { success: false, reason: 'no_token' }
   }
 
-  const formattedTarget = formatPhoneNumber(target)
+  const formattedTarget = normalisasiHp(target)
 
   try {
     const res = await fetch(FONNTE_API_URL, {

@@ -2,7 +2,8 @@ import { dataOrThrow, requirePageAccess } from '@/lib/access'
 import PengaturanClient from './PengaturanClient'
 import type { Kurir } from '@/types'
 
-export default async function PengaturanPage() {
+export default async function PengaturanPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[] }> }) {
+  const { tab } = await searchParams
   const { supabase, workspaceId, workspace } = await requirePageAccess('super_admin')
 
   const [rolesRes, kurirRes] = await Promise.all([
@@ -20,6 +21,7 @@ export default async function PengaturanPage() {
 
   return (
     <PengaturanClient
+      tab={tab === 'role' || tab === 'kurir' ? tab : 'info'}
       workspace={{ id: workspaceId, ...workspace }}
       roles={dataOrThrow(rolesRes) ?? []}
       kurirList={(dataOrThrow(kurirRes) as Kurir[]) ?? []}

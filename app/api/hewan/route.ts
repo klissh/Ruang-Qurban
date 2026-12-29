@@ -7,6 +7,8 @@ import { STATUS_ORDER } from '@/types'
 const statusSchema = z.object({
   id_hewan: z.uuid(),
   status_baru: z.enum(STATUS_ORDER),
+  // Status yang dilihat petugas saat menekan tombol 1-sentuhan; ditolak bila sudah diubah petugas lain
+  status_sebelum: z.enum(STATUS_ORDER).optional(),
   // null = hapus, undefined = jangan sentuh. Ditampilkan sebagai iframe di tracking publik,
   // jadi hanya Google Drive yang diterima.
   url_dokumentasi: z.string()
@@ -23,7 +25,7 @@ export async function PATCH(request: NextRequest) {
   const { body, response: invalid } = await parseBody(request, statusSchema)
   if (invalid) return invalid
   const { supabase, workspaceId } = access
-  const { id_hewan, status_baru, url_dokumentasi } = body
+  const { id_hewan, status_baru, status_sebelum, url_dokumentasi } = body
 
   // Ambil data hewan sekarang (untuk status_lama dan validasi workspace)
   const { data: hewan, error: hewanError } = await supabase
@@ -37,6 +39,9 @@ export async function PATCH(request: NextRequest) {
   if (hewanError) return dbErrorResponse(hewanError, 'Gagal membaca data hewan')
   if (!hewan) return NextResponse.json({ error: 'Hewan tidak ditemukan' }, { status: 404 })
 
+  if (status_sebelum && status_sebelum !== hewan.status)
+    return NextResponse.json({ error: `Status ${hewan.kode_resi} sudah diubah petugas lain. Data dimuat ulang.` }, { status: 409 })
+
   const updateData: Record<string, string | null> = { status: status_baru }
   if (url_dokumentasi !== undefined) updateData.url_dokumentasi = url_dokumentasi || null
 
@@ -44,12 +49,13 @@ export async function PATCH(request: NextRequest) {
     .from('hewan')
     .update(updateData)
     .eq('id', id_hewan)
+    .eq('status', hewan.status)
     .select('id')
 
   if (updateError) return dbErrorResponse(updateError, 'Gagal mengubah status')
-  // RLS menolak dengan 0 baris, bukan error: terjadi bila periode sudah diarsipkan
+  // 0 baris: RLS menolak karena periode diarsipkan, atau status berubah tepat setelah dibaca di atas
   if (!updated.length)
-    return NextResponse.json({ error: 'Periode sudah diarsipkan, status tidak bisa diubah' }, { status: 409 })
+    return NextResponse.json({ error: 'Status tidak bisa diubah: periode sudah diarsipkan atau baru saja diubah petugas lain' }, { status: 409 })
 
   // Catat ke audit log
   const { error: logError } = await supabase.from('status_log').insert({
