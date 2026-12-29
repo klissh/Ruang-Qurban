@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
+import { pesanError } from '@/lib/errors'
 import { Archive, Plus, X } from 'lucide-react'
 import type { Periode } from '@/types'
 
@@ -59,8 +60,8 @@ export default function ArsipPageClient({ periodeList, isSuperAdmin, slug }: Pro
       setShowBuatModal(false)
       router.push(`/w/${slug}/hewan`)
       router.refresh()
-    } catch (e: any) {
-      toast.error(e.message ?? 'Gagal membuat periode baru')
+    } catch (e) {
+      toast.error(pesanError(e, 'Gagal membuat periode baru'))
     } finally {
       setSaving(false)
     }
@@ -267,7 +268,7 @@ export default function ArsipPageClient({ periodeList, isSuperAdmin, slug }: Pro
                   style={G.input}
                 />
                 <p style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.25)', marginTop: 5 }}>
-                  Kosongkan untuk pakai nama default: "Qurban {tahun}"
+                  Kosongkan untuk pakai nama default: &quot;Qurban {tahun}&quot;
                 </p>
               </div>
 

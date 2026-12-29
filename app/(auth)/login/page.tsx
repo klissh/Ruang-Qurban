@@ -3,7 +3,17 @@
 import { useState, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { PESAN_LAYANAN_OFFLINE, isAuthOffline } from '@/lib/errors'
 import { Mail, Lock, Eye, EyeOff } from 'lucide-react'
+
+// Kode ?error= dari /auth/callback dan proxy.ts
+const PESAN_ERROR: Record<string, string> = {
+  service_unavailable: PESAN_LAYANAN_OFFLINE,
+  workspace_failed: 'Workspace gagal dibuat. Belum ada data yang tersimpan, silakan masuk untuk mencoba lagi.',
+  verify_failed: 'Link verifikasi tidak valid atau sudah kedaluwarsa.',
+  auth_failed: 'Verifikasi gagal. Silakan coba lagi.',
+  no_code: 'Link verifikasi tidak lengkap.',
+}
 
 function LoginPageContent() {
   const searchParams = useSearchParams()
@@ -12,7 +22,7 @@ function LoginPageContent() {
   const [password, setPassword] = useState('')
   const [showPw, setShowPw]     = useState(false)
   const [loading, setLoading]   = useState(false)
-  const [error, setError]       = useState('')
+  const [error, setError]       = useState(PESAN_ERROR[searchParams.get('error') ?? ''] ?? '')
   const from = searchParams.get('from') ?? null
 
   async function handleLogin() {
@@ -21,7 +31,8 @@ function LoginPageContent() {
     setLoading(true)
     const { data, error: authError } = await supabase.auth.signInWithPassword({ email, password })
     if (authError || !data.user) {
-      setError(authError?.message === 'Email not confirmed'
+      setError(isAuthOffline(authError) ? PESAN_LAYANAN_OFFLINE
+        : authError?.message === 'Email not confirmed'
         ? 'Email belum diverifikasi. Cek inbox Anda.'
         : 'Email atau password salah')
       setLoading(false)

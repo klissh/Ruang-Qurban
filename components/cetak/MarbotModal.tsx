@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { X, Printer, Download, ArrowLeft } from 'lucide-react'
 import type { Hewan, Jamaah } from '@/types'
+import { escapeHtml } from '@/lib/utils'
 
 interface KelompokData { hewan: Hewan; jamaah: Jamaah[] }
 interface Props { data: KelompokData[]; namaWorkspace: string; onClose: () => void; onBack?: () => void }
@@ -109,11 +110,11 @@ export default function MarbotModal({ data, namaWorkspace, onClose, onBack }: Pr
         <tr>
           <td style="border:1px solid #999;padding:4px 5px;font-size:10px;width:28px;text-align:center">${i + 1}</td>
           <td style="border:1px solid #999;padding:4px 5px;font-size:10px">
-            ${j.nama_lengkap}${j.atas_nama ? `<br><span style="font-size:9px;color:#555">(${j.atas_nama})</span>` : ''}
+            ${escapeHtml(j.nama_lengkap)}${j.atas_nama ? `<br><span style="font-size:9px;color:#555">(${escapeHtml(j.atas_nama)})</span>` : ''}
           </td>
         </tr>`).join('')
       return `<div style="margin-bottom:12px;break-inside:avoid">
-        <p style="font-weight:bold;font-size:10px;margin:0 0 3px">${k.hewan.kode_resi}</p>
+        <p style="font-weight:bold;font-size:10px;margin:0 0 3px">${escapeHtml(k.hewan.kode_resi)}</p>
         <table style="border-collapse:collapse;width:100%">
           <thead><tr>
             <th style="border:1px solid #999;padding:4px 5px;font-size:10px;background:#f0f0f0;text-align:center;width:28px">NO.</th>
@@ -128,7 +129,7 @@ export default function MarbotModal({ data, namaWorkspace, onClose, onBack }: Pr
       <tr>
         <td style="border:1px solid #999;padding:4px 5px;font-size:10px;width:28px;text-align:center">${i + 1}</td>
         <td style="border:1px solid #999;padding:4px 5px;font-size:10px">
-          ${j.nama_lengkap}${j.atas_nama ? `<br><span style="font-size:9px;color:#555">(${j.atas_nama})</span>` : ''}
+          ${escapeHtml(j.nama_lengkap)}${j.atas_nama ? `<br><span style="font-size:9px;color:#555">(${escapeHtml(j.atas_nama)})</span>` : ''}
         </td>
       </tr>`).join('')
 
@@ -156,7 +157,7 @@ export default function MarbotModal({ data, namaWorkspace, onClose, onBack }: Pr
     </style></head><body>
       <div class="header">
         <p style="font-size:14px;font-weight:bold;margin:0">DAFTAR NAMA PENGURBAN</p>
-        <p style="font-size:11px;margin:3px 0 0">${judulAtas} — ${tahun} H</p>
+        <p style="font-size:11px;margin:3px 0 0">${escapeHtml(judulAtas)} — ${escapeHtml(tahun)} H</p>
       </div>
       <div class="cols">${bodyH}</div>
     </body></html>`
@@ -317,7 +318,8 @@ export default function MarbotModal({ data, namaWorkspace, onClose, onBack }: Pr
         sapiGroups.forEach((k) => {
           const { rows, totalH } = sapiGroupLayout(k)
           ensureSpace(totalH)
-          let x = colX(), y = colY()
+          const x = colX()
+          let y = colY()
           pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(0)
           pdf.text(k.hewan.kode_resi, x, y + 3.5)
           y += labelH
@@ -425,7 +427,7 @@ export default function MarbotModal({ data, namaWorkspace, onClose, onBack }: Pr
 
             {/* Zoom controls */}
             <div className="flex items-center justify-between mb-4">
-              <p className="text-xs text-gray-500">"Preview"</p>
+              <p className="text-xs text-gray-500">&quot;Preview&quot;</p>
               <div className="flex items-center bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
                 <button
                   onClick={() => setZoomFactor(z => Math.max(0.25, +(z - 0.25).toFixed(2)))}

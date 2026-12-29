@@ -1,9 +1,7 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { requireMember } from '@/lib/access'
 import Sidebar from '@/components/dashboard/Sidebar'
 import { WorkspaceProvider } from '@/context/WorkspaceContext'
-import { resolvePermissions } from '@/lib/permissions'
-import type { Role } from '@/types'
 
 export default async function WorkspaceLayout({
   children,
@@ -15,59 +13,21 @@ export default async function WorkspaceLayout({
   const { slug: rawSlug } = await params
   const slug = decodeURIComponent(rawSlug)
 
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+  const { workspace, workspaceId, userId, namaUser, role, roleName: customRole, permissions } = await requireMember()
 
-  // Query utama — ambil nama role juga (workspace_roles(id, nama, permissions))
-  const { data: profile, error: profileError } = await supabase
-    .from('profiles')
-    .select('nama_lengkap, role, id_workspace, workspace_role_id, workspace_roles(id, nama, permissions), workspaces(id, nama, slug)')
-    .eq('id', user.id)
-    .single()
-
-  // Fallback jika migration 005 belum dijalankan
-  let finalProfile: any = profile
-  if (profileError || !profile) {
-    const { data: basicProfile } = await supabase
-      .from('profiles')
-      .select('nama_lengkap, role, id_workspace, workspaces(id, nama, slug)')
-      .eq('id', user.id)
-      .single()
-    finalProfile = basicProfile
-  }
-
-  if (!finalProfile) redirect('/login')
-  if (!finalProfile.id_workspace) redirect('/waiting')
-
-  const workspace = finalProfile.workspaces as any
-
-  if (workspace?.slug && decodeURIComponent(workspace.slug) !== slug) {
-    const dest = finalProfile.role === 'PETUGAS_LAPANGAN' ? 'status' : 'analitik'
-    redirect(`/w/${workspace.slug}/${dest}`)
-  }
-
-  const workspaceSlug  = workspace?.slug ?? slug
-  const wrData         = finalProfile.workspace_roles as any
-  const wrPerms        = wrData?.permissions ?? null
-  const permissions    = resolvePermissions(finalProfile.role, wrPerms)
+  if (decodeURIComponent(workspace.slug) !== slug) redirect(`/w/${workspace.slug}`)
 
   // Nama role untuk ditampilkan di sidebar badge
   // Prioritas: nama custom role → fallback label sesuai profile.role
-  const ROLE_FALLBACK: Record<string, string> = {
-    SUPER_ADMIN:       'Super Admin',
-    ADMIN_PENDAFTARAN: 'Admin Pendaftaran',
-    PETUGAS_LAPANGAN:  'Petugas Lapangan',
-  }
-  const roleName = wrData?.nama ?? ROLE_FALLBACK[finalProfile.role] ?? finalProfile.role
+  const roleName = customRole ?? (role === 'SUPER_ADMIN' ? 'Super Admin' : 'Belum ada role')
 
   const contextValue = {
-    workspaceId:   finalProfile.id_workspace,
-    slug:          workspaceSlug,
-    namaWorkspace: workspace?.nama ?? '',
-    userId:        user.id,
-    namaUser:      finalProfile.nama_lengkap,
-    role:          finalProfile.role as Role,
+    workspaceId,
+    slug:          workspace.slug,
+    namaWorkspace: workspace.nama,
+    userId,
+    namaUser,
+    role,
     roleName,
     permissions,
   }
@@ -86,11 +46,11 @@ export default async function WorkspaceLayout({
         <div className="pointer-events-none fixed" style={{ bottom:'-25%', right:'-10%', width:1000, height:1000, zIndex:0, background:'radial-gradient(circle, rgba(5,150,105,0.07) 0%, transparent 62%)' }} />
 
         <Sidebar
-          role={finalProfile.role as Role}
+          role={role}
           roleName={roleName}
-          namaUser={finalProfile.nama_lengkap}
-          namaWorkspace={workspace?.nama ?? ''}
-          slug={workspaceSlug}
+          namaUser={namaUser}
+          namaWorkspace={workspace.nama}
+          slug={workspace.slug}
           permissions={permissions}
         />
 

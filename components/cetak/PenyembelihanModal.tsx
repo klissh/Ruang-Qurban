@@ -1,5 +1,6 @@
 'use client'
 
+import type { jsPDF, TextOptionsLight } from 'jspdf'
 import { useState } from 'react'
 import { X, ArrowLeft, Download } from 'lucide-react'
 import type { Hewan, Jamaah } from '@/types'
@@ -69,7 +70,7 @@ function fitFontPx(text: string, maxWidthPx: number, baseFontPx: number, minFont
 }
 
 // ── Auto-shrink text-to-fit (jsPDF, pakai getTextWidth) ────────────────────
-function fitFontPt(pdf: any, text: string, maxWidthMm: number, baseFontPt: number, minFontPt: number) {
+function fitFontPt(pdf: jsPDF, text: string, maxWidthMm: number, baseFontPt: number, minFontPt: number) {
   pdf.setFont('helvetica', 'bold')
   let size = baseFontPt
   while (size > minFontPt) {
@@ -207,7 +208,7 @@ function KambingSheet({ entries, kambingPerHal, showTitle, orientation }: {
 
 // ── PDF helper ────────────────────────────────────────────────────────────
 function textVCenter(
-  pdf: any, text: string, x: number, cellY: number, cellH: number, fontPt: number, opts?: object
+  pdf: jsPDF, text: string, x: number, cellY: number, cellH: number, fontPt: number, opts?: TextOptionsLight
 ) {
   const y = cellY + cellH / 2 + ptToMm(fontPt) * 0.36
   pdf.text(text, x, y, opts)

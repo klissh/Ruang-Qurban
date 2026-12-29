@@ -1,124 +1,128 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { generateKodeResi } from '@/lib/utils'
-import type { JenisHewan, JamaahFormData } from '@/types'
+import { z } from 'zod'
+import { dbErrorResponse, parseBody, requireApiAccess } from '@/lib/access'
+import { generateKodeResi, getMaxJamaah } from '@/lib/utils'
+
+const jamaahSchema = z.object({
+  nama_lengkap:   z.string().trim().max(255),
+  atas_nama:      z.string().trim().max(255).nullish(),
+  no_hp:          z.string().trim().max(20, 'No. HP maksimal 20 karakter').nullish(),
+  alamat_lengkap: z.string().trim().max(1000).nullish(),
+})
+// Baris form yang namanya kosong diabaikan
+const daftarSchema = z.array(jamaahSchema)
+  .transform((list) => list.filter((j) => j.nama_lengkap))
+  .refine((list) => list.length >= 1, 'Minimal 1 nama jamaah wajib diisi')
+
+const tambahKeHewanSchema = z.object({ id_hewan: z.uuid(), jamaah: daftarSchema })
+const hewanBaruSchema = z.object({
+  jenis_hewan: z.enum(['SAPI', 'KAMBING']),
+  tipe_sapi: z.enum(['A', 'B']).nullish(),
+  jamaah: daftarSchema,
+}).refine((b) => b.jamaah.length <= getMaxJamaah(b.jenis_hewan), 'Jumlah jamaah melebihi slot hewan (sapi 7, kambing 1)')
+
+const editSchema = jamaahSchema.extend({
+  id: z.uuid(),
+  nama_lengkap: z.string().trim().min(1, 'wajib diisi').max(255),
+})
+const pindahSchema = z.object({ id_jamaah: z.uuid(), id_hewan_baru: z.uuid() })
+
+// RLS menolak dengan 0 baris, bukan error
+const tidakBisaDiubah = () =>
+  NextResponse.json({ error: 'Jamaah tidak ditemukan atau periodenya sudah diarsipkan' }, { status: 404 })
+
+type JamaahInput = z.infer<typeof jamaahSchema>
+
+const isiJamaah = (j: JamaahInput) => ({
+  nama_lengkap: j.nama_lengkap,
+  atas_nama: j.atas_nama || null,
+  no_hp: j.no_hp || null,
+  alamat_lengkap: j.alamat_lengkap || null,
+})
+
+function barisJamaah(list: JamaahInput[], id_hewan: string, id_workspace: string, periode_id: string) {
+  const sekarang = Date.now()
+  return list.map((j, i) => ({
+    ...isiJamaah(j),
+    id_workspace,
+    periode_id,
+    id_hewan,
+    // Nomor urut dihitung dari created_at, jadi tiap baris butuh waktu berbeda
+    created_at: new Date(sekarang + i).toISOString(),
+  }))
+}
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role, id_workspace')
-    .eq('id', user.id)
-    .single()
-
-  if (!profile || !['SUPER_ADMIN', 'ADMIN_PENDAFTARAN'].includes(profile.role)) {
-    return NextResponse.json({ error: 'Akses ditolak' }, { status: 403 })
-  }
+  const { access, response } = await requireApiAccess('data_hewan')
+  if (response) return response
+  const { body, response: invalid } = await parseBody(request, z.union([tambahKeHewanSchema, hewanBaruSchema]))
+  if (invalid) return invalid
+  const { supabase, workspaceId } = access
 
   // Ambil periode aktif — wajib ada sebelum insert data apapun
-  const { data: periodeAktif } = await supabase
+  const { data: periodeAktif, error: periodeErr } = await supabase
     .from('periode_qurban')
     .select('id')
-    .eq('id_workspace', profile.id_workspace)
+    .eq('id_workspace', workspaceId)
     .eq('status', 'aktif')
-    .single()
+    .maybeSingle()
 
+  if (periodeErr) return dbErrorResponse(periodeErr, 'Gagal membaca periode aktif')
   if (!periodeAktif)
     return NextResponse.json({ error: 'Tidak ada periode aktif. Buat periode baru terlebih dahulu.' }, { status: 409 })
 
   const periodeId = periodeAktif.id
-  const body = await request.json()
 
   // ── Mode B: tambah jamaah ke hewan yang sudah ada ──
-  if (body.id_hewan) {
-    const { id_hewan, jamaah } = body as { id_hewan: string; jamaah: JamaahFormData[] }
+  if ('id_hewan' in body) {
+    const { id_hewan, jamaah } = body
 
-    const { data: hewan } = await supabase
+    const { data: hewan, error: hewanErr } = await supabase
       .from('hewan')
       .select('id, jenis_hewan, kode_resi')
       .eq('id', id_hewan)
-      .eq('id_workspace', profile.id_workspace)
+      .eq('id_workspace', workspaceId)
+      .eq('periode_id', periodeId)
       .is('deleted_at', null)
-      .single()
+      .maybeSingle()
 
+    if (hewanErr) return dbErrorResponse(hewanErr, 'Gagal membaca data hewan')
     if (!hewan) return NextResponse.json({ error: 'Hewan tidak ditemukan' }, { status: 404 })
 
-    const { count: existing } = await supabase
+    const { data: inserted, error } = await supabase
       .from('jamaah')
-      .select('id', { count: 'exact', head: true })
-      .eq('id_hewan', id_hewan)
-      .is('deleted_at', null)
+      .insert(barisJamaah(jamaah, id_hewan, workspaceId, periodeId))
+      .select('id')
+    if (error) return dbErrorResponse(error, 'Gagal menambah jamaah')
 
-    const maxSlot = hewan.jenis_hewan === 'SAPI' ? 7 : 1
-    const valid = jamaah.filter((j) => j.nama_lengkap.trim())
+    // Dibaca ulang: kode_jamaah diisi trigger setelah insert
+    const { data: tersimpan, error: bacaErr } = await supabase
+      .from('jamaah').select('*').in('id', inserted.map((j) => j.id)).order('created_at')
+    if (bacaErr) return dbErrorResponse(bacaErr, 'Jamaah tersimpan, tetapi gagal dimuat ulang')
 
-    if ((existing ?? 0) + valid.length > maxSlot)
-      return NextResponse.json({ error: `Slot ${hewan.kode_resi} hanya tersisa ${maxSlot - (existing ?? 0)}` }, { status: 409 })
-
-    const rows = valid.map((j) => ({
-      id_workspace: profile.id_workspace,
-      periode_id: periodeId,
-      id_hewan,
-      nama_lengkap: j.nama_lengkap.trim(),
-      atas_nama: j.atas_nama?.trim() || null,
-      no_hp: j.no_hp?.trim() || null,
-      alamat_lengkap: j.alamat_lengkap?.trim() || null,
-    }))
-
-    const { data: inserted, error } = await supabase.from('jamaah').insert(rows).select()
-    if (error || !inserted) return NextResponse.json({ error: 'Gagal menambah jamaah' }, { status: 500 })
-
-    return NextResponse.json({ hewan, jamaah: inserted })
+    return NextResponse.json({ hewan, jamaah: tersimpan })
   }
 
   // ── Mode A: buat hewan baru + jamaah ──
-  const { jenis_hewan, tipe_sapi, jamaah } = body as {
-    jenis_hewan: JenisHewan
-    tipe_sapi: 'A' | 'B' | null
-    jamaah: JamaahFormData[]
-  }
+  const { jenis_hewan, tipe_sapi, jamaah } = body
+  const prefix = jenis_hewan === 'SAPI' ? `SAPI-${tipe_sapi ?? 'A'}` : 'KMB-'
 
-  let nextIndex: number
+  // Hewan terhapus ikut dihitung supaya nomornya tidak dipakai ulang
+  const { data: kodeRows, error: kodeErr } = await supabase
+    .from('hewan')
+    .select('kode_resi')
+    .eq('id_workspace', workspaceId)
+    .eq('periode_id', periodeId)
+    .like('kode_resi', `${prefix}%`)
+  if (kodeErr) return dbErrorResponse(kodeErr, 'Gagal membaca nomor hewan terakhir')
 
-  if (jenis_hewan === 'SAPI' && tipe_sapi) {
-    const tipePrefix = `SAPI-${tipe_sapi}`
-    const { data: sapiTipeData } = await supabase
-      .from('hewan')
-      .select('kode_resi')
-      .eq('id_workspace', profile.id_workspace)
-      .eq('periode_id', periodeId)       // scope ke periode aktif saja
-      .like('kode_resi', `${tipePrefix}%`)
-
-    // Gunakan maxKodeNum agar tahan terhadap gap / soft-delete
-    const nums = (sapiTipeData ?? []).map((r) => {
-      const m = r.kode_resi.match(/(\d+)$/)
-      return m ? parseInt(m[1], 10) : 0
-    })
-    nextIndex = (nums.length ? Math.max(...nums) : 0) + 1
-  } else {
-    const { data: kmbData } = await supabase
-      .from('hewan')
-      .select('kode_resi')
-      .eq('id_workspace', profile.id_workspace)
-      .eq('periode_id', periodeId)       // scope ke periode aktif saja
-      .like('kode_resi', 'KMB-%')
-
-    const nums = (kmbData ?? []).map((r) => {
-      const m = r.kode_resi.match(/(\d+)$/)
-      return m ? parseInt(m[1], 10) : 0
-    })
-    nextIndex = (nums.length ? Math.max(...nums) : 0) + 1
-  }
-
-  const kode_resi = generateKodeResi(jenis_hewan, nextIndex, tipe_sapi ?? 'A')
+  const nomorTerakhir = Math.max(0, ...kodeRows.map((r) => Number(r.kode_resi.match(/(\d+)$/)?.[1] ?? 0)))
+  const kode_resi = generateKodeResi(jenis_hewan, nomorTerakhir + 1, tipe_sapi ?? 'A')
 
   const { data: hewan, error: hewanError } = await supabase
     .from('hewan')
     .insert({
-      id_workspace: profile.id_workspace,
+      id_workspace: workspaceId,
       periode_id: periodeId,
       kode_resi,
       kode_publik: '',
@@ -127,180 +131,127 @@ export async function POST(request: NextRequest) {
     .select()
     .single()
 
-  if (hewanError || !hewan)
-    return NextResponse.json({ error: 'Gagal membuat data hewan' }, { status: 500 })
+  if (hewanError?.code === '23505')
+    return NextResponse.json({ error: `Nomor ${kode_resi} baru saja dipakai panitia lain. Coba simpan lagi.` }, { status: 409 })
+  if (hewanError) return dbErrorResponse(hewanError, 'Gagal membuat data hewan')
 
-  const jamaahRows = jamaah
-    .filter((j) => j.nama_lengkap.trim())
-    .map((j) => ({
-      id_workspace: profile.id_workspace,
-      periode_id: periodeId,
-      id_hewan: hewan.id,
-      nama_lengkap: j.nama_lengkap.trim(),
-      atas_nama: j.atas_nama?.trim() || null,
-      no_hp: j.no_hp?.trim() || null,
-      alamat_lengkap: j.alamat_lengkap?.trim() || null,
-    }))
-
-  const { error: jamaahError } = await supabase.from('jamaah').insert(jamaahRows)
+  const { error: jamaahError } = await supabase
+    .from('jamaah')
+    .insert(barisJamaah(jamaah, hewan.id, workspaceId, periodeId))
 
   if (jamaahError) {
     await supabase.from('hewan').delete().eq('id', hewan.id)
-    return NextResponse.json({ error: 'Gagal menyimpan data jamaah' }, { status: 500 })
+    return dbErrorResponse(jamaahError, 'Gagal menyimpan data jamaah')
   }
 
-  return NextResponse.json({ hewan: { ...hewan, jamaah: [{ count: jamaahRows.length }] } })
+  // Dibaca ulang: kode_jamaah diisi trigger setelah insert
+  const { data: tersimpan, error: bacaErr } = await supabase
+    .from('jamaah').select('*').eq('id_hewan', hewan.id).is('deleted_at', null).order('created_at')
+  if (bacaErr) return dbErrorResponse(bacaErr, 'Data tersimpan, tetapi gagal dimuat ulang')
+
+  return NextResponse.json({ hewan: { ...hewan, jamaah: [{ count: tersimpan.length }] }, jamaah: tersimpan })
 }
 
 // GET: ambil semua jamaah dalam satu hewan
 export async function GET(request: NextRequest) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { access, response } = await requireApiAccess('anggota')
+  if (response) return response
 
   const id_hewan = request.nextUrl.searchParams.get('id_hewan')
   if (!id_hewan) return NextResponse.json({ error: 'id_hewan wajib' }, { status: 400 })
 
-  const { data } = await supabase
+  const { data, error } = await access.supabase
     .from('jamaah')
     .select('*')
     .eq('id_hewan', id_hewan)
+    .eq('id_workspace', access.workspaceId)
     .is('deleted_at', null)
     .order('created_at')
 
-  return NextResponse.json({ data: data ?? [] })
+  if (error) return dbErrorResponse(error, 'Gagal mengambil data jamaah')
+  return NextResponse.json({ data })
 }
 
 // PATCH: edit data jamaah
 export async function PATCH(request: NextRequest) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { access, response } = await requireApiAccess('data_hewan')
+  if (response) return response
+  const { body, response: invalid } = await parseBody(request, editSchema)
+  if (invalid) return invalid
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role, id_workspace')
-    .eq('id', user.id)
-    .single()
-
-  if (!profile || !['SUPER_ADMIN', 'ADMIN_PENDAFTARAN'].includes(profile.role))
-    return NextResponse.json({ error: 'Akses ditolak' }, { status: 403 })
-
-  const body = await request.json()
-  const { id, nama_lengkap, atas_nama, no_hp, alamat_lengkap } = body as {
-    id: string
-    nama_lengkap: string
-    atas_nama?: string
-    no_hp?: string
-    alamat_lengkap?: string
-  }
-
-  if (!id || !nama_lengkap?.trim())
-    return NextResponse.json({ error: 'id dan nama_lengkap wajib diisi' }, { status: 400 })
-
-  const { data, error } = await supabase
+  const { data, error } = await access.supabase
     .from('jamaah')
-    .update({
-      nama_lengkap: nama_lengkap.trim(),
-      atas_nama: atas_nama?.trim() || null,
-      no_hp: no_hp?.trim() || null,
-      alamat_lengkap: alamat_lengkap?.trim() || null,
-    })
-    .eq('id', id)
-    .eq('id_workspace', profile.id_workspace)
+    .update(isiJamaah(body))
+    .eq('id', body.id)
+    .eq('id_workspace', access.workspaceId)
     .is('deleted_at', null)
     .select()
-    .single()
+    .maybeSingle()
 
-  if (error || !data)
-    return NextResponse.json({ error: 'Gagal memperbarui data jamaah' }, { status: 500 })
+  if (error) return dbErrorResponse(error, 'Gagal memperbarui data jamaah')
+  if (!data) return tidakBisaDiubah()
 
   return NextResponse.json({ jamaah: data })
 }
 
 // PUT: pindah jamaah ke hewan lain
 export async function PUT(request: NextRequest) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { access, response } = await requireApiAccess('data_hewan')
+  if (response) return response
+  const { body, response: invalid } = await parseBody(request, pindahSchema)
+  if (invalid) return invalid
+  const { supabase, workspaceId } = access
+  const { id_jamaah, id_hewan_baru } = body
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role, id_workspace')
-    .eq('id', user.id)
-    .single()
-
-  if (!profile || !['SUPER_ADMIN', 'ADMIN_PENDAFTARAN'].includes(profile.role))
-    return NextResponse.json({ error: 'Akses ditolak' }, { status: 403 })
-
-  const { id_jamaah, id_hewan_baru } = await request.json() as {
-    id_jamaah: string
-    id_hewan_baru: string
-  }
-
-  const { data: hewanTujuan } = await supabase
+  const { data: hewanTujuan, error: hewanErr } = await supabase
     .from('hewan')
-    .select('id, jenis_hewan, kode_resi')
+    .select('id, periode_id, kode_resi')
     .eq('id', id_hewan_baru)
-    .eq('id_workspace', profile.id_workspace)
+    .eq('id_workspace', workspaceId)
     .is('deleted_at', null)
-    .single()
+    .maybeSingle()
 
+  if (hewanErr) return dbErrorResponse(hewanErr, 'Gagal membaca hewan tujuan')
   if (!hewanTujuan)
     return NextResponse.json({ error: 'Hewan tujuan tidak ditemukan' }, { status: 404 })
 
-  const { count: jumlahDiTujuan } = await supabase
-    .from('jamaah')
-    .select('id', { count: 'exact', head: true })
-    .eq('id_hewan', id_hewan_baru)
-    .is('deleted_at', null)
-
-  const maxSlot = hewanTujuan.jenis_hewan === 'SAPI' ? 7 : 1
-  if ((jumlahDiTujuan ?? 0) >= maxSlot)
-    return NextResponse.json({ error: `Slot hewan ${hewanTujuan.kode_resi} sudah penuh (maks. ${maxSlot})` }, { status: 409 })
-
-  const { data, error } = await supabase
+  // Slot penuh ditolak trigger cek_slot_hewan (23514)
+  const { data: dipindah, error } = await supabase
     .from('jamaah')
     .update({ id_hewan: id_hewan_baru })
     .eq('id', id_jamaah)
-    .eq('id_workspace', profile.id_workspace)
+    .eq('id_workspace', workspaceId)
+    .eq('periode_id', hewanTujuan.periode_id)
     .is('deleted_at', null)
-    .select()
-    .single()
+    .select('id')
 
-  if (error || !data)
-    return NextResponse.json({ error: 'Gagal memindahkan jamaah' }, { status: 500 })
+  if (error) return dbErrorResponse(error, `Gagal memindahkan jamaah ke ${hewanTujuan.kode_resi}`)
+  if (!dipindah.length) return tidakBisaDiubah()
+
+  const { data, error: bacaErr } = await supabase.from('jamaah').select('*').eq('id', id_jamaah).single()
+  if (bacaErr) return dbErrorResponse(bacaErr, 'Jamaah dipindah, tetapi gagal dimuat ulang')
 
   return NextResponse.json({ jamaah: data, kode_resi_baru: hewanTujuan.kode_resi })
 }
 
 // DELETE: hapus jamaah (soft delete)
 export async function DELETE(request: NextRequest) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role, id_workspace')
-    .eq('id', user.id)
-    .single()
-
-  if (!profile || !['SUPER_ADMIN', 'ADMIN_PENDAFTARAN'].includes(profile.role))
-    return NextResponse.json({ error: 'Akses ditolak' }, { status: 403 })
+  const { access, response } = await requireApiAccess('data_hewan')
+  if (response) return response
 
   const id = request.nextUrl.searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id wajib diisi' }, { status: 400 })
 
-  const { error } = await supabase
+  const { data, error } = await access.supabase
     .from('jamaah')
     .update({ deleted_at: new Date().toISOString() })
     .eq('id', id)
-    .eq('id_workspace', profile.id_workspace)
+    .eq('id_workspace', access.workspaceId)
     .is('deleted_at', null)
+    .select('id')
 
-  if (error)
-    return NextResponse.json({ error: 'Gagal menghapus jamaah' }, { status: 500 })
+  if (error) return dbErrorResponse(error, 'Gagal menghapus jamaah')
+  if (!data.length) return tidakBisaDiubah()
 
   return NextResponse.json({ success: true })
 }

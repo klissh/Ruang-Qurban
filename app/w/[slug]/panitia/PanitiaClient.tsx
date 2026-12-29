@@ -1,11 +1,12 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { createPortal } from 'react-dom'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { UserPlus, Trash2, ShieldCheck, X, Mail, Pencil, ChevronDown, AlertTriangle, ArrowRight } from 'lucide-react'
 import { CustomSelect } from '@/components/ui/CustomSelect'
 import { useRouter } from 'next/navigation'
+import ModalPortal from '@/components/ui/ModalPortal'
+import { pesanError } from '@/lib/errors'
 
 export interface AnggotaRow {
   id: string; nama_lengkap: string; role: string
@@ -27,19 +28,12 @@ const selectChevronStyle: React.CSSProperties = {
   pointerEvents: 'none', color: 'rgba(255,255,255,0.35)',
 }
 
-function ModalPortal({ children }: { children: React.ReactNode }) {
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => { setMounted(true) }, [])
-  if (!mounted) return null
-  return createPortal(children, document.body)
-}
-
 interface Props {
   anggotaList: AnggotaRow[]; workspaceRoles: WorkspaceRole[]
-  currentUserId: string; workspaceId: string; slug: string
+  currentUserId: string; isSuperAdmin: boolean; slug: string
 }
 
-export default function PanitiaClient({ anggotaList, workspaceRoles, currentUserId, workspaceId, slug }: Props) {
+export default function PanitiaClient({ anggotaList, workspaceRoles, currentUserId, isSuperAdmin, slug }: Props) {
   const router = useRouter()
   const [list, setList]             = useState<AnggotaRow[]>(anggotaList)
   const [showAdd, setShowAdd]       = useState(false)
@@ -54,11 +48,6 @@ export default function PanitiaClient({ anggotaList, workspaceRoles, currentUser
 
   // ── Guard: apakah sudah ada role? ──────────────────────────────────
   const hasNoRoles = workspaceRoles.length === 0
-
-  function resolveProfileRole(rId: string) {
-    const wr = workspaceRoles.find((r) => r.id === rId)
-    return wr?.is_super_admin ? 'SUPER_ADMIN' : 'PETUGAS_LAPANGAN'
-  }
 
   function openEdit(a: AnggotaRow) {
     setEditTarget(a)
@@ -90,7 +79,7 @@ export default function PanitiaClient({ anggotaList, workspaceRoles, currentUser
     try {
       const res  = await fetch('/api/workspace/add-member', {
         method:'POST', headers:{ 'Content-Type':'application/json' },
-        body: JSON.stringify({ email: emailInput.trim(), role: resolveProfileRole(roleId), workspace_role_id: roleId }),
+        body: JSON.stringify({ email: emailInput.trim(), workspace_role_id: roleId }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)
@@ -98,7 +87,7 @@ export default function PanitiaClient({ anggotaList, workspaceRoles, currentUser
       setList((p) => [...p, { ...data.profile, workspace_roles: wr ? { id:wr.id, nama:wr.nama } : null }])
       setShowAdd(false); setEmailInput('')
       toast.success('Anggota berhasil ditambahkan')
-    } catch (e: any) { toast.error(e.message ?? 'Gagal') }
+    } catch (e) { toast.error(pesanError(e, 'Gagal')) }
     finally { setSaving(false) }
   }
 
@@ -120,7 +109,7 @@ export default function PanitiaClient({ anggotaList, workspaceRoles, currentUser
       ))
       setShowEdit(false); setEditTarget(null)
       toast.success('Role berhasil diperbarui')
-    } catch (e: any) { toast.error(e.message ?? 'Gagal') }
+    } catch (e) { toast.error(pesanError(e, 'Gagal')) }
     finally { setUpdating(null) }
   }
 
@@ -137,7 +126,7 @@ export default function PanitiaClient({ anggotaList, workspaceRoles, currentUser
       if (!res.ok) throw new Error(data.error)
       setList((p) => p.filter((a) => a.id !== userId))
       toast.success(`${nama} telah dikeluarkan dari workspace`)
-    } catch (e: any) { toast.error(e.message ?? 'Gagal') }
+    } catch (e) { toast.error(pesanError(e, 'Gagal')) }
     finally { setRemoving(null) }
   }
 
@@ -212,7 +201,7 @@ export default function PanitiaClient({ anggotaList, workspaceRoles, currentUser
           <p style={{ fontSize:12.5, color:'rgba(255,255,255,0.5)', margin:0, lineHeight:1.6 }}>
             Anggota harus terlebih dahulu daftar di{' '}
             <a href="/register/member" target="_blank" style={{ color:'#60a5fa', fontWeight:600 }}>/register/member</a>.
-            Kelola daftar role di <a href={`/w/${slug}/pengaturan`} style={{ color:'#60a5fa', fontWeight:600 }}>Pengaturan → Manajemen Role</a>.
+            {isSuperAdmin && <>Kelola daftar role di <a href={`/w/${slug}/pengaturan`} style={{ color:'#60a5fa', fontWeight:600 }}>Pengaturan → Manajemen Role</a>.</>}
           </p>
         </div>
       )}
@@ -228,6 +217,7 @@ export default function PanitiaClient({ anggotaList, workspaceRoles, currentUser
           const roleName = a.workspace_roles?.nama ?? a.role
           const isSA     = a.role === 'SUPER_ADMIN'
           const isMe     = a.id  === currentUserId
+          const bisaUbah = !isMe && (isSuperAdmin || !isSA)
           return (
             <div key={a.id} style={{ padding:'14px 20px', borderBottom: idx < list.length-1 ? '1px solid rgba(255,255,255,0.045)' : 'none' }}>
               {/* Baris 1: avatar + info (selalu satu baris) */}
@@ -248,7 +238,7 @@ export default function PanitiaClient({ anggotaList, workspaceRoles, currentUser
                   <div style={{ display:'inline-flex', alignItems:'center', gap:5, padding:'4px 10px', borderRadius:20, background: isSA ? 'rgba(167,139,250,0.12)' : 'rgba(16,185,129,0.08)', color: isSA ? '#c4b5fd' : '#34d399', border:`1px solid ${isSA ? 'rgba(167,139,250,0.22)' : 'rgba(16,185,129,0.18)'}`, fontSize:10.5, fontWeight:700 }}>
                     <ShieldCheck size={11}/>{roleName}
                   </div>
-                  {!isMe && (
+                  {bisaUbah && (
                     <div style={{ display:'flex', gap:4 }}>
                       <button onClick={() => openEdit(a)} disabled={updating === a.id} title="Ganti role" style={{ background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.1)', borderRadius:8, width:32, height:32, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:'rgba(255,255,255,0.45)' }}><Pencil size={13}/></button>
                       <button onClick={() => handleRemove(a.id, a.nama_lengkap)} disabled={removing === a.id} title="Hapus dari workspace" style={{ background:'rgba(239,68,68,0.07)', border:'1px solid rgba(239,68,68,0.15)', borderRadius:8, width:32, height:32, cursor: removing===a.id ? 'not-allowed' : 'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:'#fca5a5', opacity: removing===a.id ? 0.5 : 1 }}><Trash2 size={13}/></button>
@@ -261,7 +251,7 @@ export default function PanitiaClient({ anggotaList, workspaceRoles, currentUser
                 <div style={{ display:'inline-flex', alignItems:'center', gap:5, padding:'4px 10px', borderRadius:20, background: isSA ? 'rgba(167,139,250,0.12)' : 'rgba(16,185,129,0.08)', color: isSA ? '#c4b5fd' : '#34d399', border:`1px solid ${isSA ? 'rgba(167,139,250,0.22)' : 'rgba(16,185,129,0.18)'}`, fontSize:10.5, fontWeight:700 }}>
                   <ShieldCheck size={11}/>{roleName}
                 </div>
-                {!isMe && (
+                {bisaUbah && (
                   <div style={{ display:'flex', gap:4, marginLeft:'auto' }}>
                     <button onClick={() => openEdit(a)} disabled={updating === a.id} title="Ganti role" style={{ background:'rgba(255,255,255,0.06)', border:'1px solid rgba(255,255,255,0.1)', borderRadius:8, width:32, height:32, cursor:'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:'rgba(255,255,255,0.45)' }}><Pencil size={13}/></button>
                     <button onClick={() => handleRemove(a.id, a.nama_lengkap)} disabled={removing === a.id} title="Hapus dari workspace" style={{ background:'rgba(239,68,68,0.07)', border:'1px solid rgba(239,68,68,0.15)', borderRadius:8, width:32, height:32, cursor: removing===a.id ? 'not-allowed' : 'pointer', display:'flex', alignItems:'center', justifyContent:'center', color:'#fca5a5', opacity: removing===a.id ? 0.5 : 1 }}><Trash2 size={13}/></button>

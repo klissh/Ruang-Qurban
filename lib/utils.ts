@@ -105,3 +105,12 @@ export function truncate(str: string, maxLength: number): string {
 export function mmToPt(mm: number): number {
   return mm * 2.8346
 }
+
+const HTML_ENTITY: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+
+/**
+ * Wajib untuk semua data yang disisipkan ke HTML cetak (document.write)
+ */
+export function escapeHtml(teks: string): string {
+  return teks.replace(/[&<>"']/g, (c) => HTML_ENTITY[c])
+}

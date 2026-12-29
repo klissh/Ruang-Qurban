@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { isAuthOffline } from '@/lib/errors'
 import { Moon, Clock, LogOut } from 'lucide-react'
 
 const MARQUEE_TEXT = 'Mohon menunggu untuk diinvite ke workspace · Silakan hubungi Super Admin workspace Anda · '
@@ -10,11 +11,15 @@ const MARQUEE_TEXT = 'Mohon menunggu untuk diinvite ke workspace · Silakan hubu
 export default function WaitingPage() {
   const router = useRouter()
   const supabase = createClient()
-  const [checking, setChecking] = useState(false)
+  const [checking, setChecking] = useState(true)
 
   async function checkWorkspace() {
-    setChecking(true)
-    const { data: { user } } = await supabase.auth.getUser()
+    const { data: { user }, error } = await supabase.auth.getUser()
+    // Layanan auth mati bukan alasan untuk mengeluarkan user: coba lagi 30 detik berikutnya
+    if (!user && isAuthOffline(error)) {
+      setChecking(false)
+      return
+    }
     if (!user) {
       router.push('/login')
       return
@@ -22,20 +27,18 @@ export default function WaitingPage() {
 
     const { data: profile } = await supabase
       .from('profiles')
-      .select('id_workspace, workspaces(slug)')
+      .select('id_workspace')
       .eq('id', user.id)
-      .single()
+      .maybeSingle()
 
-    if (profile?.id_workspace) {
-      const ws = profile.workspaces as any
-      const slug = ws?.slug ?? 'default'
-      router.push(`/w/${slug}/analitik`)
-    }
+    // Halaman utama yang memilih tujuan sesuai izin
+    if (profile?.id_workspace) router.push('/')
     setChecking(false)
   }
 
   // Poll every 30 seconds
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- setState baru terjadi setelah await
     checkWorkspace()
     const interval = setInterval(checkWorkspace, 30000)
     return () => clearInterval(interval)
@@ -115,7 +118,7 @@ export default function WaitingPage() {
 
         <div className="flex flex-col items-center gap-3">
           <button
-            onClick={checkWorkspace}
+            onClick={() => { setChecking(true); checkWorkspace() }}
             disabled={checking}
             className="px-6 py-2.5 rounded-xl text-sm font-semibold transition-all disabled:opacity-50"
             style={{ background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.2)', color: '#34d399', cursor: 'pointer' }}

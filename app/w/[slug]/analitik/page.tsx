@@ -1,5 +1,4 @@
-import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { dataOrThrow, requirePageAccess } from '@/lib/access'
 import { STATUS_CONFIG, STATUS_ORDER } from '@/types'
 import { Layers, Users, Beef, PawPrint, PieChart, Truck } from 'lucide-react'
 import type { StatusHewan, StatusAntar } from '@/types'
@@ -42,64 +41,44 @@ function NoPeriodeState({ namaWorkspace }: { namaWorkspace: string }) {
   )
 }
 
-export default async function AnalitikPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+export default async function AnalitikPage() {
+  const { supabase, workspaceId: wid, workspace } = await requirePageAccess('analitik')
+  const namaWorkspace = workspace.nama
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role, id_workspace, workspaces(nama)')
-    .eq('id', user.id)
-    .single()
-
-  // PETUGAS_LAPANGAN tidak boleh akses analitik → redirect ke status
-  // Kalau profile null, layout sudah menangani → tidak perlu redirect di sini
-  if (profile?.role === 'PETUGAS_LAPANGAN') {
-    redirect(`/w/${slug}/status`)
-  }
-
-  if (!profile || !profile.id_workspace) {
-    redirect('/login')
-  }
-
-  const wid = profile.id_workspace!
-  const namaWorkspace = (profile.workspaces as any)?.nama ?? ''
-
-  const { data: periodeAktif } = await supabase
+  const periodeAktif = dataOrThrow(await supabase
     .from('periode_qurban')
     .select('id, tahun, nama_event')
     .eq('id_workspace', wid)
     .eq('status', 'aktif')
-    .single()
+    .maybeSingle())
 
   if (!periodeAktif) return <NoPeriodeState namaWorkspace={namaWorkspace} />
 
-  const { data: hewanData } = await supabase
+  const [hewanRes, jamaahRes, antarRes] = await Promise.all([
+    supabase
     .from('hewan')
     .select('jenis_hewan, status')
     .eq('id_workspace', wid)
     .eq('periode_id', periodeAktif.id)
-    .is('deleted_at', null)
-
-  const { count: totalJamaah } = await supabase
+    .is('deleted_at', null),
+    supabase
     .from('jamaah')
     .select('id', { count: 'exact', head: true })
     .eq('id_workspace', wid)
     .eq('periode_id', periodeAktif.id)
-    .is('deleted_at', null)
-
+    .is('deleted_at', null),
   // Status pengantaran — hanya jamaah dari hewan berstatus SELESAI (yang masuk halaman Pengantaran)
-  const { data: jamaahAntarData } = await supabase
+    supabase
     .from('jamaah')
     .select('status_antar')
     .eq('id_workspace', wid)
     .eq('periode_id', periodeAktif.id)
     .is('deleted_at', null)
-    .not('id_hewan', 'is', null)
-
-  const jamaahAntar = jamaahAntarData ?? []
+    .not('id_hewan', 'is', null),
+  ])
+  dataOrThrow(jamaahRes)
+  const totalJamaah = jamaahRes.count
+  const jamaahAntar = dataOrThrow(antarRes) ?? []
   const antarCounts: Record<StatusAntar, number> = {
     BELUM_DIANTAR:  jamaahAntar.filter((j) => j.status_antar === 'BELUM_DIANTAR').length,
     SEDANG_DIANTAR: jamaahAntar.filter((j) => j.status_antar === 'SEDANG_DIANTAR').length,
@@ -109,7 +88,7 @@ export default async function AnalitikPage({ params }: { params: Promise<{ slug:
   const totalAntar   = jamaahAntar.length
   const persenAntar  = totalAntar > 0 ? Math.round((antarCounts.SUDAH_DIANTAR / totalAntar) * 100) : 0
 
-  const hewan = hewanData ?? []
+  const hewan = dataOrThrow(hewanRes) ?? []
   const totalSapi    = hewan.filter((h) => h.jenis_hewan === 'SAPI').length
   const totalKambing = hewan.filter((h) => h.jenis_hewan === 'KAMBING').length
   const totalHewan   = hewan.length

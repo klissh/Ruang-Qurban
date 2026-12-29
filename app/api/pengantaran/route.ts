@@ -1,59 +1,39 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import type { StatusAntar } from '@/types'
+import { z } from 'zod'
+import { dbErrorResponse, parseBody, requireApiAccess } from '@/lib/access'
+
+const schema = z.object({
+  ids: z.array(z.uuid()).min(1, 'ids wajib diisi').max(500),
+  status_antar: z.enum(['BELUM_DIANTAR', 'SEDANG_DIANTAR', 'SUDAH_DIANTAR', 'GAGAL_DIANTAR']),
+  diantar_oleh: z.string().trim().max(255).nullish(),
+  keterangan_gagal: z.string().trim().max(500).nullish(),
+})
 
 export async function PATCH(request: NextRequest) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { access, response } = await requireApiAccess('pengantaran')
+  if (response) return response
+  const { body, response: invalid } = await parseBody(request, schema)
+  if (invalid) return invalid
+  const { ids, status_antar, diantar_oleh, keterangan_gagal } = body
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role, id_workspace')
-    .eq('id', user.id)
-    .single()
-
-  if (!profile || !['SUPER_ADMIN', 'PETUGAS_LAPANGAN'].includes(profile.role)) {
-    return NextResponse.json({ error: 'Tidak punya akses mengubah status pengantaran' }, { status: 403 })
+  const updateData: Record<string, string | null> = {
+    status_antar,
+    // waktu_antar: kosong jika BELUM_DIANTAR, isi timestamp untuk semua status lain
+    waktu_antar: status_antar === 'BELUM_DIANTAR' ? null : new Date().toISOString(),
+    // keterangan_gagal: isi jika GAGAL_DIANTAR, kosongkan untuk status lain
+    keterangan_gagal: (status_antar === 'GAGAL_DIANTAR' && keterangan_gagal) || null,
   }
+  if (diantar_oleh !== undefined) updateData.diantar_oleh = diantar_oleh || null
 
-  const body = await request.json()
-  const { ids, status_antar, diantar_oleh, keterangan_gagal } = body as {
-    ids: string[]
-    status_antar: StatusAntar
-    diantar_oleh?: string | null
-    keterangan_gagal?: string | null
-  }
-
-  if (!ids?.length) {
-    return NextResponse.json({ error: 'ids wajib diisi' }, { status: 400 })
-  }
-
-  const updateData: Record<string, string | null> = { status_antar }
-
-  // waktu_antar: kosong jika BELUM_DIANTAR, isi timestamp untuk semua status lain
-  updateData.waktu_antar = status_antar === 'BELUM_DIANTAR' ? null : new Date().toISOString()
-
-  if (diantar_oleh !== undefined) updateData.diantar_oleh = diantar_oleh?.trim() || null
-
-  // keterangan_gagal: isi jika GAGAL_DIANTAR, kosongkan untuk status lain
-  if (status_antar === 'GAGAL_DIANTAR') {
-    updateData.keterangan_gagal = keterangan_gagal?.trim() || null
-  } else {
-    updateData.keterangan_gagal = null
-  }
-
-  const { data, error } = await supabase
+  const { data, error } = await access.supabase
     .from('jamaah')
     .update(updateData)
     .in('id', ids)
-    .eq('id_workspace', profile.id_workspace)
+    .eq('id_workspace', access.workspaceId)
     .is('deleted_at', null)
     .select('id, kode_jamaah, status_antar, waktu_antar, diantar_oleh, keterangan_gagal')
 
-  if (error) {
-    return NextResponse.json({ error: 'Gagal memperbarui status pengantaran' }, { status: 500 })
-  }
+  if (error) return dbErrorResponse(error, 'Gagal memperbarui status pengantaran')
 
   return NextResponse.json({ success: true, updated: data })
 }

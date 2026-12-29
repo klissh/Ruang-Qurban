@@ -1,5 +1,4 @@
-import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { dataOrThrow, requirePageAccess } from '@/lib/access'
 import HewanClient from './HewanClient'
 import type { Periode } from '@/types'
 
@@ -54,68 +53,53 @@ function NoPeriodeState({ isSuperAdmin, slug }: { isSuperAdmin: boolean; slug: s
   )
 }
 
-export default async function HewanPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
-
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role, id_workspace, workspaces(nama)')
-    .eq('id', user.id)
-    .single()
-
-  if (!profile || !['SUPER_ADMIN', 'ADMIN_PENDAFTARAN'].includes(profile.role)) {
-    redirect(`/w/${slug}/status`)
-  }
-
-  const wid = profile.id_workspace!
+export default async function HewanPage() {
+  const { supabase, workspace, workspaceId: wid, role, isSuperAdmin } = await requirePageAccess('data_hewan')
 
   // Ambil periode aktif
-  const { data: periodeAktif } = await supabase
+  const periodeAktif = dataOrThrow(await supabase
     .from('periode_qurban')
     .select('*')
     .eq('id_workspace', wid)
     .eq('status', 'aktif')
-    .single()
+    .maybeSingle())
 
   // Tidak ada periode aktif → tampilkan empty state
   if (!periodeAktif) {
-    return <NoPeriodeState isSuperAdmin={profile.role === 'SUPER_ADMIN'} slug={slug} />
+    return <NoPeriodeState isSuperAdmin={isSuperAdmin} slug={workspace.slug} />
   }
 
   const periode = periodeAktif as Periode
 
   // Query hewan & jamaah hanya untuk periode aktif
-  const { data: hewanRaw } = await supabase
+  const [hewanRes, jamaahRes] = await Promise.all([
+    supabase
     .from('hewan')
     .select('*')
     .eq('id_workspace', wid)
     .eq('periode_id', periode.id)
     .is('deleted_at', null)
     .order('jenis_hewan')
-    .order('kode_resi')
-
-  const { data: jamaahRaw } = await supabase
+    .order('kode_resi'),
+    supabase
     .from('jamaah')
     .select('*')
     .eq('id_workspace', wid)
     .eq('periode_id', periode.id)
     .is('deleted_at', null)
-    .order('created_at')
-
-  const kambingCount = (hewanRaw ?? []).filter((h) => h.jenis_hewan === 'KAMBING').length
+    .order('created_at'),
+  ])
+  const hewanList = dataOrThrow(hewanRes) ?? []
+  const jamaahList = dataOrThrow(jamaahRes) ?? []
 
   return (
     <HewanClient
-      hewanList={hewanRaw ?? []}
-      jamaahList={jamaahRaw ?? []}
-      kambingCount={kambingCount}
+      hewanList={hewanList}
+      jamaahList={jamaahList}
       workspaceId={wid}
-      namaWorkspace={(profile.workspaces as any)?.nama ?? ''}
+      namaWorkspace={workspace.nama}
       periode={periode}
-      userRole={profile.role}
+      userRole={role}
     />
   )
 }

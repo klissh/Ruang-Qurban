@@ -1,45 +1,53 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { z } from 'zod'
+import { dbErrorResponse, parseBody, pesanZod, requireApiAccess } from '@/lib/access'
 import { generateKodeResi } from '@/lib/utils'
-import type { ImportedKelompok } from '@/lib/importParser'
+
+const bodySchema = z.object({
+  kelompokList: z.array(z.unknown()).min(1, 'Tidak ada data untuk diimport').max(1000, 'Maksimal 1000 kelompok per file'),
+})
+
+const kelompokSchema = z.object({
+  tipe: z.enum(['SAPI-A', 'SAPI-B', 'KAMBING']),
+  jamaahList: z.array(z.object({
+    nama_lengkap:   z.string().trim().max(255),
+    no_hp:          z.string().trim().max(20, 'No. HP maksimal 20 karakter').nullish(),
+    alamat_lengkap: z.string().trim().max(1000).nullish(),
+  })).max(7, 'Maksimal 7 orang per sapi'),
+}).refine((k) => k.tipe !== 'KAMBING' || k.jamaahList.length <= 1, 'Kambing hanya untuk 1 orang')
 
 export async function POST(request: NextRequest) {
-  const supabase = await createClient()
+  const { access, response } = await requireApiAccess('data_hewan')
+  if (response) return response
+  const { body, response: invalid } = await parseBody(request, bodySchema)
+  if (invalid) return invalid
+  const { supabase, workspaceId } = access
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const imported : string[] = []
+  const errors   : string[] = []
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role, id_workspace')
-    .eq('id', user.id)
-    .single()
-
-  if (!profile || !['SUPER_ADMIN', 'ADMIN_PENDAFTARAN'].includes(profile.role)) {
-    return NextResponse.json({ error: 'Akses ditolak' }, { status: 403 })
-  }
-
-  const body = await request.json() as { kelompokList: ImportedKelompok[] }
-  const { kelompokList } = body
-
-  if (!Array.isArray(kelompokList) || kelompokList.length === 0) {
-    return NextResponse.json({ error: 'Tidak ada data untuk diimport' }, { status: 400 })
-  }
-
-  const validList = kelompokList.filter((k) => k.jamaahList.length > 0)
+  // Kelompok yang tidak valid dilaporkan dan dilewati, sisanya tetap diimport
+  const validList = body.kelompokList.flatMap((raw, i) => {
+    const hasil = kelompokSchema.safeParse(raw)
+    if (!hasil.success) {
+      errors.push(`Kelompok ke-${i + 1} dilewati: ${pesanZod(hasil.error)}`)
+      return []
+    }
+    return hasil.data.jamaahList.some((j) => j.nama_lengkap) ? [hasil.data] : []
+  })
   if (validList.length === 0) {
-    return NextResponse.json({ error: 'Semua kelompok kosong' }, { status: 400 })
+    return NextResponse.json({ error: errors[0] ?? 'Semua kelompok kosong' }, { status: 400 })
   }
-
-  const workspaceId = profile.id_workspace!
 
   // ── Ambil periode aktif — wajib ada ──────────────────────────────────────
-  const { data: periodeAktif } = await supabase
+  const { data: periodeAktif, error: periodeErr } = await supabase
     .from('periode_qurban')
     .select('id')
     .eq('id_workspace', workspaceId)
     .eq('status', 'aktif')
-    .single()
+    .maybeSingle()
+
+  if (periodeErr) return dbErrorResponse(periodeErr, 'Gagal membaca periode aktif')
 
   if (!periodeAktif) {
     return NextResponse.json({
@@ -51,11 +59,14 @@ export async function POST(request: NextRequest) {
 
   // ── Hitung nomor terakhir yang sudah ada — scope ke periode aktif saja ───
   // Ini memastikan tiap periode baru mulai dari SAPI-A01, KMB-001, dst.
-  const [{ data: sapiARows }, { data: sapiBRows }, { data: kambingRows }] = await Promise.all([
+  const [sapiA, sapiB, kambing] = await Promise.all([
     supabase.from('hewan').select('kode_resi').eq('id_workspace', workspaceId).eq('periode_id', periodeId).like('kode_resi', 'SAPI-A%'),
     supabase.from('hewan').select('kode_resi').eq('id_workspace', workspaceId).eq('periode_id', periodeId).like('kode_resi', 'SAPI-B%'),
     supabase.from('hewan').select('kode_resi').eq('id_workspace', workspaceId).eq('periode_id', periodeId).like('kode_resi', 'KMB-%'),
   ])
+
+  const nomorErr = sapiA.error ?? sapiB.error ?? kambing.error
+  if (nomorErr) return dbErrorResponse(nomorErr, 'Gagal membaca nomor hewan terakhir')
 
   function maxKodeNum(rows: { kode_resi: string }[] | null): number {
     if (!rows || rows.length === 0) return 0
@@ -65,12 +76,9 @@ export async function POST(request: NextRequest) {
     }))
   }
 
-  let sapiACount   = maxKodeNum(sapiARows)
-  let sapiBCount   = maxKodeNum(sapiBRows)
-  let kambingCount = maxKodeNum(kambingRows)
-
-  const imported : string[] = []
-  const errors   : string[] = []
+  let sapiACount   = maxKodeNum(sapiA.data)
+  let sapiBCount   = maxKodeNum(sapiB.data)
+  let kambingCount = maxKodeNum(kambing.data)
 
   for (const kelompok of validList) {
     let kode_resi   : string
@@ -108,14 +116,14 @@ export async function POST(request: NextRequest) {
     }
 
     const jamaahRows = kelompok.jamaahList
-      .filter((j) => j.nama_lengkap?.trim())
+      .filter((j) => j.nama_lengkap)
       .map((j) => ({
         id_workspace:   workspaceId,
         periode_id:     periodeId,
         id_hewan:       hewan.id,
-        nama_lengkap:   j.nama_lengkap.trim(),
-        no_hp:          j.no_hp?.trim()          || null,
-        alamat_lengkap: j.alamat_lengkap?.trim() || null,
+        nama_lengkap:   j.nama_lengkap,
+        no_hp:          j.no_hp || null,
+        alamat_lengkap: j.alamat_lengkap || null,
       }))
 
     if (jamaahRows.length === 0) {

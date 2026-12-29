@@ -1,9 +1,8 @@
-import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { dataOrThrow, requirePageAccess } from '@/lib/access'
 import { STATUS_CONFIG } from '@/types'
 import { formatTanggal } from '@/lib/utils'
 import { Clock, Beef, PawPrint } from 'lucide-react'
-import type { StatusHewan } from '@/types'
+import type { JenisHewan, StatusHewan } from '@/types'
 
 const G = {
   card: {
@@ -39,28 +38,15 @@ const STATUS_COLOR: Record<StatusHewan, string> = {
   SELESAI: '#34d399',
 }
 
-export default async function LogPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+export default async function LogPage() {
+  const { supabase, workspaceId } = await requirePageAccess('log')
 
-  const { data: profile } = await supabase
-    .from('profiles').select('role, id_workspace').eq('id', user.id).single()
-
-  if (!profile || !['SUPER_ADMIN', 'ADMIN_PENDAFTARAN'].includes(profile.role)) {
-    redirect(`/w/${slug}/status`)
-  }
-
-  const { data: logs } = await supabase
+  const logs = dataOrThrow(await supabase
     .from('status_log')
-    .select('id, nama_user, status_lama, status_baru, created_at, hewan(kode_resi, jenis_hewan)')
-    .in('id_hewan',
-      (await supabase.from('hewan').select('id').eq('id_workspace', profile.id_workspace))
-        .data?.map((h) => h.id) ?? []
-    )
+    .select('id, nama_user, status_lama, status_baru, created_at, hewan!inner(kode_resi, jenis_hewan)')
+    .eq('hewan.id_workspace', workspaceId)
     .order('created_at', { ascending: false })
-    .limit(100)
+    .limit(100))
 
   return (
     <div className="p-6 md:p-8 pb-20 md:pb-8 max-w-3xl mx-auto animate-slide-up">
@@ -76,7 +62,7 @@ export default async function LogPage({ params }: { params: Promise<{ slug: stri
       <div style={G.card}>
         {logs && logs.length > 0 ? (
           logs.map((log, idx) => {
-            const hewan = log.hewan as any
+            const hewan = log.hewan as unknown as { kode_resi: string; jenis_hewan: JenisHewan } | null
             const statusBaru = log.status_baru as StatusHewan
             const statusLama = log.status_lama as StatusHewan | null
             const dot = STATUS_DOT[statusBaru]

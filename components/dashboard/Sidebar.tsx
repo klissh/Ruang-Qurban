@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import type { Role } from '@/types'
-import type { WorkspacePermissions } from '@/context/WorkspaceContext'
+import type { WorkspacePermissions } from '@/lib/permissions'
 import {
   LayoutDashboard, Beef, Activity, ScrollText, Users, LogOut,
   Menu, X, Moon, Truck, Archive, Settings, Eye,
@@ -64,7 +64,7 @@ export default function Sidebar({ role, roleName, namaUser, namaWorkspace, slug,
     ? { bg:'rgba(167,139,250,0.12)', color:'#c4b5fd', border:'rgba(167,139,250,0.22)' }
     : { bg:'rgba(52,211,153,0.10)',  color:'#34d399',  border:'rgba(52,211,153,0.20)' }
 
-  const Content = () => (
+  const content = (
     <div className="flex flex-col flex-1 min-h-0">
       <div className="absolute top-0 left-0 right-0 h-px" style={{ background:'linear-gradient(90deg, transparent, rgba(16,185,129,0.65), transparent)' }} />
 
@@ -136,7 +136,7 @@ export default function Sidebar({ role, roleName, namaUser, namaWorkspace, slug,
     <>
       <aside className="hidden md:flex w-[262px] flex-col flex-shrink-0 relative"
         style={{ background:'rgba(4,10,7,0.78)', backdropFilter:'blur(36px) saturate(180%)', WebkitBackdropFilter:'blur(36px) saturate(180%)', borderRight:'1px solid rgba(255,255,255,0.07)' }}>
-        <Content/>
+        {content}
       </aside>
 
       <button
@@ -154,7 +154,7 @@ export default function Sidebar({ role, roleName, namaUser, namaWorkspace, slug,
             onClick={() => setMobileOpen(false)}/>
           <aside className="md:hidden fixed left-0 top-0 bottom-0 w-72 z-50 shadow-2xl flex flex-col overflow-hidden"
             style={{ background:'rgba(4,10,7,0.96)', backdropFilter:'blur(36px)', WebkitBackdropFilter:'blur(36px)', borderRight:'1px solid rgba(255,255,255,0.1)' }}>
-            <Content/>
+            {content}
           </aside>
         </>
       )}

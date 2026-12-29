@@ -1,8 +1,9 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { PESAN_LAYANAN_OFFLINE } from '@/lib/errors'
 import { Building2, Mail, Lock, User, Hash, Eye, EyeOff } from 'lucide-react'
 
 const BG = 'linear-gradient(145deg, #030d07 0%, #091a0f 52%, #060e1a 100%)'
@@ -16,6 +17,16 @@ function slugify(text: string) {
     .slice(0, 40)
 }
 
+type HasilSlug = 'available' | 'taken' | 'offline'
+
+async function cekSlug(slug: string): Promise<HasilSlug> {
+  try {
+    const res = await fetch(`/api/check-slug?slug=${encodeURIComponent(slug)}`)
+    if (!res.ok) return 'offline'
+    return (await res.json()).available ? 'available' : 'taken'
+  } catch { return 'offline' }
+}
+
 export default function RegisterWorkspacePage() {
   const router   = useRouter()
   const supabase = createClient()
@@ -27,8 +38,8 @@ export default function RegisterWorkspacePage() {
   const [loading, setLoading]         = useState(false)
   const [error, setError]             = useState('')
   const [slugManual, setSlugManual]   = useState(false)
-  const [slugStatus, setSlugStatus]   = useState<'idle' | 'checking' | 'available' | 'taken'>('idle')
-  const slugDebounce = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [hasilSlug, setHasilSlug]     = useState<{ slug: string; hasil: HasilSlug } | null>(null)
+  const slugStatus = !form.slug ? 'idle' : hasilSlug?.slug === form.slug ? hasilSlug.hasil : 'checking'
 
   function set(field: string, value: string) {
     setForm((f) => ({ ...f, [field]: value }))
@@ -39,16 +50,10 @@ export default function RegisterWorkspacePage() {
   }
 
   useEffect(() => {
-    if (!form.slug) { setSlugStatus('idle'); return }
-    setSlugStatus('checking')
-    if (slugDebounce.current) clearTimeout(slugDebounce.current)
-    slugDebounce.current = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/check-slug?slug=${encodeURIComponent(form.slug)}`)
-        const { available } = await res.json()
-        setSlugStatus(available ? 'available' : 'taken')
-      } catch { setSlugStatus('idle') }
-    }, 600)
+    const slug = form.slug
+    if (!slug) return
+    const timer = setTimeout(async () => setHasilSlug({ slug, hasil: await cekSlug(slug) }), 600)
+    return () => clearTimeout(timer)
   }, [form.slug])
 
   async function handleDaftar() {
@@ -68,14 +73,13 @@ export default function RegisterWorkspacePage() {
     setError('')
     setLoading(true)
 
-    try {
-      const slugCheck = await fetch(`/api/check-slug?slug=${encodeURIComponent(form.slug)}`)
-      const { available } = await slugCheck.json()
-      if (!available) {
-        setError(`Slug "${form.slug}" sudah dipakai workspace lain. Gunakan nama masjid yang berbeda.`)
-        setLoading(false); return
-      }
-    } catch { /* lanjutkan */ }
+    const hasil = await cekSlug(form.slug)
+    if (hasil !== 'available') {
+      setError(hasil === 'offline'
+        ? PESAN_LAYANAN_OFFLINE
+        : `Slug "${form.slug}" sudah dipakai workspace lain. Gunakan nama masjid yang berbeda.`)
+      setLoading(false); return
+    }
 
     const { error: signUpError } = await supabase.auth.signUp({
       email: form.email,
@@ -94,9 +98,9 @@ export default function RegisterWorkspacePage() {
     if (signUpError) {
       console.error('SignUp error:', JSON.stringify(signUpError))
       const msg    = typeof signUpError.message === 'string' ? signUpError.message.toLowerCase() : ''
-      const code   = ((signUpError as any).code   ?? '').toLowerCase()
-      const status = (signUpError as any).status  ?? 0
-      const name   = ((signUpError as any).name   ?? '').toLowerCase()
+      const code   = (signUpError.code ?? '').toLowerCase()
+      const status = signUpError.status ?? 0
+      const name   = (signUpError.name ?? '').toLowerCase()
 
       if (status === 500 || name.includes('retryfetch') || name.includes('retryable') || msg === '{}') {
         setError('Layanan email konfirmasi sedang bermasalah. Kemungkinan email Anda sudah pernah terdaftar — coba klik "Sudah punya akun" dan masuk, atau coba lagi beberapa menit kemudian.')
@@ -255,6 +259,7 @@ export default function RegisterWorkspacePage() {
                 {slugStatus === 'checking'  && '⏳ Memeriksa ketersediaan...'}
                 {slugStatus === 'available' && '✓ Slug tersedia — URL: /w/' + form.slug}
                 {slugStatus === 'taken'     && '✗ Slug sudah dipakai workspace lain'}
+                {slugStatus === 'offline'   && 'Ketersediaan slug belum bisa diperiksa'}
                 {slugStatus === 'idle'      && '/w/' + form.slug}
               </p>
             )}

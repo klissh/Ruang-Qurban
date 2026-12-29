@@ -4,6 +4,7 @@ import { useState, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import * as XLSX from 'xlsx'
 import { toast } from 'sonner'
+import { pesanError } from '@/lib/errors'
 import {
   X, Upload, Download, FileSpreadsheet, CheckCircle2,
   AlertTriangle, Beef, PawPrint, ChevronDown, ChevronUp, Info,
@@ -57,7 +58,7 @@ function downloadTemplate() {
     'Alamat lengkap',
     'Nomor HP pendaftar',
     'ABS',
-    'Nama Peng-Qurban TIPE A (Rp3,5 Juta per 1/7 sapi)',
+    'Nama Peng-Qurban TIPE A (1/7 sapi)',
     'Nama Peng-Qurban TIPE B (Penitipan Sapi)',
     'Nama Peng-Qurban TIPE C (Penitipan Kambing)',
     'Notes',
@@ -117,7 +118,7 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
       try {
         const wb   = XLSX.read(e.target?.result, { type: 'binary' })
         const ws   = wb.Sheets[wb.SheetNames[0]]
-        const rows = XLSX.utils.sheet_to_json<Record<string, any>>(ws, { defval: '' })
+        const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '' })
         setParseResult(detectAndParse(rows))
       } catch {
         toast.error('Gagal membaca file. Pastikan format .xlsx atau .csv yang valid.')
@@ -161,8 +162,8 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
 
       onSuccess()
       onClose()
-    } catch (e: any) {
-      toast.error(e.message ?? 'Gagal import data')
+    } catch (e) {
+      toast.error(pesanError(e, 'Gagal import data'))
     } finally {
       setImporting(false)
     }

@@ -1,8 +1,7 @@
 'use client'
 
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo } from 'react'
 import { useParams } from 'next/navigation'
-import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
 import { STATUS_ANTAR_CONFIG } from '@/types'
 import type { StatusAntar, JenisHewan, Kurir } from '@/types'
@@ -12,6 +11,9 @@ import {
   UserCheck, Info, PhoneOff, CloudRain,
 } from 'lucide-react'
 import { CustomSelect } from '@/components/ui/CustomSelect'
+import ModalPortal from '@/components/ui/ModalPortal'
+import { pesanError } from '@/lib/errors'
+import { useWorkspace } from '@/context/WorkspaceContext'
 
 interface HewanRef { id: string; kode_resi: string; jenis_hewan: JenisHewan; status: string }
 interface JamaahItem {
@@ -41,13 +43,6 @@ const G = {
   } as React.CSSProperties,
 }
 
-function ModalPortal({ children }: { children: React.ReactNode }) {
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => { setMounted(true) }, [])
-  if (!mounted) return null
-  return createPortal(children, document.body)
-}
-
 const STATUS_ORDER: StatusAntar[] = ['BELUM_DIANTAR', 'SEDANG_DIANTAR', 'GAGAL_DIANTAR', 'SUDAH_DIANTAR']
 
 const KETERANGAN_OPTS = [
@@ -66,6 +61,7 @@ interface Props {
 export default function PengantaranClient({ jamaahList, kurirList: initialKurirList, isSuperAdmin }: Props) {
   const params = useParams()
   const slug   = typeof params?.slug === 'string' ? params.slug : ''
+  const bisaUbah = useWorkspace().permissions.pengantaran === 'full'
   const [list, setList]           = useState<JamaahItem[]>(jamaahList)
   const [kurirList, setKurirList] = useState<Kurir[]>(initialKurirList)
   const [search, setSearch]       = useState('')
@@ -118,15 +114,21 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
       (a.hewan?.kode_resi ?? '').localeCompare(b.hewan?.kode_resi ?? ''))
   }, [filtered])
 
-  useEffect(() => { setPage(1) }, [search, filter])
+  // Reset ke halaman 1 saat search / filter berubah
+  const kunciFilter = `${filter}|${search}`
+  const [kunciLama, setKunciLama] = useState(kunciFilter)
+  if (kunciLama !== kunciFilter) {
+    setKunciLama(kunciFilter)
+    setPage(1)
+  }
   const totalPages      = perPage === 0 ? 1 : Math.ceil(groups.length / perPage)
   const paginatedGroups = perPage === 0 ? groups : groups.slice((page - 1) * perPage, page * perPage)
 
   function toggleSelect(id: string) {
-    setSelected((p) => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n })
+    setSelected((p) => { const n = new Set(p); if (!n.delete(id)) n.add(id); return n })
   }
   function toggleExpand(key: string) {
-    setExpanded((p) => { const n = new Set(p); n.has(key) ? n.delete(key) : n.add(key); return n })
+    setExpanded((p) => { const n = new Set(p); if (!n.delete(key)) n.add(key); return n })
   }
   function toggleGroupSelect(items: JamaahItem[]) {
     const ids = items.map((i) => i.id)
@@ -170,7 +172,9 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ids: modal.ids, status_antar: modal.statusAntar, diantar_oleh: diantarOleh || null, keterangan_gagal: modal.statusAntar === 'GAGAL_DIANTAR' ? (modal.keterangan || null) : null }),
       })
-      if (!res.ok) throw new Error()
+      const hasil = await res.json()
+      if (!res.ok) throw new Error(hasil.error)
+      if (hasil.updated.length !== modal.ids.length) throw new Error('Sebagian data tidak bisa diubah. Muat ulang halaman.')
       const now = new Date().toISOString()
       setList((prev) => prev.map((j) =>
         modal.ids.includes(j.id)
@@ -180,7 +184,7 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
       setSelected(new Set())
       setModal(null)
       toast.success(`${modal.ids.length} jamaah → ${STATUS_ANTAR_CONFIG[modal.statusAntar].label}`)
-    } catch { toast.error('Gagal memperbarui status') }
+    } catch (e) { toast.error(pesanError(e, 'Gagal memperbarui status')) }
     finally { setLoading(false) }
   }
 
@@ -373,10 +377,10 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
             <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', borderBottom: isCollapsed ? 'none' : '1px solid rgba(255,255,255,0.06)' }}
               onClick={() => toggleExpand(groupKey)}>
               {/* Checkbox grup */}
-              <div onClick={(e) => { e.stopPropagation(); toggleGroupSelect(group.items) }}
+              {bisaUbah && <div onClick={(e) => { e.stopPropagation(); toggleGroupSelect(group.items) }}
                 style={{ width: 18, height: 18, borderRadius: 5, border: `2px solid ${allSel ? '#10b981' : someSel ? '#10b981' : 'rgba(255,255,255,0.2)'}`, background: allSel ? '#10b981' : someSel ? 'rgba(16,185,129,0.3)' : 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                 {(allSel || someSel) && <Check size={10} color="white" />}
-              </div>
+              </div>}
               {/* Icon hewan */}
               {isSapi
                 ? <Beef size={15} style={{ color: '#fb923c', flexShrink: 0 }} />
@@ -405,13 +409,13 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
               const isSel = selected.has(j.id)
               return (
                 <div key={j.id}
-                  onClick={() => openModal([j.id], j.status_antar)}
+                  onClick={bisaUbah ? () => openModal([j.id], j.status_antar) : undefined}
                   style={{ padding: '12px 16px', borderBottom: idx < group.items.length - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none', background: isSel ? 'rgba(16,185,129,0.05)' : 'transparent', display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
                   {/* Checkbox */}
-                  <div onClick={(e) => { e.stopPropagation(); toggleSelect(j.id) }}
+                  {bisaUbah && <div onClick={(e) => { e.stopPropagation(); toggleSelect(j.id) }}
                     style={{ width: 16, height: 16, borderRadius: 4, border: `2px solid ${isSel ? '#10b981' : 'rgba(255,255,255,0.15)'}`, background: isSel ? '#10b981' : 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 3 }}>
                     {isSel && <Check size={9} color="white" />}
-                  </div>
+                  </div>}
                   {/* Info */}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -449,7 +453,7 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
                     )}
                   </div>
                   {/* Tombol status — klik buka modal */}
-                  <button onClick={(e) => { e.stopPropagation(); openModal([j.id], j.status_antar) }}
+                  <button disabled={!bisaUbah} onClick={(e) => { e.stopPropagation(); openModal([j.id], j.status_antar) }}
                     style={{ flexShrink: 0, padding: '5px 12px', borderRadius: 10, fontSize: 12, fontWeight: 700, cursor: 'pointer', border: `1px solid ${cfg.border}`, background: cfg.bg, color: cfg.color, whiteSpace: 'nowrap' }}>
                     {cfg.label}
                   </button>

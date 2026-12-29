@@ -1,28 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { z } from 'zod'
+import { layananOffline, parseBody, requireApiAccess } from '@/lib/access'
+
+const schema = z.object({ periode_id: z.uuid() })
 
 // POST /api/periode/buka-kembali — buka arsip periode tertentu (SUPER_ADMIN only)
 export async function POST(request: NextRequest) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { access, response } = await requireApiAccess('super_admin')
+  if (response) return response
+  const { body, response: invalid } = await parseBody(request, schema)
+  if (invalid) return invalid
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .single()
+  const { error } = await access.supabase.rpc('buka_kembali_arsip', { p_periode_id: body.periode_id })
 
-  if (!profile || profile.role !== 'SUPER_ADMIN')
-    return NextResponse.json({ error: 'Hanya SUPER_ADMIN yang bisa membuka kembali arsip' }, { status: 403 })
-
-  const { periode_id } = await request.json() as { periode_id: string }
-  if (!periode_id)
-    return NextResponse.json({ error: 'periode_id wajib diisi' }, { status: 400 })
-
-  const { error } = await supabase.rpc('buka_kembali_arsip', { p_periode_id: periode_id })
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 })
+  if (error) return error.code ? NextResponse.json({ error: error.message }, { status: 400 }) : layananOffline()
 
   return NextResponse.json({ success: true })
 }

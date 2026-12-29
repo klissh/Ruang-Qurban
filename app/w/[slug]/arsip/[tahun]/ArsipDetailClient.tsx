@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
+import { pesanError } from '@/lib/errors'
 import { Search, ChevronDown, ChevronUp, ArrowLeft, Archive, Phone, MapPin, Lock } from 'lucide-react'
 import Link from 'next/link'
 import type { Hewan, Jamaah, Periode, Role } from '@/types'
@@ -58,8 +59,8 @@ export default function ArsipDetailClient({ periode, hewanList, jamaahList, user
       setShowBukaKembali(false)
       router.push(`/w/${slug}/hewan`)
       router.refresh()
-    } catch (e: any) {
-      toast.error(e.message ?? 'Gagal membuka kembali arsip')
+    } catch (e) {
+      toast.error(pesanError(e, 'Gagal membuka kembali arsip'))
     } finally {
       setSaving(false)
     }

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -14,12 +14,13 @@ import {
 import { STATUS_CONFIG, STATUS_ORDER } from '@/types'
 import type { StatusHewan, JenisHewan, Hewan, Jamaah, JamaahFormData, Periode, Role } from '@/types'
 import { generateKodeResi } from '@/lib/utils'
+import { pesanError } from '@/lib/errors'
+import { useWorkspace } from '@/context/WorkspaceContext'
 import CetakPickerModal from '@/components/cetak/CetakPickerModal'
 import LabelPVCModal from '@/components/cetak/LabelPVCModal'
 import MarbotModal from '@/components/cetak/MarbotModal'
 import PenyembelihanModal from '@/components/cetak/PenyembelihanModal'
 import ImportModal from '@/components/import/ImportModal'
-import * as XLSX from 'xlsx'
 
 const EMPTY_JAMAAH: JamaahFormData = { nama_lengkap: '', atas_nama: '', no_hp: '', alamat_lengkap: '' }
 
@@ -105,15 +106,15 @@ const G = {
 interface Props {
   hewanList: Hewan[]
   jamaahList: Jamaah[]
-  kambingCount: number
   workspaceId: string
   namaWorkspace: string
   periode: Periode
   userRole: Role
 }
 
-export default function HewanClient({ hewanList, jamaahList, kambingCount, workspaceId, namaWorkspace, periode, userRole }: Props) {
+export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWorkspace, periode, userRole }: Props) {
   const router = useRouter()
+  const bisaUbah = useWorkspace().permissions.data_hewan === 'full'
   const [hewan, setHewan] = useState<Hewan[]>(hewanList)
   const [jamaah, setJamaah] = useState<Jamaah[]>(jamaahList)
   const [modal, setModal] = useState<ModalType>(null)
@@ -124,11 +125,20 @@ export default function HewanClient({ hewanList, jamaahList, kambingCount, works
   const [page, setPage] = useState(1)
   const [perPage, setPerPage] = useState(20)
 
-  // Sync state dengan props baru setelah router.refresh() pasca-import
-  useEffect(() => { setHewan(hewanList) }, [hewanList])
-  useEffect(() => { setJamaah(jamaahList) }, [jamaahList])
+  // Sync state dengan props baru setelah router.refresh()
+  const [propsLama, setPropsLama] = useState({ hewanList, jamaahList })
+  if (propsLama.hewanList !== hewanList || propsLama.jamaahList !== jamaahList) {
+    setPropsLama({ hewanList, jamaahList })
+    setHewan(hewanList)
+    setJamaah(jamaahList)
+  }
   // Reset ke halaman 1 saat search / filter berubah
-  useEffect(() => { setPage(1) }, [search, filterTipe])
+  const kunciFilter = `${filterTipe}|${search}`
+  const [kunciLama, setKunciLama] = useState(kunciFilter)
+  if (kunciLama !== kunciFilter) {
+    setKunciLama(kunciFilter)
+    setPage(1)
+  }
 
   // ── State form Tambah ──
   const [jenisHewan, setJenisHewan] = useState<JenisHewan>('SAPI')
@@ -181,11 +191,11 @@ export default function HewanClient({ hewanList, jamaahList, kambingCount, works
   }
 
   // ── Preview kode berikutnya ──
-  const sapiACount = hewan.filter((h) => h.kode_resi.startsWith('SAPI-A')).length
-  const sapiBCount = hewan.filter((h) => h.kode_resi.startsWith('SAPI-B')).length
-  const nextKodeSapiA   = generateKodeResi('SAPI', sapiACount + 1)         // index 1–9 → SAPI-A01–A09
-  const nextKodeSapiB   = generateKodeResi('SAPI', 9 + sapiBCount + 1)     // index 10–18 → SAPI-B01–B09
-  const nextKodeKambing = generateKodeResi('KAMBING', kambingCount + 1)
+  const nomorBerikut = (prefix: string) =>
+    Math.max(0, ...hewan.filter((h) => h.kode_resi.startsWith(prefix)).map((h) => parseInt(h.kode_resi.slice(prefix.length), 10))) + 1
+  const nextKodeSapiA   = generateKodeResi('SAPI', nomorBerikut('SAPI-A'), 'A')
+  const nextKodeSapiB   = generateKodeResi('SAPI', nomorBerikut('SAPI-B'), 'B')
+  const nextKodeKambing = generateKodeResi('KAMBING', nomorBerikut('KMB-'))
 
   // ── Hewan valid untuk pindah (same jenis, ada slot, bukan hewan sumber) ──
   function getPindahOptions(sumber: Hewan) {
@@ -222,8 +232,8 @@ export default function HewanClient({ hewanList, jamaahList, kambingCount, works
       setJamaah((p) => [...p, ...data.jamaah])
       toast.success(`${data.hewan.kode_resi} berhasil ditambahkan`)
       resetTambah()
-    } catch (e: any) {
-      toast.error(e.message ?? 'Gagal menyimpan')
+    } catch (e) {
+      toast.error(pesanError(e, 'Gagal menyimpan'))
     } finally {
       setSaving(false)
     }
@@ -244,8 +254,8 @@ export default function HewanClient({ hewanList, jamaahList, kambingCount, works
       setJamaah((p) => p.map((j) => j.id === data.jamaah.id ? data.jamaah : j))
       toast.success('Data jamaah diperbarui')
       setModal(null); setSelectedJamaah(null)
-    } catch (e: any) {
-      toast.error(e.message ?? 'Gagal memperbarui')
+    } catch (e) {
+      toast.error(pesanError(e, 'Gagal memperbarui'))
     } finally {
       setSaving(false)
     }
@@ -260,9 +270,10 @@ export default function HewanClient({ hewanList, jamaahList, kambingCount, works
       if (!res.ok) throw new Error(data.error)
       setJamaah((p) => p.filter((j) => j.id !== selectedJamaah.id))
       toast.success(`${selectedJamaah.nama_lengkap} dihapus dari daftar`)
+      router.refresh() // nomor jamaah lain ikut bergeser
       setModal(null); setSelectedJamaah(null)
-    } catch (e: any) {
-      toast.error(e.message ?? 'Gagal menghapus jamaah')
+    } catch (e) {
+      toast.error(pesanError(e, 'Gagal menghapus jamaah'))
     } finally {
       setSaving(false)
     }
@@ -280,8 +291,8 @@ export default function HewanClient({ hewanList, jamaahList, kambingCount, works
       if (expandedId === selectedHewan.id) setExpandedId(null)
       toast.success(`${data.kode_resi} dan semua jamaahnya dihapus`)
       setModal(null); setSelectedHewan(null)
-    } catch (e: any) {
-      toast.error(e.message ?? 'Gagal menghapus hewan')
+    } catch (e) {
+      toast.error(pesanError(e, 'Gagal menghapus hewan'))
     } finally {
       setSaving(false)
     }
@@ -302,9 +313,10 @@ export default function HewanClient({ hewanList, jamaahList, kambingCount, works
       if (!res.ok) throw new Error(data.error)
       setJamaah((p) => p.map((j) => j.id === data.jamaah.id ? data.jamaah : j))
       toast.success(`${selectedJamaah.nama_lengkap} dipindah ke ${data.kode_resi_baru}`)
+      router.refresh() // nomor jamaah lain ikut bergeser
       setModal(null); setSelectedJamaah(null); setSelectedHewan(null); setPindahTargetId('')
-    } catch (e: any) {
-      toast.error(e.message ?? 'Gagal memindahkan jamaah')
+    } catch (e) {
+      toast.error(pesanError(e, 'Gagal memindahkan jamaah'))
     } finally {
       setSaving(false)
     }
@@ -325,8 +337,8 @@ export default function HewanClient({ hewanList, jamaahList, kambingCount, works
       setJamaah((p) => [...p, ...data.jamaah])
       toast.success(`${tambahKeHewanForm.nama_lengkap} ditambahkan ke ${selectedHewan.kode_resi}`)
       setModal(null); setSelectedHewan(null); setTambahKeHewanForm(EMPTY_JAMAAH)
-    } catch (e: any) {
-      toast.error(e.message ?? 'Gagal menambah jamaah')
+    } catch (e) {
+      toast.error(pesanError(e, 'Gagal menambah jamaah'))
     } finally {
       setSaving(false)
     }
@@ -350,9 +362,10 @@ export default function HewanClient({ hewanList, jamaahList, kambingCount, works
         return j
       }))
       toast.success(`Nomor ditukar: ${data.swap}`)
+      router.refresh() // kode jamaah mengikuti hewan barunya
       setModal(null); setSelectedHewan(null); setPindahTargetId('')
-    } catch (e: any) {
-      toast.error(e.message ?? 'Gagal menukar nomor')
+    } catch (e) {
+      toast.error(pesanError(e, 'Gagal menukar nomor'))
     } finally {
       setSaving(false)
     }
@@ -375,8 +388,8 @@ export default function HewanClient({ hewanList, jamaahList, kambingCount, works
       setJamaah([])
       setModal(null)
       setHapusSemua_confirm('')
-    } catch (e: any) {
-      toast.error(e.message ?? 'Gagal menghapus data')
+    } catch (e) {
+      toast.error(pesanError(e, 'Gagal menghapus data'))
     } finally {
       setSaving(false)
     }
@@ -392,8 +405,8 @@ export default function HewanClient({ hewanList, jamaahList, kambingCount, works
       toast.success('Periode berhasil diarsipkan')
       setModal(null)
       router.refresh()
-    } catch (e: any) {
-      toast.error(e.message ?? 'Gagal mengarsipkan periode')
+    } catch (e) {
+      toast.error(pesanError(e, 'Gagal mengarsipkan periode'))
     } finally {
       setSaving(false)
     }
@@ -412,8 +425,8 @@ export default function HewanClient({ hewanList, jamaahList, kambingCount, works
       toast.success(`Periode ${buatPeriodeTahun} berhasil dibuat`)
       setModal(null)
       router.refresh()
-    } catch (e: any) {
-      toast.error(e.message ?? 'Gagal membuat periode baru')
+    } catch (e) {
+      toast.error(pesanError(e, 'Gagal membuat periode baru'))
     } finally {
       setSaving(false)
     }
@@ -453,18 +466,18 @@ export default function HewanClient({ hewanList, jamaahList, kambingCount, works
           <button onClick={() => setModal('cetakPicker')} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '9px 16px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 11, color: 'rgba(255,255,255,0.62)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
             <Printer size={14} /> Cetak
           </button>
-          <button onClick={() => setModal('import')} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '9px 16px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 11, color: 'rgba(255,255,255,0.62)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+          {bisaUbah && <button onClick={() => setModal('import')} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '9px 16px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 11, color: 'rgba(255,255,255,0.62)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
             <Upload size={14} /> Import Excel
-          </button>
-          <button
+          </button>}
+          {userRole === 'SUPER_ADMIN' && <button
             onClick={() => { setHapusSemua_confirm(''); setModal('hapusSemua') }}
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '9px 16px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: 11, color: 'rgba(252,165,165,0.85)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
           >
             <Trash2 size={14} /> Hapus Semua
-          </button>
-          <button onClick={() => setModal('tambah')} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '9px 18px', background: 'linear-gradient(135deg,#10b981,#059669)', border: 'none', borderRadius: 11, color: 'white', fontSize: 13, fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 16px rgba(16,185,129,0.38)' }}>
+          </button>}
+          {bisaUbah && <button onClick={() => setModal('tambah')} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '9px 18px', background: 'linear-gradient(135deg,#10b981,#059669)', border: 'none', borderRadius: 11, color: 'white', fontSize: 13, fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 16px rgba(16,185,129,0.38)' }}>
             <Plus size={14} /> Tambah Kelompok
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -694,7 +707,7 @@ export default function HewanClient({ hewanList, jamaahList, kambingCount, works
                     {/* Action icon buttons — uniform 30×30 */}
                     <div style={{ display: 'flex', gap: 4 }}>
                       {/* Tambah jamaah (jika ada slot) */}
-                      {jList.length < (isSapi ? 7 : 1) && (
+                      {bisaUbah && jList.length < (isSapi ? 7 : 1) && (
                         <button title="Tambah jamaah"
                           onClick={() => { setSelectedHewan(h); setTambahKeHewanForm(EMPTY_JAMAAH); setModal('tambahKeHewan') }}
                           style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid rgba(16,185,129,0.3)', background: 'rgba(16,185,129,0.1)', color: '#34d399', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -702,7 +715,7 @@ export default function HewanClient({ hewanList, jamaahList, kambingCount, works
                         </button>
                       )}
                       {/* Tukar nomor — kambing saja */}
-                      {!isSapi && (
+                      {bisaUbah && !isSapi && (
                         <button title="Tukar nomor kambing"
                           onClick={() => { setSelectedHewan(h); setPindahTargetId(''); setModal('tukarKambing') }}
                           style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid rgba(96,165,250,0.25)', background: 'rgba(96,165,250,0.08)', color: '#60a5fa', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -715,6 +728,7 @@ export default function HewanClient({ hewanList, jamaahList, kambingCount, works
                         style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid rgba(255,255,255,0.08)', background: 'rgba(255,255,255,0.04)', color: 'rgba(255,255,255,0.4)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <Copy size={13} />
                       </button>
+                      {bisaUbah && <>
                       {/* Separator */}
                       <span style={{ width: 1, height: 30, background: 'rgba(255,255,255,0.07)', margin: '0 2px' }} />
                       {/* Hapus hewan */}
@@ -723,6 +737,7 @@ export default function HewanClient({ hewanList, jamaahList, kambingCount, works
                         style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid rgba(248,113,113,0.2)', background: 'rgba(248,113,113,0.07)', color: '#f87171', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <Trash2 size={13} />
                       </button>
+                      </>}
                     </div>
                   </div>
 
@@ -759,7 +774,7 @@ export default function HewanClient({ hewanList, jamaahList, kambingCount, works
                           </div>
                         </div>
                         {/* Action buttons per jamaah */}
-                        <div style={{ display: 'flex', gap: 2, flexShrink: 0 }}>
+                        {bisaUbah && <div style={{ display: 'flex', gap: 2, flexShrink: 0 }}>
                           <button title="Edit jamaah" onClick={(e) => {
                             e.stopPropagation()
                             setSelectedJamaah(j)
@@ -788,7 +803,7 @@ export default function HewanClient({ hewanList, jamaahList, kambingCount, works
                           }} style={G.iconBtn('#f87171')}>
                             <Trash2 size={12} />
                           </button>
-                        </div>
+                        </div>}
                       </div>
                     ))}
                     {jList.length === 0 && (
@@ -897,7 +912,7 @@ export default function HewanClient({ hewanList, jamaahList, kambingCount, works
               <div className="grid grid-cols-3" style={{ gap: 10, marginBottom: 20 }}>
                 {([
                   { j: 'SAPI' as JenisHewan, label: 'Sapi Tipe A', sub: 'SAPI-A01, A02, ...', Icon: Beef },
-                  { j: 'SAPI_B' as any,       label: 'Sapi Tipe B', sub: 'SAPI-B01, B02, ...', Icon: Beef },
+                  { j: 'SAPI_B' as const,       label: 'Sapi Tipe B', sub: 'SAPI-B01, B02, ...', Icon: Beef },
                   { j: 'KAMBING' as JenisHewan, label: 'Kambing',   sub: 'Tipe C · KMB-001',  Icon: PawPrint },
                 ] as const).map(({ j, label, sub, Icon }) => {
                   const isSapiB = j === 'SAPI_B'

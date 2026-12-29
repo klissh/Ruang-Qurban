@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { PESAN_LAYANAN_OFFLINE, isAuthOffline } from '@/lib/errors'
 import { Mail, Lock, User, Eye, EyeOff } from 'lucide-react'
 
 const BG = 'linear-gradient(145deg, #030d07 0%, #091a0f 52%, #060e1a 100%)'
@@ -43,7 +44,7 @@ export default function RegisterMemberPage() {
     })
 
     if (signUpError) {
-      setError(signUpError.message)
+      setError(isAuthOffline(signUpError) ? PESAN_LAYANAN_OFFLINE : signUpError.message)
       setLoading(false)
       return
     }

@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { X, Printer, Download, ArrowLeft } from 'lucide-react'
 import type { Jamaah, Hewan } from '@/types'
+import { escapeHtml } from '@/lib/utils'
 
 interface LabelData { hewan: Hewan; jamaah: Jamaah[] }
 interface LabelItem { hewan: Hewan; jamaah: Jamaah; nomorUrut: number }
@@ -123,17 +124,17 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
     const labelHTMLs = labels.map(({ hewan, jamaah, nomorUrut }) => `
       <div style="width:${lw}mm;height:${lh}mm;border:1px solid #1f2937;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;break-inside:avoid;font-family:Arial,Helvetica,sans-serif;background:white">
         <div style="display:flex;align-items:center;justify-content:space-between;padding:3px 6px;border-bottom:2px solid #1f2937;flex-shrink:0">
-          <span style="font-weight:800;font-size:17px;letter-spacing:0.5px;color:#000;line-height:1">${jamaah.kode_jamaah ?? hewan.kode_resi}</span>
+          <span style="font-weight:800;font-size:17px;letter-spacing:0.5px;color:#000;line-height:1">${escapeHtml(jamaah.kode_jamaah ?? hewan.kode_resi)}</span>
           <span style="font-weight:800;font-size:17px;letter-spacing:0.5px;color:#000;line-height:1;text-transform:uppercase">NO. ${nomorUrut}</span>
         </div>
         <div style="padding:3px 6px;border-bottom:1px solid #d1d5db;flex-shrink:0">
-          <p style="font-weight:700;font-size:14.5px;line-height:1.25;margin:0;color:#111;word-break:break-word">${jamaah.nama_lengkap}</p>
-          ${jamaah.atas_nama ? `<p style="font-size:10.5px;color:#6b7280;margin:2px 0 0;line-height:1.25">a/n ${jamaah.atas_nama}</p>` : ''}
+          <p style="font-weight:700;font-size:14.5px;line-height:1.25;margin:0;color:#111;word-break:break-word">${escapeHtml(jamaah.nama_lengkap)}</p>
+          ${jamaah.atas_nama ? `<p style="font-size:10.5px;color:#6b7280;margin:2px 0 0;line-height:1.25">a/n ${escapeHtml(jamaah.atas_nama)}</p>` : ''}
         </div>
         <div style="padding:2px 6px;flex:1;overflow:hidden;display:flex;align-items:center">
-          <p style="font-size:13px;line-height:1.4;margin:0;color:#374151;word-break:break-word;white-space:normal">${jamaah.alamat_lengkap ?? '—'}</p>
+          <p style="font-size:13px;line-height:1.4;margin:0;color:#374151;word-break:break-word;white-space:normal">${escapeHtml(jamaah.alamat_lengkap ?? '—')}</p>
         </div>
-        ${jamaah.no_hp ? `<div style="padding:3px 6px;border-top:1px solid #d1d5db;flex-shrink:0"><p style="font-size:13.5px;font-weight:700;color:#111;margin:0;line-height:1.25">Telp. ${jamaah.no_hp}</p></div>` : ''}
+        ${jamaah.no_hp ? `<div style="padding:3px 6px;border-top:1px solid #d1d5db;flex-shrink:0"><p style="font-size:13.5px;font-weight:700;color:#111;margin:0;line-height:1.25">Telp. ${escapeHtml(jamaah.no_hp)}</p></div>` : ''}
       </div>`).join('')
 
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>

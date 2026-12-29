@@ -1,5 +1,4 @@
-import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { dataOrThrow, requirePageAccess } from '@/lib/access'
 import StatusClient from './StatusClient'
 
 function NoPeriodeState() {
@@ -11,44 +10,26 @@ function NoPeriodeState() {
   )
 }
 
-export default async function StatusPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+export default async function StatusPage() {
+  const { supabase, workspaceId } = await requirePageAccess('status')
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role, id_workspace')
-    .eq('id', user.id)
-    .single()
-
-  // Kalau profile null, biarkan layout yang handle redirect
-  if (!profile || !profile.id_workspace) redirect('/login')
-
-  // ADMIN_PENDAFTARAN tidak punya akses status → redirect ke analitik
-  // (hanya SUPER_ADMIN dan PETUGAS_LAPANGAN yang boleh)
-  if (profile.role === 'ADMIN_PENDAFTARAN') {
-    redirect(`/w/${slug}/analitik`)
-  }
-
-  const { data: periodeAktif } = await supabase
+  const periodeAktif = dataOrThrow(await supabase
     .from('periode_qurban')
     .select('id')
-    .eq('id_workspace', profile.id_workspace)
+    .eq('id_workspace', workspaceId)
     .eq('status', 'aktif')
-    .single()
+    .maybeSingle())
 
   if (!periodeAktif) return <NoPeriodeState />
 
-  const { data: hewan } = await supabase
+  const hewan = dataOrThrow(await supabase
     .from('hewan')
     .select('id, kode_resi, jenis_hewan, status, url_dokumentasi')
-    .eq('id_workspace', profile.id_workspace)
+    .eq('id_workspace', workspaceId)
     .eq('periode_id', periodeAktif.id)
     .is('deleted_at', null)
     .order('jenis_hewan')
-    .order('kode_resi')
+    .order('kode_resi'))
 
   return <StatusClient hewanList={hewan ?? []} />
 }

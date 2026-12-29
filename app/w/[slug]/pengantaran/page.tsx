@@ -1,5 +1,4 @@
-import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { dataOrThrow, requirePageAccess } from '@/lib/access'
 import PengantaranClient from './PengantaranClient'
 import type { StatusAntar, JenisHewan, Kurir } from '@/types'
 
@@ -27,32 +26,19 @@ function NoPeriodeState() {
   )
 }
 
-export default async function PengantaranPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+export default async function PengantaranPage() {
+  const { supabase, workspaceId, isSuperAdmin } = await requirePageAccess('pengantaran')
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('role, id_workspace')
-    .eq('id', user.id)
-    .single()
-
-  if (!profile || !['SUPER_ADMIN', 'PETUGAS_LAPANGAN'].includes(profile.role)) {
-    redirect(`/w/${slug}/analitik`)
-  }
-
-  const { data: periodeAktif } = await supabase
+  const periodeAktif = dataOrThrow(await supabase
     .from('periode_qurban')
     .select('id')
-    .eq('id_workspace', profile.id_workspace)
+    .eq('id_workspace', workspaceId)
     .eq('status', 'aktif')
-    .single()
+    .maybeSingle())
 
   if (!periodeAktif) return <NoPeriodeState />
 
-  const [{ data: jamaah }, { data: kurirRaw }] = await Promise.all([
+  const [jamaahRes, kurirRes] = await Promise.all([
     supabase
       .from('jamaah')
       .select(`
@@ -60,7 +46,7 @@ export default async function PengantaranPage({ params }: { params: Promise<{ sl
         kode_jamaah, status_antar, waktu_antar, diantar_oleh, keterangan_gagal,
         id_hewan, hewan!inner ( id, kode_resi, jenis_hewan, status )
       `)
-      .eq('id_workspace', profile.id_workspace)
+      .eq('id_workspace', workspaceId)
       .eq('periode_id', periodeAktif.id)
       .is('deleted_at', null)
       .eq('hewan.status', 'SELESAI')
@@ -68,15 +54,15 @@ export default async function PengantaranPage({ params }: { params: Promise<{ sl
     supabase
       .from('kurir')
       .select('id, nama, no_hp, created_at, updated_at')
-      .eq('id_workspace', profile.id_workspace)
+      .eq('id_workspace', workspaceId)
       .order('nama'),
   ])
 
   return (
     <PengantaranClient
-      jamaahList={(jamaah as unknown as JamaahRow[]) ?? []}
-      kurirList={(kurirRaw as Kurir[]) ?? []}
-      isSuperAdmin={profile.role === 'SUPER_ADMIN'}
+      jamaahList={(dataOrThrow(jamaahRes) as unknown as JamaahRow[]) ?? []}
+      kurirList={(dataOrThrow(kurirRes) as Kurir[]) ?? []}
+      isSuperAdmin={isSuperAdmin}
     />
   )
 }

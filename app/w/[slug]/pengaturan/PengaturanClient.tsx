@@ -1,17 +1,13 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { createPortal } from 'react-dom'
+import { useState } from 'react'
 import { Building2, Plus, Trash2, Edit2, X, ShieldCheck, Truck, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
+import ModalPortal from '@/components/ui/ModalPortal'
+import { pesanError } from '@/lib/errors'
+import type { WorkspacePermissions as Permissions } from '@/lib/permissions'
 import type { Kurir } from '@/types'
 
-type PageAccess = 'full' | 'visitor' | 'none'
-interface Permissions {
-  analitik: PageAccess; data_hewan: PageAccess; status: PageAccess
-  pengantaran: PageAccess; log: PageAccess; arsip: PageAccess
-  manajemen_anggota: 'full' | 'none'
-}
 interface WorkspaceRole {
   id: string; nama: string; permissions: Permissions
   is_super_admin: boolean; created_at: string
@@ -40,13 +36,6 @@ const G = {
   overlay: { position:'fixed', inset:0, background:'rgba(0,0,0,0.65)', backdropFilter:'blur(10px)', zIndex:9999, display:'flex', overflowY:'auto', padding:'24px 16px' } as React.CSSProperties,
 }
 
-function ModalPortal({ children }: { children: React.ReactNode }) {
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => { setMounted(true) }, [])
-  if (!mounted) return null
-  return createPortal(children, document.body)
-}
-
 // Dot radio button untuk tabel permissions
 function RadioDot({ active, color }: { active: boolean; color: string }) {
   return (
@@ -62,7 +51,7 @@ function RoleModal({ role, onClose, onSave }: {
 }) {
   const isEdit = !!role?.id
   const [nama, setNama]     = useState(role?.nama ?? '')
-  const [perms, setPerms]   = useState<Permissions>(role?.permissions ?? DEFAULT_PERMS)
+  const [perms, setPerms]   = useState<Permissions>({ ...DEFAULT_PERMS, ...role?.permissions })
   const [saving, setSaving] = useState(false)
 
   async function handleSave() {
@@ -76,7 +65,7 @@ function RoleModal({ role, onClose, onSave }: {
       if (!res.ok) throw new Error(data.error)
       onSave(data.role)
       toast.success(isEdit ? 'Role diperbarui' : 'Role dibuat')
-    } catch (e: any) { toast.error(e.message) }
+    } catch (e) { toast.error(pesanError(e, 'Gagal menyimpan role')) }
     finally { setSaving(false) }
   }
 
@@ -105,8 +94,8 @@ function RoleModal({ role, onClose, onSave }: {
               {/* Mobile compact */}
               <div className="sm:hidden" style={{ borderRadius:12, border:'1px solid rgba(255,255,255,0.08)', overflow:'hidden' }}>
                 <div style={{ display:'grid', gridTemplateColumns:'1fr 55px 55px 55px', padding:'8px 12px', background:'rgba(255,255,255,0.04)', borderBottom:'1px solid rgba(255,255,255,0.07)' }}>
-                  {[['Halaman','left'],['T.Ada','center'],['Lihat','center'],['Full','center']].map(([h, align]) => (
-                    <span key={h} style={{ fontSize:10, fontWeight:700, color:'rgba(255,255,255,0.3)', textTransform:'uppercase', textAlign: align as any }}>{h}</span>
+                  {([['Halaman','left'],['T.Ada','center'],['Lihat','center'],['Full','center']] as const).map(([h, align]) => (
+                    <span key={h} style={{ fontSize:10, fontWeight:700, color:'rgba(255,255,255,0.3)', textTransform:'uppercase', textAlign: align }}>{h}</span>
                   ))}
                 </div>
                 {PAGES_CFG.map(({ key, label, hasVisitor }, idx) => {
@@ -181,8 +170,8 @@ function RoleModal({ role, onClose, onSave }: {
 }
 
 // ── PengaturanClient ───────────────────────────────────────────────────────────
-export default function PengaturanClient({ workspace, roles: initialRoles, kurirList: initialKurirList, slug }: {
-  workspace: Workspace; roles: WorkspaceRole[]; kurirList: Kurir[]; slug: string
+export default function PengaturanClient({ workspace, roles: initialRoles, kurirList: initialKurirList }: {
+  workspace: Workspace; roles: WorkspaceRole[]; kurirList: Kurir[]
 }) {
   const [tab, setTab]             = useState<'info'|'roles'|'kurir'>('info')
   const [roles, setRoles]         = useState<WorkspaceRole[]>(initialRoles)
@@ -202,7 +191,7 @@ export default function PengaturanClient({ workspace, roles: initialRoles, kurir
   // ── Role CRUD ────────────────────────────────────────────────────────────────
   async function handleDelete(r: WorkspaceRole) {
     if (r.is_super_admin) { toast.error('Role Super Admin tidak bisa dihapus'); return }
-    if (!confirm(`Hapus role "${r.nama}"? Anggota dengan role ini akan kehilangan akses.`)) return
+    if (!confirm(`Hapus role "${r.nama}"?`)) return
     setDeleting(r.id)
     try {
       const res  = await fetch(`/api/workspace/roles/${r.id}`, { method:'DELETE' })
@@ -210,7 +199,7 @@ export default function PengaturanClient({ workspace, roles: initialRoles, kurir
       if (!res.ok) throw new Error(data.error)
       setRoles((p) => p.filter((x) => x.id !== r.id))
       toast.success(`Role "${r.nama}" dihapus`)
-    } catch (e: any) { toast.error(e.message) }
+    } catch (e) { toast.error(pesanError(e, 'Gagal menyimpan role')) }
     finally { setDeleting(null) }
   }
 
@@ -250,7 +239,7 @@ export default function PengaturanClient({ workspace, roles: initialRoles, kurir
         toast.success('Kurir ditambahkan')
       }
       setShowKurirModal(false)
-    } catch (e: any) { toast.error(e.message ?? 'Gagal') }
+    } catch (e) { toast.error(pesanError(e, 'Gagal')) }
     finally { setSavingKurir(false) }
   }
 
@@ -311,7 +300,7 @@ export default function PengaturanClient({ workspace, roles: initialRoles, kurir
           {[
             { label:'Nama Workspace', value: workspace.nama },
             { label:'Slug (URL)',      value: workspace.slug },
-            { label:'URL Dashboard',   value: `/w/${workspace.slug}/analitik` },
+            { label:'URL Dashboard',   value: `/w/${workspace.slug}` },
             { label:'Dibuat', value: workspace.created_at ? new Date(workspace.created_at).toLocaleDateString('id-ID',{day:'2-digit',month:'long',year:'numeric'}) : '-' },
           ].map(({ label, value }) => (
             <div key={label} style={{ display:'flex', justifyContent:'space-between', alignItems:'center', padding:'12px 0', borderBottom:'1px solid rgba(255,255,255,0.05)' }}>

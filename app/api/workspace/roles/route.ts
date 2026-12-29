@@ -1,41 +1,35 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient, createServiceClient } from '@/lib/supabase/server'
+import { dbErrorResponse, parseBody, requireApiAccess } from '@/lib/access'
+import { roleSchema } from './schema'
 
 // GET — list roles workspace
 export async function GET() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { access, response } = await requireApiAccess('anggota')
+  if (response) return response
 
-  const { data: profile } = await supabase.from('profiles').select('id_workspace').eq('id', user.id).single()
-  if (!profile?.id_workspace) return NextResponse.json({ error: 'No workspace' }, { status: 400 })
-
-  const { data: roles } = await supabase
+  const { data: roles, error } = await access.supabase
     .from('workspace_roles')
     .select('id, nama, permissions, is_super_admin, created_at')
-    .eq('workspace_id', profile.id_workspace)
+    .eq('workspace_id', access.workspaceId)
     .order('created_at')
 
-  return NextResponse.json({ roles: roles ?? [] })
+  if (error) return dbErrorResponse(error, 'Gagal mengambil daftar role')
+  return NextResponse.json({ roles })
 }
 
 // POST — buat role baru
 export async function POST(request: NextRequest) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { access, response } = await requireApiAccess('super_admin')
+  if (response) return response
+  const { body, response: invalid } = await parseBody(request, roleSchema)
+  if (invalid) return invalid
 
-  const { data: profile } = await supabase.from('profiles').select('role, id_workspace').eq('id', user.id).single()
-  if (profile?.role !== 'SUPER_ADMIN') return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-
-  const { nama, permissions } = await request.json()
-  if (!nama) return NextResponse.json({ error: 'Nama role wajib diisi' }, { status: 400 })
-
-  const { data: role, error } = await supabase
+  const { data: role, error } = await access.supabase
     .from('workspace_roles')
-    .insert({ workspace_id: profile.id_workspace, nama, permissions })
-    .select().single()
+    .insert({ workspace_id: access.workspaceId, ...body })
+    .select()
+    .single()
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return dbErrorResponse(error, 'Gagal membuat role')
   return NextResponse.json({ role })
 }

@@ -2,28 +2,7 @@
 
 import { createContext, useContext } from 'react'
 import type { Role } from '@/types'
-
-export type PageAccess = 'full' | 'visitor' | 'none'
-
-export interface WorkspacePermissions {
-  analitik:          PageAccess
-  data_hewan:        PageAccess
-  status:            PageAccess
-  pengantaran:       PageAccess
-  log:               PageAccess
-  arsip:             PageAccess
-  manajemen_anggota: 'full' | 'none'
-}
-
-export const SUPER_ADMIN_PERMISSIONS: WorkspacePermissions = {
-  analitik:'full', data_hewan:'full', status:'full',
-  pengantaran:'full', log:'full', arsip:'full', manajemen_anggota:'full',
-}
-
-export const NO_PERMISSIONS: WorkspacePermissions = {
-  analitik:'none', data_hewan:'none', status:'none',
-  pengantaran:'none', log:'none', arsip:'none', manajemen_anggota:'none',
-}
+import type { WorkspacePermissions } from '@/lib/permissions'
 
 export interface WorkspaceContextValue {
   workspaceId:   string

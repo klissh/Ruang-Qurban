@@ -190,14 +190,16 @@ function TrackingPageContent() {
   useEffect(() => {
     try {
       const raw = localStorage.getItem('rq_saved_codes')
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage hanya ada di browser
       if (raw) setSavedCodes(JSON.parse(raw))
     } catch {}
   }, [])
 
   useEffect(() => {
     const paramKode = searchParams.get('kode')
-    if (paramKode) { setKode(paramKode); handleSearch(paramKode) }
-  }, []) // eslint-disable-line
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- pencarian awal dari ?kode=
+    if (paramKode) handleSearch(paramKode)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auto-refresh diam-diam tiap 30 detik selagi ada hasil aktif, supaya
   // perubahan status pengantaran dari panitia langsung kelihatan tanpa

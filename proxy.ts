@@ -1,5 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { PESAN_LAYANAN_OFFLINE } from '@/lib/errors'
+import { fetchBerbatas, getUserBerbatas } from '@/lib/supabase/fetch'
 
 const PUBLIC_PREFIXES = [
   '/login',
@@ -14,7 +16,7 @@ const PUBLIC_PREFIXES = [
 
 const PROTECTED_PAGE_PREFIXES = ['/w/', '/waiting']
 const PROTECTED_API_PREFIXES  = [
-  '/api/hewan', '/api/jamaah', '/api/panitia',
+  '/api/hewan', '/api/jamaah', '/api/kurir',
   '/api/periode', '/api/pengantaran', '/api/import', '/api/workspace',
 ]
 
@@ -55,6 +57,7 @@ export async function proxy(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      global: { fetch: fetchBerbatas },
       cookies: {
         getAll() { return request.cookies.getAll() },
         setAll(cookiesToSet) {
@@ -68,12 +71,14 @@ export async function proxy(request: NextRequest) {
     }
   )
 
-  const { data: { user } } = await supabase.auth.getUser()
+  const { user, offline } = await getUserBerbatas(supabase)
 
   if (!user) {
+    if (isProtectedApi && offline) return NextResponse.json({ error: PESAN_LAYANAN_OFFLINE }, { status: 503 })
     if (isProtectedApi) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     const loginUrl = new URL('/login', request.url)
     loginUrl.searchParams.set('from', pathname)
+    if (offline) loginUrl.searchParams.set('error', 'service_unavailable')
     return NextResponse.redirect(loginUrl)
   }
 

@@ -125,9 +125,10 @@ function norm(s: string | null | undefined): string {
 const COL_PENDAFTAR = 'Nama pendaftar'
 const COL_ALAMAT    = 'Alamat lengkap'
 const COL_HP        = 'Nomor HP pendaftar'
-const COL_TIPE_A    = 'Nama Peng-Qurban TIPE A (Rp3,5 Juta per 1/7 sapi)'
-const COL_TIPE_B    = 'Nama Peng-Qurban TIPE B (Penitipan Sapi)'
-const COL_TIPE_C    = 'Nama Peng-Qurban TIPE C (Penitipan Kambing)'
+// Hanya awalannya: harga dan keterangan di belakangnya berubah tiap tahun
+const COL_TIPE_A    = 'Nama Peng-Qurban TIPE A'
+const COL_TIPE_B    = 'Nama Peng-Qurban TIPE B'
+const COL_TIPE_C    = 'Nama Peng-Qurban TIPE C'
 
 // ─── Parser: Google Forms export ──────────────────────────────────────────
 /**
@@ -150,15 +151,22 @@ function parseGForms(rows: Record<string, unknown>[]): ParseResult {
   const sapiBGroups: ImportedKelompok[] = []
   const kambingList: ImportedKelompok[] = []
 
+  const cariKolom = (awalan: string) =>
+    Object.keys(rows[0]).filter((k) => norm(k).startsWith(norm(awalan)))
+  // TIPE A bisa punya lebih dari satu kolom (misalnya dua pilihan harga)
+  const kolomA = cariKolom(COL_TIPE_A)
+  const [kolomB] = cariKolom(COL_TIPE_B)
+  const [kolomC] = cariKolom(COL_TIPE_C)
+
   rows.forEach((row, i) => {
     const rowNum = i + 2
 
     const pendaftarNama = String(row[COL_PENDAFTAR] ?? '').trim()
     const alamat        = String(row[COL_ALAMAT]    ?? '').trim()
     const noHp          = String(row[COL_HP]         ?? '').trim()
-    const rawA          = String(row[COL_TIPE_A]     ?? '').trim()
-    const rawB          = String(row[COL_TIPE_B]     ?? '').trim()
-    const rawC          = String(row[COL_TIPE_C]     ?? '').trim()
+    const rawA          = kolomA.map((k) => String(row[k] ?? '')).join('\n').trim()
+    const rawB          = String(row[kolomB]         ?? '').trim()
+    const rawC          = String(row[kolomC]         ?? '').trim()
 
     const isEmpty = (v: string) => !v || v === '.' || v === '-' || v.length < 2
 
@@ -359,7 +367,7 @@ export function detectAndParse(rows: Record<string, unknown>[]): ParseResult {
 
   const keys = Object.keys(rows[0] ?? {})
 
-  if (keys.some((k) => k.includes('Nama Peng-Qurban TIPE'))) {
+  if (keys.some((k) => norm(k).startsWith('nama peng-qurban tipe'))) {
     return parseGForms(rows)
   }
 

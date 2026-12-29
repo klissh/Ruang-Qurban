@@ -1,12 +1,14 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { toast } from 'sonner'
 import { STATUS_CONFIG, STATUS_ORDER } from '@/types'
 // STATUS_ORDER dipakai untuk counts & grid pilihan status
 import type { StatusHewan, JenisHewan } from '@/types'
 import { isValidGDriveUrl, convertGDriveToPreview } from '@/lib/utils'
+import { pesanError } from '@/lib/errors'
+import { useWorkspace } from '@/context/WorkspaceContext'
 import {
   Beef, PawPrint, Video, X, Activity,
   Clock, Flame, CheckCircle2, ChevronRight, Search,
@@ -55,6 +57,7 @@ const STATUS_ICON: Record<StatusHewan, React.ReactNode> = {
 }
 
 export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) {
+  const bisaUbah = useWorkspace().permissions.status === 'full'
   const [list, setList] = useState<HewanItem[]>(hewanList)
   const [modal, setModal] = useState<ModalState | null>(null)
   const [loading, setLoading] = useState(false)
@@ -94,30 +97,20 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
     return h.kode_resi.toLowerCase().includes(q)
   })
 
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { setPage(1) }, [search, filter])
+  // Reset ke halaman 1 saat search / filter berubah
+  const kunciFilter = `${filter}|${search}`
+  const [kunciLama, setKunciLama] = useState(kunciFilter)
+  if (kunciLama !== kunciFilter) {
+    setKunciLama(kunciFilter)
+    setPage(1)
+  }
   const totalPages = perPage === 0 ? 1 : Math.ceil(filtered.length / perPage)
   const paginated  = perPage === 0 ? filtered : filtered.slice((page - 1) * perPage, page * perPage)
-
-  // Bersihkan selection kalau item yang terpilih hilang dari filter (mis. status berubah)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    setSelected((prev) => {
-      const validIds = new Set(list.map((h) => h.id))
-      let changed = false
-      const next = new Set<string>()
-      prev.forEach((id) => {
-        if (validIds.has(id)) next.add(id)
-        else changed = true
-      })
-      return changed ? next : prev
-    })
-  }, [list])
 
   function toggleSelect(id: string) {
     setSelected((p) => {
       const n = new Set(p)
-      n.has(id) ? n.delete(id) : n.add(id)
+      if (!n.delete(id)) n.add(id)
       return n
     })
   }
@@ -221,7 +214,7 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
-      if (!res.ok) throw new Error()
+      if (!res.ok) throw new Error((await res.json()).error)
       setList((prev) =>
         prev.map((h) =>
           h.id === modal.hewan.id
@@ -231,8 +224,8 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
       )
       toast.success(`${modal.hewan.kode_resi} → ${STATUS_CONFIG[modal.statusBaru].label}`)
       setModal(null)
-    } catch {
-      toast.error('Gagal memperbarui status')
+    } catch (e) {
+      toast.error(pesanError(e, 'Gagal memperbarui status'))
     } finally {
       setLoading(false)
     }
@@ -258,7 +251,7 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
     const count = (counts as Record<string, number>)[fkey] ?? 0
     return (
       <button
-        onClick={() => setFilter(fkey as any)}
+        onClick={() => setFilter(fkey as typeof filter)}
         style={{
           flexShrink: 0,
           display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,
@@ -295,7 +288,7 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
               Status Hewan
             </h1>
             <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.32)', margin: '4px 0 0' }}>
-              Klik kartu untuk memperbarui status, atau centang untuk pilih beberapa sekaligus
+              {bisaUbah ? 'Klik kartu untuk memperbarui status, atau centang untuk pilih beberapa sekaligus' : 'Mode lihat saja'}
             </p>
           </div>
 
@@ -383,7 +376,7 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
       </div>
 
       {/* ── Bar pilih semua ── */}
-      {filtered.length > 0 && (
+      {bisaUbah && filtered.length > 0 && (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '14px 20px 0', flexWrap: 'wrap' }}>
           <button
             onClick={toggleSelectAllFiltered}
@@ -420,6 +413,7 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
           return (
             <button
               key={hewan.id}
+              disabled={!bisaUbah}
               onClick={() => setModal({ hewan, statusBaru: hewan.status, urlDok: hewan.url_dokumentasi ?? '' })}
               style={{
                 position: 'relative',
@@ -429,7 +423,7 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
                 borderRadius: 13,
                 padding: '14px 16px',
                 textAlign: 'left',
-                cursor: 'pointer',
+                cursor: bisaUbah ? 'pointer' : 'default',
                 transition: 'background 0.15s, transform 0.1s',
                 display: 'flex',
                 flexDirection: 'column',
@@ -437,7 +431,7 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
               }}
             >
               {/* Checkbox — pilih satuan, tidak membuka modal */}
-              <div
+              {bisaUbah && <div
                 onClick={(e) => { e.stopPropagation(); toggleSelect(hewan.id) }}
                 style={{
                   position: 'absolute', top: 10, right: 10, zIndex: 1,
@@ -448,7 +442,7 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
                 }}
               >
                 {isSel && <Check size={10} color="white" />}
-              </div>
+              </div>}
 
               {/* Top row: kode + jenis icon */}
               <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 10, paddingRight: 22 }}>

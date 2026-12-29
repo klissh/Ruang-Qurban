@@ -1,48 +1,60 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+import { dbErrorResponse, parseBody, requireApiAccess } from '@/lib/access'
+import { roleSchema } from '../schema'
+
+type Params = { params: Promise<{ id: string }> }
+
+const tidakBisa = () =>
+  NextResponse.json({ error: 'Role tidak ditemukan, atau role Super Admin yang tidak bisa diubah' }, { status: 404 })
 
 // PUT — update role
-export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function PUT(request: NextRequest, { params }: Params) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { access, response } = await requireApiAccess('super_admin')
+  if (response) return response
+  const { body, response: invalid } = await parseBody(request, roleSchema)
+  if (invalid) return invalid
 
-  const { data: profile } = await supabase.from('profiles').select('role, id_workspace').eq('id', user.id).single()
-  if (profile?.role !== 'SUPER_ADMIN') return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-
-  const { nama, permissions } = await request.json()
-
-  const { data: role, error } = await supabase
+  const { data: role, error } = await access.supabase
     .from('workspace_roles')
-    .update({ nama, permissions })
+    .update(body)
     .eq('id', id)
-    .eq('workspace_id', profile.id_workspace)
-    .select().single()
+    .eq('workspace_id', access.workspaceId)
+    .eq('is_super_admin', false)
+    .select()
+    .maybeSingle()
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return dbErrorResponse(error, 'Gagal mengubah role')
+  if (!role) return tidakBisa()
   return NextResponse.json({ role })
 }
 
 // DELETE — hapus role
-export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function DELETE(_request: NextRequest, { params }: Params) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { access, response } = await requireApiAccess('super_admin')
+  if (response) return response
+  const { supabase, workspaceId } = access
 
-  const { data: profile } = await supabase.from('profiles').select('role, id_workspace').eq('id', user.id).single()
-  if (profile?.role !== 'SUPER_ADMIN') return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  // Anggota yang role-nya dihapus akan kehilangan semua akses, jadi tolak dulu
+  const { count, error: hitungErr } = await supabase
+    .from('profiles')
+    .select('id', { count: 'exact', head: true })
+    .eq('id_workspace', workspaceId)
+    .eq('workspace_role_id', id)
+  if (hitungErr) return dbErrorResponse(hitungErr, 'Gagal memeriksa pemakaian role')
+  if (count)
+    return NextResponse.json({ error: `Role masih dipakai ${count} anggota. Pindahkan mereka ke role lain dulu.` }, { status: 409 })
 
-  // Cek bukan super admin role
-  const { data: existingRole } = await supabase
-    .from('workspace_roles').select('is_super_admin').eq('id', id).single()
-  if (existingRole?.is_super_admin) return NextResponse.json({ error: 'Role Super Admin tidak bisa dihapus' }, { status: 400 })
+  const { data, error } = await supabase
+    .from('workspace_roles')
+    .delete()
+    .eq('id', id)
+    .eq('workspace_id', workspaceId)
+    .eq('is_super_admin', false)
+    .select('id')
 
-  const { error } = await supabase
-    .from('workspace_roles').delete()
-    .eq('id', id).eq('workspace_id', profile.id_workspace)
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return dbErrorResponse(error, 'Gagal menghapus role')
+  if (!data.length) return tidakBisa()
   return NextResponse.json({ success: true })
 }
