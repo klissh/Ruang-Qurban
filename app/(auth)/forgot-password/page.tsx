@@ -52,7 +52,7 @@ export default function ForgotPasswordPage() {
           <div className="rounded-2xl p-4" style={{ background:'rgba(255,255,255,0.04)',border:'1px solid rgba(255,255,255,0.08)' }}>
             <p className="text-xs" style={{ color:'rgba(255,255,255,0.28)',lineHeight:1.8 }}>
               Tidak menerima email? Periksa folder Spam.<br />
-              Link berlaku selama 24 jam.
+              Link berlaku selama 1 jam.
             </p>
           </div>
           <a href="/login" className="inline-flex items-center gap-2 mt-7 text-sm font-semibold" style={{ color:'rgba(255,255,255,0.35)' }}>

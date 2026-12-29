@@ -26,7 +26,7 @@ export default function VerifyEmailPage() {
         <div className="rounded-2xl p-5" style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.09)' }}>
           <p className="text-xs" style={{ color: 'rgba(255,255,255,0.3)', lineHeight: 1.8 }}>
             Tidak menerima email? Periksa folder Spam.<br />
-            Link verifikasi berlaku selama 24 jam.
+            Link verifikasi berlaku selama 1 jam.
           </p>
         </div>
 
