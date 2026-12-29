@@ -11,7 +11,8 @@ import {
   ShieldAlert, ClipboardList, Truck, CheckCheck, Scissors, PackageCheck,
   BadgeCheck,
 } from 'lucide-react'
-import { STATUS_CONFIG, STATUS_ORDER } from '@/types'
+import { STATUS_ORDER } from '@/types'
+import { STATUS_CONFIG } from '@/lib/statusLabels'
 import type { StatusHewan, JenisHewan, Hewan, Jamaah, JamaahFormData, Periode, Role } from '@/types'
 import { generateKodeResi } from '@/lib/utils'
 import { pesanError } from '@/lib/errors'
@@ -42,17 +43,6 @@ type ModalType =
   | 'buatPeriode'
   | null
 
-const STATUS_GLASS: Record<StatusHewan, { color: string; bg: string; border: string; dot: string; topBorder: string }> = {
-  TERDAFTAR:         { color: '#94a3b8', bg: 'rgba(100,116,139,0.14)', border: 'rgba(148,163,184,0.22)', dot: '#64748b', topBorder: 'rgba(148,163,184,0.35)' },
-  SAMPAI_MASJID:     { color: '#38bdf8', bg: 'rgba(14,165,233,0.14)',  border: 'rgba(56,189,248,0.22)',  dot: '#0ea5e9', topBorder: 'rgba(56,189,248,0.35)' },
-  MENUNGGU_SEMBELIH: { color: '#94a3b8', bg: 'rgba(100,116,139,0.14)', border: 'rgba(148,163,184,0.22)', dot: '#64748b', topBorder: 'rgba(148,163,184,0.35)' },
-  SEDANG_DISEMBELIH: { color: '#fbbf24', bg: 'rgba(245,158,11,0.14)',  border: 'rgba(251,191,36,0.22)',  dot: '#f59e0b', topBorder: 'rgba(251,191,36,0.35)' },
-  SUDAH_DISEMBELIH:  { color: '#fb923c', bg: 'rgba(249,115,22,0.14)',  border: 'rgba(251,146,60,0.22)',  dot: '#f97316', topBorder: 'rgba(251,146,60,0.35)' },
-  PENCACAHAN:        { color: '#60a5fa', bg: 'rgba(59,130,246,0.14)',   border: 'rgba(96,165,250,0.22)',  dot: '#3b82f6', topBorder: 'rgba(96,165,250,0.35)' },
-  PACKING:           { color: '#818cf8', bg: 'rgba(99,102,241,0.14)',   border: 'rgba(129,140,248,0.22)', dot: '#6366f1', topBorder: 'rgba(129,140,248,0.35)' },
-  SELESAI:           { color: '#34d399', bg: 'rgba(16,185,129,0.14)',   border: 'rgba(52,211,153,0.22)',  dot: '#10b981', topBorder: 'rgba(52,211,153,0.35)' },
-}
-
 const STAT_ICON: Record<StatusHewan, React.ReactNode> = {
   TERDAFTAR:         <ClipboardList size={15} />,
   SAMPAI_MASJID:     <Truck size={15} />,
@@ -67,29 +57,26 @@ const STAT_ICON: Record<StatusHewan, React.ReactNode> = {
 const G = {
   input: {
     width: '100%',
-    background: 'rgba(255,255,255,0.05)',
-    border: '1px solid rgba(255,255,255,0.09)',
-    color: 'rgba(255,255,255,0.9)',
+    background: 'var(--surface)',
+    border: '1px solid var(--border)',
+    color: 'var(--heading)',
     borderRadius: 10,
     padding: '10px 14px',
     fontSize: 13.5,
     outline: 'none',
   } as React.CSSProperties,
   modal: {
-    background: 'rgba(7,18,11,0.97)',
-    backdropFilter: 'blur(36px) saturate(150%)',
-    WebkitBackdropFilter: 'blur(36px) saturate(150%)',
-    border: '1px solid rgba(255,255,255,0.11)',
-    borderTop: '1px solid rgba(255,255,255,0.2)',
+    background: 'var(--surface)',
+    border: '1px solid var(--border)',
     borderRadius: 24,
     width: '100%',
     maxWidth: 500,
     maxHeight: '90vh',
     display: 'flex' as const,
     flexDirection: 'column' as const,
-    boxShadow: '0 32px 80px rgba(0,0,0,0.52)',
+    boxShadow: 'var(--shadow-modal)',
   },
-  iconBtn: (color = 'rgba(255,255,255,0.3)') => ({
+  iconBtn: (color = 'var(--muted)') => ({
     background: 'none',
     border: 'none',
     cursor: 'pointer',
@@ -451,31 +438,31 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
   // ══════════════════════════════════════════════════════
 
   return (
-    <div className="p-6 md:p-8 pb-20 md:pb-8 max-w-5xl mx-auto animate-slide-up">
+    <div className="animate-slide-up">
 
       {/* Header */}
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 28 }}>
         <div>
-          <h1 style={{ fontSize: 26, fontWeight: 800, color: 'rgba(255,255,255,0.97)', letterSpacing: '-0.5px', margin: 0 }}>
+          <h1 style={{ fontSize: 26, fontWeight: 800, color: 'var(--heading)', letterSpacing: '-0.5px', margin: 0 }}>
             Data Hewan Qurban
           </h1>
-          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.36)', marginTop: 6 }}>{hewan.length} hewan terdaftar</p>
+          <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 6 }}>{hewan.length} hewan terdaftar</p>
         </div>
         {/* Mobile: grid 2×2 simetris | Desktop: flex row */}
         <div className="grid grid-cols-2 gap-2 w-full md:flex md:flex-wrap md:w-auto md:gap-[10px]">
-          <button onClick={() => setModal('cetakPicker')} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '9px 16px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 11, color: 'rgba(255,255,255,0.62)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+          <button onClick={() => setModal('cetakPicker')} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '9px 16px', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 11, color: 'var(--body)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
             <Printer size={14} /> Cetak
           </button>
-          {bisaUbah && <button onClick={() => setModal('import')} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '9px 16px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 11, color: 'rgba(255,255,255,0.62)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+          {bisaUbah && <button onClick={() => setModal('import')} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '9px 16px', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 11, color: 'var(--body)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
             <Upload size={14} /> Import Excel
           </button>}
           {userRole === 'SUPER_ADMIN' && <button
             onClick={() => { setHapusSemua_confirm(''); setModal('hapusSemua') }}
-            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '9px 16px', background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: 11, color: 'rgba(252,165,165,0.85)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '9px 16px', background: 'var(--gagal-soft)', border: '1px solid var(--gagal-line)', borderRadius: 11, color: 'var(--gagal)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
           >
             <Trash2 size={14} /> Hapus Semua
           </button>}
-          {bisaUbah && <button onClick={() => setModal('tambah')} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '9px 18px', background: 'linear-gradient(135deg,#10b981,#059669)', border: 'none', borderRadius: 11, color: 'white', fontSize: 13, fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 16px rgba(16,185,129,0.38)' }}>
+          {bisaUbah && <button onClick={() => setModal('tambah')} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '9px 18px', background: 'var(--primary-solid)', border: 'none', borderRadius: 11, color: 'white', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
             <Plus size={14} /> Tambah Kelompok
           </button>}
         </div>
@@ -484,13 +471,13 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
       {/* Periode banner */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 18,
         padding: '10px 16px', borderRadius: 12,
-        background: 'rgba(16,185,129,0.07)', border: '1px solid rgba(16,185,129,0.15)' }}>
+        background: 'var(--primary-soft)', border: '1px solid var(--primary-line)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#10b981', boxShadow: '0 0 0 3px rgba(16,185,129,0.2)' }} />
-          <span style={{ fontSize: 13, fontWeight: 600, color: 'rgba(255,255,255,0.7)' }}>
+          <div style={{ width: 8, height: 8, borderRadius: '50%', background: 'var(--primary)', boxShadow: '0 0 0 3px var(--primary-soft)' }} />
+          <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--body)' }}>
             Periode Aktif:
           </span>
-          <span style={{ fontSize: 13, fontWeight: 700, color: '#34d399' }}>
+          <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--primary-text)' }}>
             {periode.nama_event ?? `Qurban ${periode.tahun}`}
           </span>
         </div>
@@ -498,8 +485,8 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
           <button
             onClick={() => { setArsipkanConfirm(''); setModal('arsipkanPeriode') }}
             style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 14px',
-              background: 'rgba(251,191,36,0.08)', border: '1px solid rgba(251,191,36,0.2)',
-              borderRadius: 8, color: 'rgba(251,191,36,0.85)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+              background: 'var(--proses-soft)', border: '1px solid var(--proses-line)',
+              borderRadius: 8, color: 'var(--proses)', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
           >
             Tutup & Arsipkan Periode
           </button>
@@ -509,24 +496,23 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
       {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4" style={{ gap: 10, marginBottom: 10 }}>
         {STAT_STATUSES.map((s) => {
-          const sg = STATUS_GLASS[s]
-          const cfg = STATUS_CONFIG[s]
+          const sg = STATUS_CONFIG[s]
           const count = hewan.filter((h) => h.status === s).length
           return (
             <div key={s} style={{
-              background: 'rgba(255,255,255,0.04)',
-              border: '1px solid rgba(255,255,255,0.07)',
+              background: 'var(--surface)',
+              border: '1px solid var(--border)',
               borderLeft: `3px solid ${sg.dot}`,
               borderRadius: 12, padding: '14px 16px',
               display: 'flex', flexDirection: 'column', gap: 8,
             }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ color: sg.color, opacity: 0.7 }}>{STAT_ICON[s]}</div>
-                <span style={{ fontSize: 22, fontWeight: 800, color: count > 0 ? sg.color : 'rgba(255,255,255,0.22)', letterSpacing: '-0.5px', lineHeight: 1 }}>
+                <div style={{ color: sg.color }}>{STAT_ICON[s]}</div>
+                <span style={{ fontSize: 22, fontWeight: 800, color: count > 0 ? sg.color : 'var(--muted)', letterSpacing: '-0.5px', lineHeight: 1 }}>
                   {count}
                 </span>
               </div>
-              <p style={{ fontSize: 11, fontWeight: 600, color: 'rgba(255,255,255,0.35)', margin: 0, letterSpacing: '0.2px' }}>{cfg.labelShort}</p>
+              <p style={{ fontSize: 11, fontWeight: 600, color: 'var(--muted)', margin: 0, letterSpacing: '0.2px' }}>{sg.labelShort}</p>
             </div>
           )
         })}
@@ -536,29 +522,29 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
       <div style={{ marginBottom: 20 }}>
         <div style={{
           background: terkirimCount > 0
-            ? 'rgba(6,182,212,0.08)'
-            : 'rgba(255,255,255,0.03)',
+            ? 'var(--primary-soft)'
+            : 'var(--surface-3)',
           border: terkirimCount > 0
-            ? '1px solid rgba(6,182,212,0.25)'
-            : '1px solid rgba(255,255,255,0.06)',
-          borderLeft: `3px solid ${terkirimCount > 0 ? '#06b6d4' : 'rgba(255,255,255,0.12)'}`,
+            ? '1px solid var(--primary-line)'
+            : '1px solid var(--border)',
+          borderLeft: `3px solid ${terkirimCount > 0 ? 'var(--primary)' : 'var(--border)'}`,
           borderRadius: 12, padding: '14px 20px',
           display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <BadgeCheck size={16} style={{ color: terkirimCount > 0 ? '#06b6d4' : 'rgba(255,255,255,0.2)' }} />
+            <BadgeCheck size={16} style={{ color: terkirimCount > 0 ? 'var(--primary-text)' : 'var(--muted)' }} />
             <div>
-              <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: terkirimCount > 0 ? '#06b6d4' : 'rgba(255,255,255,0.25)', letterSpacing: '0.2px' }}>
+              <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: terkirimCount > 0 ? 'var(--primary-text)' : 'var(--muted)', letterSpacing: '0.2px' }}>
                 Terkirim
               </p>
-              <p style={{ margin: 0, fontSize: 11, color: 'rgba(255,255,255,0.28)', marginTop: 2 }}>
+              <p style={{ margin: 0, fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
                 Hewan siap distribusi &amp; semua jamaah sudah menerima daging
               </p>
             </div>
           </div>
           <span style={{
             fontSize: 26, fontWeight: 800,
-            color: terkirimCount > 0 ? '#06b6d4' : 'rgba(255,255,255,0.18)',
+            color: terkirimCount > 0 ? 'var(--primary-text)' : 'var(--muted)',
             letterSpacing: '-0.5px', lineHeight: 1,
           }}>
             {terkirimCount}
@@ -570,7 +556,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
       <div style={{ marginBottom: 14 }}>
         {/* Search bar */}
         <div style={{ position: 'relative', marginBottom: 10 }}>
-          <Search size={14} style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,255,255,0.25)', pointerEvents: 'none' }} />
+          <Search size={14} style={{ position: 'absolute', left: 13, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)', pointerEvents: 'none' }} />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -578,7 +564,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
             style={{ ...G.input, paddingLeft: 40, paddingRight: 36, borderRadius: 12 }}
           />
           {search && (
-            <button onClick={() => setSearch('')} style={{ position: 'absolute', right: 11, top: '50%', transform: 'translateY(-50%)', background: 'rgba(255,255,255,0.06)', border: 'none', borderRadius: 5, cursor: 'pointer', color: 'rgba(255,255,255,0.4)', display: 'flex', alignItems: 'center', padding: 3 }}>
+            <button onClick={() => setSearch('')} style={{ position: 'absolute', right: 11, top: '50%', transform: 'translateY(-50%)', background: 'var(--surface)', border: 'none', borderRadius: 5, cursor: 'pointer', color: 'var(--muted)', display: 'flex', alignItems: 'center', padding: 3 }}>
               <X size={11} />
             </button>
           )}
@@ -586,7 +572,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
 
         {/* Filter bar */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', paddingBottom: 4 }}>
-          <span className="hidden sm:inline" style={{ fontSize: 11, color: 'rgba(255,255,255,0.25)', fontWeight: 500, marginRight: 2, flexShrink: 0 }}>Filter:</span>
+          <span className="hidden sm:inline" style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 500, marginRight: 2, flexShrink: 0 }}>Filter:</span>
           {([
             { key: 'SEMUA',   label: 'Semua',   count: hewan.length },
             { key: 'SAPI-A',  label: 'Sapi A',  count: hewan.filter(h => h.kode_resi.startsWith('SAPI-A')).length },
@@ -599,23 +585,23 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                 display: 'flex', alignItems: 'center', gap: 5,
                 padding: '5px 11px', borderRadius: 8, fontSize: 12, fontWeight: 600,
                 cursor: 'pointer', transition: 'all 0.15s',
-                background: active ? 'rgba(16,185,129,0.15)' : 'transparent',
-                color: active ? '#34d399' : 'rgba(255,255,255,0.38)',
-                border: active ? '1px solid rgba(16,185,129,0.3)' : '1px solid rgba(255,255,255,0.07)',
+                background: active ? 'var(--primary-soft)' : 'transparent',
+                color: active ? 'var(--primary-text)' : 'var(--muted)',
+                border: active ? '1px solid var(--primary-line)' : '1px solid var(--border)',
               }}>
                 {label}
                 <span style={{
                   fontSize: 10, fontWeight: 700, minWidth: 16, textAlign: 'center',
                   padding: '1px 4px', borderRadius: 5,
-                  background: active ? 'rgba(16,185,129,0.2)' : 'rgba(255,255,255,0.07)',
-                  color: active ? '#34d399' : 'rgba(255,255,255,0.3)',
+                  background: active ? 'var(--primary-soft)' : 'var(--surface-3)',
+                  color: active ? 'var(--primary-text)' : 'var(--muted)',
                 }}>{count}</span>
               </button>
             )
           })}
           {(search || filterTipe !== 'SEMUA') && (
             <button onClick={() => { setSearch(''); setFilterTipe('SEMUA') }}
-              style={{ marginLeft: 'auto', fontSize: 11, color: 'rgba(255,255,255,0.3)', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 3 }}>
+              style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--muted)', background: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 3 }}>
               <X size={10} /> Reset
             </button>
           )}
@@ -624,15 +610,15 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
 
       {/* List hewan */}
       <div style={{
-        background: 'rgba(255,255,255,0.05)', backdropFilter: 'blur(20px)',
-        WebkitBackdropFilter: 'blur(20px)', border: '1px solid rgba(255,255,255,0.09)',
-        borderTop: '1px solid rgba(255,255,255,0.14)', borderRadius: 18, overflow: 'hidden',
-        boxShadow: '0 4px 20px rgba(0,0,0,0.14)',
+        background: 'var(--surface)',
+        border: '1px solid var(--border)',
+        borderRadius: 18, overflow: 'hidden',
+        boxShadow: 'var(--shadow-kartu)',
       }}>
         {filtered.length === 0 && (
           <div style={{ padding: '64px 0', textAlign: 'center' }}>
-            <Search size={32} color="rgba(255,255,255,0.12)" style={{ margin: '0 auto 14px', display: 'block' }} />
-            <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.3)', margin: 0 }}>
+            <Search size={32} color="var(--muted)" style={{ margin: '0 auto 14px', display: 'block' }} />
+            <p style={{ fontSize: 14, color: 'var(--muted)', margin: 0 }}>
               {search || filterTipe !== 'SEMUA'
                 ? `Tidak ada hewan yang cocok${filterTipe !== 'SEMUA' ? ` di filter "${filterTipe === 'SAPI-A' ? 'Sapi A' : filterTipe === 'SAPI-B' ? 'Sapi B' : 'Kambing'}"` : ''}${search ? ` dengan kata kunci "${search}"` : ''}`
                 : 'Belum ada data. Klik "Tambah Kelompok" untuk mulai.'}
@@ -640,8 +626,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
           </div>
         )}
         {paginated.map((h) => {
-          const sg = STATUS_GLASS[h.status]
-          const cfg = STATUS_CONFIG[h.status]
+          const sg = STATUS_CONFIG[h.status]
           const jList = getJamaahFor(h.id)
           const isExpanded = expandedId === h.id
           const isSapi = h.jenis_hewan === 'SAPI'
@@ -653,20 +638,20 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                 style={{
                   display: 'flex', alignItems: 'center', gap: 14,
                   padding: '14px 20px', cursor: 'pointer',
-                  borderBottom: '1px solid rgba(255,255,255,0.045)',
-                  background: isExpanded ? 'rgba(16,185,129,0.04)' : 'transparent',
+                  borderBottom: '1px solid var(--border)',
+                  background: isExpanded ? 'var(--primary-soft)' : 'transparent',
                   transition: 'background 0.15s',
                 }}
               >
-                <div style={{ width: 8, height: 8, borderRadius: '50%', background: sg.dot, boxShadow: `0 0 7px ${sg.dot}99`, flexShrink: 0 }} />
+                <div style={{ width: 8, height: 8, borderRadius: '50%', background: sg.dot, flexShrink: 0 }} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'nowrap', overflow: 'hidden' }}>
-                    <span style={{ fontFamily: 'ui-monospace,monospace', fontWeight: 800, fontSize: 14, color: 'rgba(255,255,255,0.95)', whiteSpace: 'nowrap' }}>{h.kode_resi}</span>
+                    <span style={{ fontFamily: 'ui-monospace,monospace', fontWeight: 800, fontSize: 14, color: 'var(--heading)', whiteSpace: 'nowrap' }}>{h.kode_resi}</span>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                       <span className="hidden sm:inline-flex items-center">
-                        {isSapi ? <Beef size={12} color="rgba(255,255,255,0.28)" /> : <PawPrint size={12} color="rgba(255,255,255,0.28)" />}
+                        {isSapi ? <Beef size={12} color="var(--muted)" /> : <PawPrint size={12} color="var(--muted)" />}
                       </span>
-                      <span style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.32)' }}>{jList.length} orang</span>
+                      <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>{jList.length} orang</span>
                     </div>
                   </div>
                 </div>
@@ -674,32 +659,32 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                   {/* Kode publik — hanya tampil di sm+ agar tidak sesak di mobile */}
                   <span className="hidden sm:inline" style={{
                     fontFamily: 'ui-monospace,monospace', fontSize: 10.5,
-                    color: 'rgba(255,255,255,0.18)', letterSpacing: '0.5px',
+                    color: 'var(--muted)', letterSpacing: '0.5px',
                   }}>{h.kode_publik}</span>
                   {/* Divider */}
-                  <span className="hidden sm:inline" style={{ width: 1, height: 14, background: 'rgba(255,255,255,0.08)', flexShrink: 0 }} />
+                  <span className="hidden sm:inline" style={{ width: 1, height: 14, background: 'var(--border)', flexShrink: 0 }} />
                   {/* Status badge */}
                   <div style={{
                     display: 'inline-flex', alignItems: 'center',
                     padding: '3px 10px', borderRadius: 20, fontSize: 11, fontWeight: 700,
                     background: sg.bg, color: sg.color, border: `1px solid ${sg.border}`,
-                  }}>{cfg.labelShort}</div>
+                  }}>{sg.labelShort}</div>
                   {isExpanded
-                    ? <ChevronUp size={14} color="rgba(255,255,255,0.25)" />
-                    : <ChevronDown size={14} color="rgba(255,255,255,0.25)" />}
+                    ? <ChevronUp size={14} color="var(--muted)" />
+                    : <ChevronDown size={14} color="var(--muted)" />}
                 </div>
               </div>
 
               {/* Panel detail & jamaah */}
               {isExpanded && (
-                <div style={{ background: 'rgba(16,185,129,0.03)', borderTop: '1px solid rgba(255,255,255,0.05)', padding: '16px 20px' }}>
+                <div style={{ background: 'var(--surface-2)', borderTop: '1px solid var(--border)', padding: '16px 20px' }}>
                   {/* Panel header */}
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
                     <div>
-                      <span style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.55)', letterSpacing: '0.3px' }}>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--body)', letterSpacing: '0.3px' }}>
                         Jamaah
                       </span>
-                      <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.25)', marginLeft: 6 }}>
+                      <span style={{ fontSize: 11, color: 'var(--muted)', marginLeft: 6 }}>
                         {jList.length} / {isSapi ? 7 : 1} slot terisi
                       </span>
                     </div>
@@ -710,7 +695,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                       {bisaUbah && jList.length < (isSapi ? 7 : 1) && (
                         <button title="Tambah jamaah"
                           onClick={() => { setSelectedHewan(h); setTambahKeHewanForm(EMPTY_JAMAAH); setModal('tambahKeHewan') }}
-                          style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid rgba(16,185,129,0.3)', background: 'rgba(16,185,129,0.1)', color: '#34d399', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid var(--primary-line)', background: 'var(--primary-soft)', color: 'var(--primary-text)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           <Plus size={13} />
                         </button>
                       )}
@@ -718,23 +703,23 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                       {bisaUbah && !isSapi && (
                         <button title="Tukar nomor kambing"
                           onClick={() => { setSelectedHewan(h); setPindahTargetId(''); setModal('tukarKambing') }}
-                          style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid rgba(96,165,250,0.25)', background: 'rgba(96,165,250,0.08)', color: '#60a5fa', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid var(--idle-line)', background: 'var(--idle-soft)', color: 'var(--idle)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           <ArrowRightLeft size={13} />
                         </button>
                       )}
                       {/* Salin kode publik */}
                       <button title={`Salin kode tracking (${h.kode_publik})`}
                         onClick={() => copyKode(h.kode_publik)}
-                        style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid rgba(255,255,255,0.08)', background: 'rgba(255,255,255,0.04)', color: 'rgba(255,255,255,0.4)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--muted)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <Copy size={13} />
                       </button>
                       {bisaUbah && <>
                       {/* Separator */}
-                      <span style={{ width: 1, height: 30, background: 'rgba(255,255,255,0.07)', margin: '0 2px' }} />
+                      <span style={{ width: 1, height: 30, background: 'var(--surface-3)', margin: '0 2px' }} />
                       {/* Hapus hewan */}
                       <button title="Hapus hewan ini"
                         onClick={() => { setSelectedHewan(h); setModal('hapusHewan') }}
-                        style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid rgba(248,113,113,0.2)', background: 'rgba(248,113,113,0.07)', color: '#f87171', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        style={{ width: 30, height: 30, borderRadius: 8, border: '1px solid var(--gagal-line)', background: 'var(--gagal-soft)', color: 'var(--gagal)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <Trash2 size={13} />
                       </button>
                       </>}
@@ -747,28 +732,28 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                       <div key={j.id} style={{
                         display: 'flex', alignItems: 'flex-start', gap: 10,
                         padding: '11px 14px',
-                        background: 'rgba(255,255,255,0.03)',
-                        border: '1px solid rgba(255,255,255,0.07)',
+                        background: 'var(--surface)',
+                        border: '1px solid var(--border)',
                         borderRadius: 11,
                         transition: 'background 0.12s',
                       }}>
-                        <div style={{ width: 24, height: 24, borderRadius: '50%', background: 'rgba(16,185,129,0.12)', color: '#34d399', fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 1 }}>
+                        <div style={{ width: 24, height: 24, borderRadius: '50%', background: 'var(--primary-soft)', color: 'var(--primary-text)', fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 1 }}>
                           {i + 1}
                         </div>
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <p style={{ fontSize: 13, fontWeight: 600, color: 'rgba(255,255,255,0.88)', margin: 0 }}>{j.nama_lengkap}</p>
-                          {j.atas_nama && <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.38)', margin: '2px 0 0' }}>({j.atas_nama})</p>}
+                          <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--heading)', margin: 0 }}>{j.nama_lengkap}</p>
+                          {j.atas_nama && <p style={{ fontSize: 11, color: 'var(--muted)', margin: '2px 0 0' }}>({j.atas_nama})</p>}
                           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 4 }}>
                             {j.no_hp && (
                               <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-                                <Phone size={10} color="rgba(255,255,255,0.3)" />
-                                <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.38)' }}>{j.no_hp}</span>
+                                <Phone size={10} color="var(--muted)" />
+                                <span style={{ fontSize: 11, color: 'var(--muted)' }}>{j.no_hp}</span>
                               </div>
                             )}
                             {j.alamat_lengkap && (
                               <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
-                                <MapPin size={10} color="rgba(255,255,255,0.3)" />
-                                <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.38)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 120 }}>{j.alamat_lengkap}</span>
+                                <MapPin size={10} color="var(--muted)" />
+                                <span style={{ fontSize: 11, color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 120 }}>{j.alamat_lengkap}</span>
                               </div>
                             )}
                           </div>
@@ -781,7 +766,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                             setSelectedHewan(h)
                             setEditForm({ nama_lengkap: j.nama_lengkap, atas_nama: j.atas_nama ?? '', no_hp: j.no_hp ?? '', alamat_lengkap: j.alamat_lengkap ?? '' })
                             setModal('editJamaah')
-                          }} style={G.iconBtn('rgba(255,255,255,0.35)')}>
+                          }} style={G.iconBtn('var(--muted)')}>
                             <Pencil size={12} />
                           </button>
                           {/* Pindah slot — hanya untuk sapi */}
@@ -792,7 +777,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                               setSelectedHewan(h)
                               setPindahTargetId('')
                               setModal('pindahJamaah')
-                            }} style={G.iconBtn('#60a5fa')}>
+                            }} style={G.iconBtn('var(--idle)')}>
                               <ArrowRightLeft size={12} />
                             </button>
                           )}
@@ -800,14 +785,14 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                             e.stopPropagation()
                             setSelectedJamaah(j)
                             setModal('hapusJamaah')
-                          }} style={G.iconBtn('#f87171')}>
+                          }} style={G.iconBtn('var(--gagal)')}>
                             <Trash2 size={12} />
                           </button>
                         </div>}
                       </div>
                     ))}
                     {jList.length === 0 && (
-                      <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', margin: 0 }}>Belum ada jamaah</p>
+                      <p style={{ fontSize: 12, color: 'var(--muted)', margin: 0 }}>Belum ada jamaah</p>
                     )}
                   </div>
                 </div>
@@ -822,7 +807,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
         <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-between sm:flex-wrap"
           style={{ marginTop: 14, padding: '10px 4px' }}>
           {/* Keterangan */}
-          <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.3)', flexShrink: 0, textAlign: 'center' }}>
+          <span style={{ fontSize: 12, color: 'var(--muted)', flexShrink: 0, textAlign: 'center' }}>
             {perPage === 0
               ? `Menampilkan semua ${filtered.length} hewan`
               : `Menampilkan ${Math.min((page - 1) * perPage + 1, filtered.length)}–${Math.min(page * perPage, filtered.length)} dari ${filtered.length} hewan`}
@@ -836,8 +821,8 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                 onClick={() => setPage(p => Math.max(1, p - 1))}
                 disabled={page === 1}
                 style={{
-                  width: 32, height: 32, borderRadius: 8, border: '1px solid rgba(255,255,255,0.09)',
-                  background: 'rgba(255,255,255,0.04)', color: page === 1 ? 'rgba(255,255,255,0.15)' : 'rgba(255,255,255,0.55)',
+                  width: 32, height: 32, borderRadius: 8, border: '1px solid var(--border)',
+                  background: 'var(--surface-3)', color: page === 1 ? 'var(--muted)' : 'var(--body)',
                   cursor: page === 1 ? 'default' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
                 }}
               >‹</button>
@@ -852,12 +837,12 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                 }, [])
                 .map((n, i) =>
                   n === '…'
-                    ? <span key={`e${i}`} style={{ width: 32, textAlign: 'center', fontSize: 13, color: 'rgba(255,255,255,0.25)' }}>…</span>
+                    ? <span key={`e${i}`} style={{ width: 32, textAlign: 'center', fontSize: 13, color: 'var(--muted)' }}>…</span>
                     : <button key={n} onClick={() => setPage(n as number)} style={{
                         width: 32, height: 32, borderRadius: 8, fontSize: 12, fontWeight: 700,
-                        border: page === n ? '1px solid rgba(16,185,129,0.45)' : '1px solid rgba(255,255,255,0.09)',
-                        background: page === n ? 'rgba(16,185,129,0.15)' : 'rgba(255,255,255,0.04)',
-                        color: page === n ? '#34d399' : 'rgba(255,255,255,0.5)',
+                        border: page === n ? '1px solid var(--primary)' : '1px solid var(--border)',
+                        background: page === n ? 'var(--primary-soft)' : 'var(--surface-3)',
+                        color: page === n ? 'var(--primary-text)' : 'var(--muted)',
                         cursor: 'pointer',
                       }}>{n}</button>
                 )}
@@ -867,8 +852,8 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                 onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                 disabled={page === totalPages}
                 style={{
-                  width: 32, height: 32, borderRadius: 8, border: '1px solid rgba(255,255,255,0.09)',
-                  background: 'rgba(255,255,255,0.04)', color: page === totalPages ? 'rgba(255,255,255,0.15)' : 'rgba(255,255,255,0.55)',
+                  width: 32, height: 32, borderRadius: 8, border: '1px solid var(--border)',
+                  background: 'var(--surface-3)', color: page === totalPages ? 'var(--muted)' : 'var(--body)',
                   cursor: page === totalPages ? 'default' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
                 }}
               >›</button>
@@ -877,13 +862,13 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
 
           {/* Selector per-halaman */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, flexShrink: 0 }}>
-            <span className="hidden sm:inline" style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)' }}>Tampilkan:</span>
+            <span className="hidden sm:inline" style={{ fontSize: 11, color: 'var(--muted)' }}>Tampilkan:</span>
             {[10, 20, 50, 0].map(n => (
               <button key={n} onClick={() => { setPerPage(n); setPage(1) }} style={{
                 padding: '4px 10px', borderRadius: 7, fontSize: 11, fontWeight: 700,
-                border: perPage === n ? '1px solid rgba(16,185,129,0.45)' : '1px solid rgba(255,255,255,0.09)',
-                background: perPage === n ? 'rgba(16,185,129,0.15)' : 'rgba(255,255,255,0.04)',
-                color: perPage === n ? '#34d399' : 'rgba(255,255,255,0.4)',
+                border: perPage === n ? '1px solid var(--primary)' : '1px solid var(--border)',
+                background: perPage === n ? 'var(--primary-soft)' : 'var(--surface-3)',
+                color: perPage === n ? 'var(--primary-text)' : 'var(--muted)',
                 cursor: 'pointer',
               }}>
                 {n === 0 ? 'Semua' : n}
@@ -894,15 +879,15 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
       )}
 
       {modal === 'tambah' && createPortal(
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.62)', backdropFilter: 'blur(10px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'var(--overlay)', backdropFilter: 'blur(10px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <div style={G.modal}>
-            <div style={{ padding: '22px 26px 18px', borderBottom: '1px solid rgba(255,255,255,0.08)', flexShrink: 0 }}>
+            <div style={{ padding: '22px 26px 18px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div>
-                  <h2 style={{ fontSize: 16, fontWeight: 800, color: 'rgba(255,255,255,0.95)', margin: 0, letterSpacing: '-0.2px' }}>Tambah Kelompok Hewan</h2>
-                  <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.34)', margin: '4px 0 0' }}>Pilih jenis dan tipe hewan di bawah</p>
+                  <h2 style={{ fontSize: 16, fontWeight: 800, color: 'var(--heading)', margin: 0, letterSpacing: '-0.2px' }}>Tambah Kelompok Hewan</h2>
+                  <p style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 0 0' }}>Pilih jenis dan tipe hewan di bawah</p>
                 </div>
-                <button onClick={resetTambah} style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.42)' }}>
+                <button onClick={resetTambah} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--muted)' }}>
                   <X size={15} />
                 </button>
               </div>
@@ -931,35 +916,35 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                       style={{
                         padding: '12px 8px', borderRadius: 12, fontSize: 12, fontWeight: 600, cursor: 'pointer',
                         display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
-                        background: active ? 'rgba(16,185,129,0.16)' : 'rgba(255,255,255,0.04)',
-                        border: `1px solid ${active ? 'rgba(16,185,129,0.36)' : 'rgba(255,255,255,0.08)'}`,
-                        color: active ? '#34d399' : 'rgba(255,255,255,0.42)',
+                        background: active ? 'var(--primary-soft)' : 'var(--surface)',
+                        border: `1px solid ${active ? 'var(--primary-line)' : 'var(--border)'}`,
+                        color: active ? 'var(--primary-text)' : 'var(--muted)',
                       }}>
                       <Icon size={18} />
                       <span style={{ fontWeight: 700 }}>{label}</span>
-                      <span style={{ fontSize: 10, opacity: 0.65, fontWeight: 400 }}>{sub}</span>
+                      <span style={{ fontSize: 10, fontWeight: 400 }}>{sub}</span>
                     </button>
                   )
                 })}
               </div>
-              <div style={{ padding: '10px 14px', background: 'rgba(16,185,129,0.06)', border: '1px solid rgba(16,185,129,0.15)', borderRadius: 10, marginBottom: 16 }}>
-                <p style={{ fontSize: 11.5, color: 'rgba(52,211,153,0.8)', margin: 0 }}>
-                  Kode otomatis: <span style={{ fontFamily: 'ui-monospace,monospace', fontWeight: 700, color: '#34d399' }}>
+              <div style={{ padding: '10px 14px', background: 'var(--primary-soft)', border: '1px solid var(--primary-line)', borderRadius: 10, marginBottom: 16 }}>
+                <p style={{ fontSize: 11.5, color: 'var(--primary-text)', margin: 0 }}>
+                  Kode otomatis: <span style={{ fontFamily: 'ui-monospace,monospace', fontWeight: 700, color: 'var(--primary-text)' }}>
                     {jenisHewan === 'SAPI' ? (sapiTipe === 'B' ? nextKodeSapiB : nextKodeSapiA) : nextKodeKambing}
                   </span>
-                  <span style={{ marginLeft: 8, opacity: 0.7 }}>· maks. {jenisHewan === 'SAPI' ? 7 : 1} jamaah</span>
+                  <span style={{ marginLeft: 8 }}>· maks. {jenisHewan === 'SAPI' ? 7 : 1} jamaah</span>
                 </p>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {jamaahForms.map((j, idx) => (
-                  <div key={idx} style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 14, padding: 18 }}>
+                  <div key={idx} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 14, padding: 18 }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                        <div style={{ width: 18, height: 18, borderRadius: '50%', background: 'rgba(16,185,129,0.16)', color: '#34d399', fontSize: 9, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{idx + 1}</div>
-                        <span style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.38)', textTransform: 'uppercase', letterSpacing: '0.6px' }}>Jamaah #{idx + 1}</span>
+                        <div style={{ width: 18, height: 18, borderRadius: '50%', background: 'var(--primary-soft)', color: 'var(--primary-text)', fontSize: 9, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{idx + 1}</div>
+                        <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.6px' }}>Jamaah #{idx + 1}</span>
                       </div>
                       {jamaahForms.length > 1 && (
-                        <button onClick={() => setJamaahForms((p) => p.filter((_, i) => i !== idx))} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#f87171', fontSize: 12 }}>Hapus</button>
+                        <button onClick={() => setJamaahForms((p) => p.filter((_, i) => i !== idx))} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--gagal)', fontSize: 12 }}>Hapus</button>
                       )}
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -972,16 +957,16 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                 ))}
                 {jamaahForms.length < maxJamaah && (
                   <button onClick={() => setJamaahForms((p) => [...p, { ...EMPTY_JAMAAH }])}
-                    style={{ width: '100%', padding: 11, background: 'transparent', border: '1.5px dashed rgba(255,255,255,0.1)', borderRadius: 12, color: 'rgba(255,255,255,0.3)', fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7 }}>
+                    style={{ width: '100%', padding: 11, background: 'transparent', border: '1.5px dashed var(--border)', borderRadius: 12, color: 'var(--muted)', fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7 }}>
                     <Plus size={13} /> Tambah Jamaah ({jamaahForms.length}/{maxJamaah})
                   </button>
                 )}
               </div>
             </div>
 
-            <div style={{ padding: '18px 26px', borderTop: '1px solid rgba(255,255,255,0.07)', display: 'flex', gap: 10, flexShrink: 0 }}>
-              <button onClick={resetTambah} style={{ flex: 1, padding: 11, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, color: 'rgba(255,255,255,0.58)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}>Batal</button>
-              <button onClick={handleTambah} disabled={saving} style={{ flex: 1, padding: 11, background: 'linear-gradient(135deg,#10b981,#059669)', border: 'none', borderRadius: 12, color: 'white', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 16px rgba(16,185,129,0.38)', opacity: saving ? 0.6 : 1 }}>
+            <div style={{ padding: '18px 26px', borderTop: '1px solid var(--border)', display: 'flex', gap: 10, flexShrink: 0 }}>
+              <button onClick={resetTambah} style={{ flex: 1, padding: 11, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, color: 'var(--body)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}>Batal</button>
+              <button onClick={handleTambah} disabled={saving} style={{ flex: 1, padding: 11, background: 'var(--primary-solid)', border: 'none', borderRadius: 12, color: 'white', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>
                 {saving ? 'Menyimpan...' : 'Simpan Kelompok'}
               </button>
             </div>
@@ -993,18 +978,18 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
           MODAL: Edit Jamaah
       ══════════════════════════════════════════════════════ */}
       {modal === 'editJamaah' && selectedJamaah && createPortal(
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.62)', backdropFilter: 'blur(10px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'var(--overlay)', backdropFilter: 'blur(10px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <div style={{ ...G.modal, maxWidth: 460 }}>
-            <div style={{ padding: '22px 26px 18px', borderBottom: '1px solid rgba(255,255,255,0.08)', flexShrink: 0 }}>
+            <div style={{ padding: '22px 26px 18px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div>
-                  <h2 style={{ fontSize: 16, fontWeight: 800, color: 'rgba(255,255,255,0.95)', margin: 0 }}>Edit Jamaah</h2>
-                  <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.34)', margin: '4px 0 0' }}>
+                  <h2 style={{ fontSize: 16, fontWeight: 800, color: 'var(--heading)', margin: 0 }}>Edit Jamaah</h2>
+                  <p style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 0 0' }}>
                     {selectedHewan?.kode_resi} · Jamaah #{getJamaahFor(selectedJamaah.id_hewan!).findIndex(j => j.id === selectedJamaah.id) + 1}
                   </p>
                 </div>
                 <button onClick={() => { setModal(null); setSelectedJamaah(null) }}
-                  style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.42)' }}>
+                  style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--muted)' }}>
                   <X size={15} />
                 </button>
               </div>
@@ -1024,11 +1009,11 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                 placeholder="Alamat lengkap (untuk label)" rows={2}
                 style={{ ...G.input, resize: 'none' }} />
             </div>
-            <div style={{ padding: '18px 26px', borderTop: '1px solid rgba(255,255,255,0.07)', display: 'flex', gap: 10, flexShrink: 0 }}>
+            <div style={{ padding: '18px 26px', borderTop: '1px solid var(--border)', display: 'flex', gap: 10, flexShrink: 0 }}>
               <button onClick={() => { setModal(null); setSelectedJamaah(null) }}
-                style={{ flex: 1, padding: 11, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, color: 'rgba(255,255,255,0.58)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}>Batal</button>
+                style={{ flex: 1, padding: 11, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, color: 'var(--body)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}>Batal</button>
               <button onClick={handleEditJamaah} disabled={saving}
-                style={{ flex: 1, padding: 11, background: 'linear-gradient(135deg,#10b981,#059669)', border: 'none', borderRadius: 12, color: 'white', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>
+                style={{ flex: 1, padding: 11, background: 'var(--primary-solid)', border: 'none', borderRadius: 12, color: 'white', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>
                 {saving ? 'Menyimpan...' : 'Simpan Perubahan'}
               </button>
             </div>
@@ -1040,24 +1025,24 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
           MODAL: Pindah Jamaah
       ══════════════════════════════════════════════════════ */}
       {modal === 'pindahJamaah' && selectedJamaah && selectedHewan && createPortal(
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.62)', backdropFilter: 'blur(10px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'var(--overlay)', backdropFilter: 'blur(10px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <div style={{ ...G.modal, maxWidth: 460 }}>
-            <div style={{ padding: '22px 26px 18px', borderBottom: '1px solid rgba(255,255,255,0.08)', flexShrink: 0 }}>
+            <div style={{ padding: '22px 26px 18px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div>
-                  <h2 style={{ fontSize: 16, fontWeight: 800, color: 'rgba(255,255,255,0.95)', margin: 0 }}>Pindah Jamaah</h2>
-                  <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.34)', margin: '4px 0 0' }}>
-                    Pindahkan <span style={{ color: '#34d399', fontWeight: 700 }}>{selectedJamaah.nama_lengkap}</span> dari {selectedHewan.kode_resi}
+                  <h2 style={{ fontSize: 16, fontWeight: 800, color: 'var(--heading)', margin: 0 }}>Pindah Jamaah</h2>
+                  <p style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 0 0' }}>
+                    Pindahkan <span style={{ color: 'var(--primary-text)', fontWeight: 700 }}>{selectedJamaah.nama_lengkap}</span> dari {selectedHewan.kode_resi}
                   </p>
                 </div>
                 <button onClick={() => { setModal(null); setSelectedJamaah(null); setSelectedHewan(null) }}
-                  style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.42)' }}>
+                  style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--muted)' }}>
                   <X size={15} />
                 </button>
               </div>
             </div>
             <div style={{ padding: '20px 26px', overflowY: 'auto', flex: 1 }}>
-              <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.38)', margin: '0 0 12px' }}>
+              <p style={{ fontSize: 12, color: 'var(--muted)', margin: '0 0 12px' }}>
                 Pilih hewan tujuan ({selectedHewan.jenis_hewan === 'SAPI' ? 'Sapi dengan slot tersisa' : 'Kambing kosong'}):
               </p>
               {(() => {
@@ -1065,8 +1050,8 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                 if (options.length === 0) {
                   return (
                     <div style={{ padding: '24px 0', textAlign: 'center' }}>
-                      <ArrowRightLeft size={28} color="rgba(255,255,255,0.12)" style={{ margin: '0 auto 10px', display: 'block' }} />
-                      <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.3)', margin: 0 }}>
+                      <ArrowRightLeft size={28} color="var(--muted)" style={{ margin: '0 auto 10px', display: 'block' }} />
+                      <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0 }}>
                         Tidak ada hewan {selectedHewan.jenis_hewan === 'SAPI' ? 'sapi' : 'kambing'} lain dengan slot tersedia
                       </p>
                     </div>
@@ -1084,14 +1069,14 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                           style={{
                             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                             padding: '12px 16px', borderRadius: 12, cursor: 'pointer', textAlign: 'left',
-                            background: active ? 'rgba(16,185,129,0.14)' : 'rgba(255,255,255,0.04)',
-                            border: `1px solid ${active ? 'rgba(16,185,129,0.4)' : 'rgba(255,255,255,0.08)'}`,
+                            background: active ? 'var(--primary-soft)' : 'var(--surface)',
+                            border: `1px solid ${active ? 'var(--primary-line)' : 'var(--border)'}`,
                           }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                            {h.jenis_hewan === 'SAPI' ? <Beef size={14} color={active ? '#34d399' : 'rgba(255,255,255,0.3)'} /> : <PawPrint size={14} color={active ? '#34d399' : 'rgba(255,255,255,0.3)'} />}
-                            <span style={{ fontFamily: 'ui-monospace,monospace', fontSize: 13.5, fontWeight: 700, color: active ? '#34d399' : 'rgba(255,255,255,0.82)' }}>{h.kode_resi}</span>
+                            {h.jenis_hewan === 'SAPI' ? <Beef size={14} color={active ? 'var(--primary-text)' : 'var(--muted)'} /> : <PawPrint size={14} color={active ? 'var(--primary-text)' : 'var(--muted)'} />}
+                            <span style={{ fontFamily: 'ui-monospace,monospace', fontSize: 13.5, fontWeight: 700, color: active ? 'var(--primary-text)' : 'var(--body)' }}>{h.kode_resi}</span>
                           </div>
-                          <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)', background: 'rgba(255,255,255,0.06)', padding: '2px 8px', borderRadius: 6 }}>
+                          <span style={{ fontSize: 11, color: 'var(--muted)', background: 'var(--surface)', padding: '2px 8px', borderRadius: 6 }}>
                             {jl.length}/{maxSlot} terisi
                           </span>
                         </button>
@@ -1101,11 +1086,11 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                 )
               })()}
             </div>
-            <div style={{ padding: '18px 26px', borderTop: '1px solid rgba(255,255,255,0.07)', display: 'flex', gap: 10, flexShrink: 0 }}>
+            <div style={{ padding: '18px 26px', borderTop: '1px solid var(--border)', display: 'flex', gap: 10, flexShrink: 0 }}>
               <button onClick={() => { setModal(null); setSelectedJamaah(null); setSelectedHewan(null) }}
-                style={{ flex: 1, padding: 11, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, color: 'rgba(255,255,255,0.58)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}>Batal</button>
+                style={{ flex: 1, padding: 11, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, color: 'var(--body)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}>Batal</button>
               <button onClick={handlePindahJamaah} disabled={saving || !pindahTargetId}
-                style={{ flex: 1, padding: 11, background: pindahTargetId ? 'linear-gradient(135deg,#3b82f6,#2563eb)' : 'rgba(59,130,246,0.2)', border: 'none', borderRadius: 12, color: 'white', fontSize: 13.5, fontWeight: 700, cursor: pindahTargetId ? 'pointer' : 'not-allowed', opacity: saving ? 0.6 : 1 }}>
+                style={{ flex: 1, padding: 11, background: pindahTargetId ? 'var(--primary-solid)' : 'var(--disabled)', border: 'none', borderRadius: 12, color: 'white', fontSize: 13.5, fontWeight: 700, cursor: pindahTargetId ? 'pointer' : 'not-allowed', opacity: saving ? 0.6 : 1 }}>
                 {saving ? 'Memindahkan...' : 'Pindahkan'}
               </button>
             </div>
@@ -1117,23 +1102,23 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
           MODAL: Konfirmasi Hapus Jamaah
       ══════════════════════════════════════════════════════ */}
       {modal === 'hapusJamaah' && selectedJamaah && createPortal(
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.62)', backdropFilter: 'blur(10px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'var(--overlay)', backdropFilter: 'blur(10px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <div style={{ ...G.modal, maxWidth: 400 }}>
             <div style={{ padding: '28px 28px 20px', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', flex: 1 }}>
-              <div style={{ width: 52, height: 52, borderRadius: '50%', background: 'rgba(248,113,113,0.1)', border: '1px solid rgba(248,113,113,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
-                <Trash2 size={22} color="#f87171" />
+              <div style={{ width: 52, height: 52, borderRadius: '50%', background: 'var(--gagal-soft)', border: '1px solid var(--gagal-line)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
+                <Trash2 size={22} color="var(--gagal)" />
               </div>
-              <h2 style={{ fontSize: 16, fontWeight: 800, color: 'rgba(255,255,255,0.93)', margin: '0 0 8px' }}>Hapus Jamaah?</h2>
-              <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)', margin: 0, lineHeight: 1.6 }}>
-                <span style={{ color: '#f87171', fontWeight: 700 }}>{selectedJamaah.nama_lengkap}</span> akan dihapus dari daftar.<br />
+              <h2 style={{ fontSize: 16, fontWeight: 800, color: 'var(--heading)', margin: '0 0 8px' }}>Hapus Jamaah?</h2>
+              <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0, lineHeight: 1.6 }}>
+                <span style={{ color: 'var(--gagal)', fontWeight: 700 }}>{selectedJamaah.nama_lengkap}</span> akan dihapus dari daftar.<br />
                 Tindakan ini tidak dapat dibatalkan.
               </p>
             </div>
             <div style={{ padding: '0 28px 24px', display: 'flex', gap: 10, flexShrink: 0 }}>
               <button onClick={() => { setModal(null); setSelectedJamaah(null) }}
-                style={{ flex: 1, padding: 11, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, color: 'rgba(255,255,255,0.58)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}>Batal</button>
+                style={{ flex: 1, padding: 11, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, color: 'var(--body)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}>Batal</button>
               <button onClick={handleHapusJamaah} disabled={saving}
-                style={{ flex: 1, padding: 11, background: 'linear-gradient(135deg,#ef4444,#dc2626)', border: 'none', borderRadius: 12, color: 'white', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>
+                style={{ flex: 1, padding: 11, background: 'var(--gagal-solid)', border: 'none', borderRadius: 12, color: 'white', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>
                 {saving ? 'Menghapus...' : 'Ya, Hapus'}
               </button>
             </div>
@@ -1145,26 +1130,26 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
           MODAL: Konfirmasi Hapus Hewan
       ══════════════════════════════════════════════════════ */}
       {modal === 'hapusHewan' && selectedHewan && createPortal(
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.62)', backdropFilter: 'blur(10px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'var(--overlay)', backdropFilter: 'blur(10px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <div style={{ ...G.modal, maxWidth: 420 }}>
             <div style={{ padding: '28px 28px 20px', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', flex: 1 }}>
-              <div style={{ width: 52, height: 52, borderRadius: '50%', background: 'rgba(248,113,113,0.1)', border: '1px solid rgba(248,113,113,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
-                <AlertTriangle size={22} color="#f87171" />
+              <div style={{ width: 52, height: 52, borderRadius: '50%', background: 'var(--gagal-soft)', border: '1px solid var(--gagal-line)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 16 }}>
+                <AlertTriangle size={22} color="var(--gagal)" />
               </div>
-              <h2 style={{ fontSize: 16, fontWeight: 800, color: 'rgba(255,255,255,0.93)', margin: '0 0 8px' }}>Hapus Hewan Ini?</h2>
-              <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)', margin: '0 0 14px', lineHeight: 1.6 }}>
-                <span style={{ fontFamily: 'ui-monospace,monospace', fontWeight: 700, color: '#f87171' }}>{selectedHewan.kode_resi}</span> beserta{' '}
-                <span style={{ fontWeight: 700, color: 'rgba(255,255,255,0.7)' }}>{getJamaahFor(selectedHewan.id).length} jamaah</span> di dalamnya akan dihapus permanen.
+              <h2 style={{ fontSize: 16, fontWeight: 800, color: 'var(--heading)', margin: '0 0 8px' }}>Hapus Hewan Ini?</h2>
+              <p style={{ fontSize: 13, color: 'var(--muted)', margin: '0 0 14px', lineHeight: 1.6 }}>
+                <span style={{ fontFamily: 'ui-monospace,monospace', fontWeight: 700, color: 'var(--gagal)' }}>{selectedHewan.kode_resi}</span> beserta{' '}
+                <span style={{ fontWeight: 700, color: 'var(--body)' }}>{getJamaahFor(selectedHewan.id).length} jamaah</span> di dalamnya akan dihapus permanen.
               </p>
-              <div style={{ padding: '10px 16px', background: 'rgba(248,113,113,0.07)', border: '1px solid rgba(248,113,113,0.18)', borderRadius: 10, width: '100%' }}>
-                <p style={{ fontSize: 11.5, color: '#f87171', margin: 0 }}>Tindakan ini tidak dapat dibatalkan.</p>
+              <div style={{ padding: '10px 16px', background: 'var(--gagal-soft)', border: '1px solid var(--gagal-line)', borderRadius: 10, width: '100%' }}>
+                <p style={{ fontSize: 11.5, color: 'var(--gagal)', margin: 0 }}>Tindakan ini tidak dapat dibatalkan.</p>
               </div>
             </div>
             <div style={{ padding: '0 28px 24px', display: 'flex', gap: 10, flexShrink: 0 }}>
               <button onClick={() => { setModal(null); setSelectedHewan(null) }}
-                style={{ flex: 1, padding: 11, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, color: 'rgba(255,255,255,0.58)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}>Batal</button>
+                style={{ flex: 1, padding: 11, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, color: 'var(--body)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}>Batal</button>
               <button onClick={handleHapusHewan} disabled={saving}
-                style={{ flex: 1, padding: 11, background: 'linear-gradient(135deg,#ef4444,#dc2626)', border: 'none', borderRadius: 12, color: 'white', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>
+                style={{ flex: 1, padding: 11, background: 'var(--gagal-solid)', border: 'none', borderRadius: 12, color: 'white', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>
                 {saving ? 'Menghapus...' : 'Ya, Hapus Semua'}
               </button>
             </div>
@@ -1176,19 +1161,19 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
           MODAL: Tambah Jamaah ke Hewan yang Sudah Ada
       ══════════════════════════════════════════════════════ */}
       {modal === 'tambahKeHewan' && selectedHewan && createPortal(
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.62)', backdropFilter: 'blur(10px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'var(--overlay)', backdropFilter: 'blur(10px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <div style={{ ...G.modal, maxWidth: 460 }}>
-            <div style={{ padding: '22px 26px 18px', borderBottom: '1px solid rgba(255,255,255,0.08)', flexShrink: 0 }}>
+            <div style={{ padding: '22px 26px 18px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div>
-                  <h2 style={{ fontSize: 16, fontWeight: 800, color: 'rgba(255,255,255,0.95)', margin: 0 }}>Tambah Jamaah</h2>
-                  <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.34)', margin: '4px 0 0' }}>
-                    <span style={{ fontFamily: 'ui-monospace,monospace', fontWeight: 700, color: '#34d399' }}>{selectedHewan.kode_resi}</span>
+                  <h2 style={{ fontSize: 16, fontWeight: 800, color: 'var(--heading)', margin: 0 }}>Tambah Jamaah</h2>
+                  <p style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 0 0' }}>
+                    <span style={{ fontFamily: 'ui-monospace,monospace', fontWeight: 700, color: 'var(--primary-text)' }}>{selectedHewan.kode_resi}</span>
                     {' · '}Slot tersisa: {(selectedHewan.jenis_hewan === 'SAPI' ? 7 : 1) - getJamaahFor(selectedHewan.id).length}
                   </p>
                 </div>
                 <button onClick={() => { setModal(null); setSelectedHewan(null); setTambahKeHewanForm(EMPTY_JAMAAH) }}
-                  style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.42)' }}>
+                  style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--muted)' }}>
                   <X size={15} />
                 </button>
               </div>
@@ -1208,11 +1193,11 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                 placeholder="Alamat lengkap (untuk label)" rows={2}
                 style={{ ...G.input, resize: 'none' }} />
             </div>
-            <div style={{ padding: '18px 26px', borderTop: '1px solid rgba(255,255,255,0.07)', display: 'flex', gap: 10, flexShrink: 0 }}>
+            <div style={{ padding: '18px 26px', borderTop: '1px solid var(--border)', display: 'flex', gap: 10, flexShrink: 0 }}>
               <button onClick={() => { setModal(null); setSelectedHewan(null); setTambahKeHewanForm(EMPTY_JAMAAH) }}
-                style={{ flex: 1, padding: 11, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, color: 'rgba(255,255,255,0.58)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}>Batal</button>
+                style={{ flex: 1, padding: 11, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, color: 'var(--body)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}>Batal</button>
               <button onClick={handleTambahKeHewan} disabled={saving}
-                style={{ flex: 1, padding: 11, background: 'linear-gradient(135deg,#10b981,#059669)', border: 'none', borderRadius: 12, color: 'white', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>
+                style={{ flex: 1, padding: 11, background: 'var(--primary-solid)', border: 'none', borderRadius: 12, color: 'white', fontSize: 13.5, fontWeight: 700, cursor: 'pointer', opacity: saving ? 0.6 : 1 }}>
                 {saving ? 'Menyimpan...' : 'Tambahkan'}
               </button>
             </div>
@@ -1224,41 +1209,41 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
           MODAL: Tukar Nomor Kambing
       ══════════════════════════════════════════════════════ */}
       {modal === 'tukarKambing' && selectedHewan && createPortal(
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.62)', backdropFilter: 'blur(10px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+        <div style={{ position: 'fixed', inset: 0, background: 'var(--overlay)', backdropFilter: 'blur(10px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <div style={{ ...G.modal, maxWidth: 460 }}>
-            <div style={{ padding: '22px 26px 18px', borderBottom: '1px solid rgba(255,255,255,0.08)', flexShrink: 0 }}>
+            <div style={{ padding: '22px 26px 18px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div>
-                  <h2 style={{ fontSize: 16, fontWeight: 800, color: 'rgba(255,255,255,0.95)', margin: 0 }}>Tukar Nomor Kambing</h2>
-                  <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.34)', margin: '4px 0 0' }}>
-                    Tukar jamaah di <span style={{ fontFamily: 'ui-monospace,monospace', fontWeight: 700, color: '#34d399' }}>{selectedHewan.kode_resi}</span> dengan kambing lain
+                  <h2 style={{ fontSize: 16, fontWeight: 800, color: 'var(--heading)', margin: 0 }}>Tukar Nomor Kambing</h2>
+                  <p style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 0 0' }}>
+                    Tukar jamaah di <span style={{ fontFamily: 'ui-monospace,monospace', fontWeight: 700, color: 'var(--primary-text)' }}>{selectedHewan.kode_resi}</span> dengan kambing lain
                   </p>
                 </div>
                 <button onClick={() => { setModal(null); setSelectedHewan(null); setPindahTargetId('') }}
-                  style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.42)' }}>
+                  style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, width: 34, height: 34, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--muted)' }}>
                   <X size={15} />
                 </button>
               </div>
             </div>
             <div style={{ padding: '20px 26px', overflowY: 'auto', flex: 1 }}>
               {/* Preview sumber */}
-              <div style={{ padding: '10px 14px', background: 'rgba(16,185,129,0.06)', border: '1px solid rgba(16,185,129,0.15)', borderRadius: 10, marginBottom: 14 }}>
-                <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.38)', margin: '0 0 4px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Dari</p>
-                <p style={{ fontSize: 13, fontWeight: 700, color: 'rgba(255,255,255,0.85)', margin: 0, fontFamily: 'ui-monospace,monospace' }}>
+              <div style={{ padding: '10px 14px', background: 'var(--primary-soft)', border: '1px solid var(--primary-line)', borderRadius: 10, marginBottom: 14 }}>
+                <p style={{ fontSize: 11, color: 'var(--muted)', margin: '0 0 4px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Dari</p>
+                <p style={{ fontSize: 13, fontWeight: 700, color: 'var(--body)', margin: 0, fontFamily: 'ui-monospace,monospace' }}>
                   {selectedHewan.kode_resi}
                   {' · '}
-                  <span style={{ fontFamily: 'inherit', fontWeight: 400, color: 'rgba(255,255,255,0.5)' }}>
+                  <span style={{ fontFamily: 'inherit', fontWeight: 400, color: 'var(--muted)' }}>
                     {getJamaahFor(selectedHewan.id).map(j => j.nama_lengkap).join(', ') || '(kosong)'}
                   </span>
                 </p>
               </div>
-              <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.38)', margin: '0 0 10px' }}>Pilih kambing tujuan tukar:</p>
+              <p style={{ fontSize: 12, color: 'var(--muted)', margin: '0 0 10px' }}>Pilih kambing tujuan tukar:</p>
               {(() => {
                 const opts = getTukarOptions(selectedHewan)
                 if (opts.length === 0) return (
                   <div style={{ padding: '24px 0', textAlign: 'center' }}>
-                    <PawPrint size={28} color="rgba(255,255,255,0.12)" style={{ margin: '0 auto 10px', display: 'block' }} />
-                    <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.3)', margin: 0 }}>Tidak ada kambing lain</p>
+                    <PawPrint size={28} color="var(--muted)" style={{ margin: '0 auto 10px', display: 'block' }} />
+                    <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0 }}>Tidak ada kambing lain</p>
                   </div>
                 )
                 return (
@@ -1271,16 +1256,16 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                           style={{
                             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                             padding: '12px 16px', borderRadius: 12, cursor: 'pointer', textAlign: 'left',
-                            background: active ? 'rgba(96,165,250,0.12)' : 'rgba(255,255,255,0.04)',
-                            border: `1px solid ${active ? 'rgba(96,165,250,0.4)' : 'rgba(255,255,255,0.08)'}`,
+                            background: active ? 'var(--idle-soft)' : 'var(--surface)',
+                            border: `1px solid ${active ? 'var(--idle-line)' : 'var(--border)'}`,
                           }}>
                           <div>
-                            <span style={{ fontFamily: 'ui-monospace,monospace', fontSize: 13, fontWeight: 700, color: active ? '#60a5fa' : 'rgba(255,255,255,0.82)' }}>{h.kode_resi}</span>
-                            <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)', marginLeft: 8 }}>
+                            <span style={{ fontFamily: 'ui-monospace,monospace', fontSize: 13, fontWeight: 700, color: active ? 'var(--idle)' : 'var(--body)' }}>{h.kode_resi}</span>
+                            <span style={{ fontSize: 12, color: 'var(--muted)', marginLeft: 8 }}>
                               {jl.map(j => j.nama_lengkap).join(', ') || '(kosong)'}
                             </span>
                           </div>
-                          {active && <ArrowRightLeft size={14} color="#60a5fa" />}
+                          {active && <ArrowRightLeft size={14} color="var(--idle)" />}
                         </button>
                       )
                     })}
@@ -1288,11 +1273,11 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                 )
               })()}
             </div>
-            <div style={{ padding: '18px 26px', borderTop: '1px solid rgba(255,255,255,0.07)', display: 'flex', gap: 10, flexShrink: 0 }}>
+            <div style={{ padding: '18px 26px', borderTop: '1px solid var(--border)', display: 'flex', gap: 10, flexShrink: 0 }}>
               <button onClick={() => { setModal(null); setSelectedHewan(null); setPindahTargetId('') }}
-                style={{ flex: 1, padding: 11, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, color: 'rgba(255,255,255,0.58)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}>Batal</button>
+                style={{ flex: 1, padding: 11, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, color: 'var(--body)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}>Batal</button>
               <button onClick={handleTukarKambing} disabled={saving || !pindahTargetId}
-                style={{ flex: 1, padding: 11, background: pindahTargetId ? 'linear-gradient(135deg,#3b82f6,#2563eb)' : 'rgba(59,130,246,0.2)', border: 'none', borderRadius: 12, color: 'white', fontSize: 13.5, fontWeight: 700, cursor: pindahTargetId ? 'pointer' : 'not-allowed', opacity: saving ? 0.6 : 1 }}>
+                style={{ flex: 1, padding: 11, background: pindahTargetId ? 'var(--primary-solid)' : 'var(--disabled)', border: 'none', borderRadius: 12, color: 'white', fontSize: 13.5, fontWeight: 700, cursor: pindahTargetId ? 'pointer' : 'not-allowed', opacity: saving ? 0.6 : 1 }}>
                 {saving ? 'Menukar...' : 'Tukar Nomor'}
               </button>
             </div>
@@ -1302,18 +1287,18 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
 
       {/* ── Modal Arsipkan Periode ─────────────────────────────── */}
       {modal === 'arsipkanPeriode' && createPortal(
-        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(4px)' }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, background: 'var(--overlay)', backdropFilter: 'blur(4px)' }}>
           <div style={{ ...G.modal, maxWidth: 440 }}>
-            <div style={{ padding: '28px 28px 20px', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-              <h3 style={{ fontSize: 17, fontWeight: 800, color: 'rgba(255,255,255,0.93)', margin: 0 }}>Tutup & Arsipkan Periode</h3>
-              <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)', marginTop: 6, lineHeight: 1.5 }}>
-                Periode <strong style={{ color: '#fbbf24' }}>{periode.nama_event ?? `Qurban ${periode.tahun}`}</strong> akan dikunci read-only dan dipindahkan ke halaman Arsip. Data tetap bisa dilihat kapan saja.
+            <div style={{ padding: '28px 28px 20px', borderBottom: '1px solid var(--border)' }}>
+              <h3 style={{ fontSize: 17, fontWeight: 800, color: 'var(--heading)', margin: 0 }}>Tutup & Arsipkan Periode</h3>
+              <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 6, lineHeight: 1.5 }}>
+                Periode <strong style={{ color: 'var(--proses)' }}>{periode.nama_event ?? `Qurban ${periode.tahun}`}</strong> akan dikunci read-only dan dipindahkan ke halaman Arsip. Data tetap bisa dilihat kapan saja.
               </p>
             </div>
             <div style={{ padding: '20px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
-                <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.45)', marginBottom: 8 }}>
-                  Ketik <strong style={{ color: '#fbbf24' }}>ARSIPKAN</strong> untuk konfirmasi
+                <p style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>
+                  Ketik <strong style={{ color: 'var(--proses)' }}>ARSIPKAN</strong> untuk konfirmasi
                 </p>
                 <input
                   value={arsipkanConfirm}
@@ -1323,11 +1308,11 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                 />
               </div>
               <div style={{ display: 'flex', gap: 10 }}>
-                <button onClick={() => setModal(null)} style={{ flex: 1, padding: '10px 0', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, color: 'rgba(255,255,255,0.5)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Batal</button>
+                <button onClick={() => setModal(null)} style={{ flex: 1, padding: '10px 0', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, color: 'var(--muted)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>Batal</button>
                 <button
                   onClick={handleArsipkanPeriode}
                   disabled={saving || arsipkanConfirm !== 'ARSIPKAN'}
-                  style={{ flex: 1, padding: '10px 0', background: arsipkanConfirm === 'ARSIPKAN' ? 'rgba(251,191,36,0.15)' : 'rgba(255,255,255,0.04)', border: `1px solid ${arsipkanConfirm === 'ARSIPKAN' ? 'rgba(251,191,36,0.4)' : 'rgba(255,255,255,0.08)'}`, borderRadius: 10, color: arsipkanConfirm === 'ARSIPKAN' ? '#fbbf24' : 'rgba(255,255,255,0.2)', fontSize: 13, fontWeight: 700, cursor: arsipkanConfirm === 'ARSIPKAN' ? 'pointer' : 'not-allowed', transition: 'all 0.15s' }}
+                  style={{ flex: 1, padding: '10px 0', background: arsipkanConfirm === 'ARSIPKAN' ? 'var(--proses-soft)' : 'var(--surface)', border: `1px solid ${arsipkanConfirm === 'ARSIPKAN' ? 'var(--proses-line)' : 'var(--border)'}`, borderRadius: 10, color: arsipkanConfirm === 'ARSIPKAN' ? 'var(--proses)' : 'var(--muted)', fontSize: 13, fontWeight: 700, cursor: arsipkanConfirm === 'ARSIPKAN' ? 'pointer' : 'not-allowed', transition: 'all 0.15s' }}
                 >
                   {saving ? 'Mengarsipkan...' : 'Arsipkan Periode'}
                 </button>
@@ -1354,17 +1339,17 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
 
       {/* Hapus Semua Modal */}
       {modal === 'hapusSemua' && createPortal(
-        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(0,0,0,0.72)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'var(--overlay)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
           <div style={{ ...G.modal, maxWidth: 460 }}>
             {/* Header */}
-            <div style={{ padding: '22px 24px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
+            <div style={{ padding: '22px 24px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--border)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ width: 36, height: 36, borderRadius: 10, background: 'rgba(239,68,68,0.15)', border: '1px solid rgba(239,68,68,0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <ShieldAlert size={18} color="#f87171" />
+                <div style={{ width: 36, height: 36, borderRadius: 10, background: 'var(--gagal-soft)', border: '1px solid var(--gagal-line)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <ShieldAlert size={18} color="var(--gagal)" />
                 </div>
                 <div>
-                  <p style={{ margin: 0, fontSize: 15, fontWeight: 800, color: 'rgba(255,255,255,0.95)' }}>Hapus Semua Data</p>
-                  <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,0.4)', marginTop: 1 }}>Tindakan ini tidak dapat dibatalkan</p>
+                  <p style={{ margin: 0, fontSize: 15, fontWeight: 800, color: 'var(--heading)' }}>Hapus Semua Data</p>
+                  <p style={{ margin: 0, fontSize: 12, color: 'var(--muted)', marginTop: 1 }}>Tindakan ini tidak dapat dibatalkan</p>
                 </div>
               </div>
               <button onClick={() => setModal(null)} style={G.iconBtn()}>
@@ -1374,36 +1359,36 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
 
             {/* Body */}
             <div style={{ padding: '20px 24px', overflowY: 'auto' }}>
-              <div style={{ background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: 12, padding: '14px 16px', marginBottom: 20 }}>
-                <p style={{ margin: 0, fontSize: 13, color: 'rgba(252,165,165,0.9)', lineHeight: 1.6 }}>
+              <div style={{ background: 'var(--gagal-soft)', border: '1px solid var(--gagal-line)', borderRadius: 12, padding: '14px 16px', marginBottom: 20 }}>
+                <p style={{ margin: 0, fontSize: 13, color: 'var(--gagal)', lineHeight: 1.6 }}>
                   Seluruh data hewan dan nama jamaah qurban dalam workspace ini akan <strong>dihapus permanen</strong>.
                   Gunakan fitur ini hanya jika import salah dan perlu diulang dari awal.
                 </p>
               </div>
 
-              <p style={{ margin: '0 0 10px', fontSize: 13, color: 'rgba(255,255,255,0.55)' }}>
-                Ketik <span style={{ fontFamily: 'ui-monospace,monospace', color: '#f87171', fontWeight: 700 }}>HAPUS SEMUA</span> untuk konfirmasi:
+              <p style={{ margin: '0 0 10px', fontSize: 13, color: 'var(--body)' }}>
+                Ketik <span style={{ fontFamily: 'ui-monospace,monospace', color: 'var(--gagal)', fontWeight: 700 }}>HAPUS SEMUA</span> untuk konfirmasi:
               </p>
               <input
                 value={hapusSemua_confirm}
                 onChange={(e) => setHapusSemua_confirm(e.target.value)}
                 placeholder="HAPUS SEMUA"
-                style={{ ...G.input, borderColor: hapusSemua_confirm === 'HAPUS SEMUA' ? 'rgba(239,68,68,0.5)' : 'rgba(255,255,255,0.09)' }}
+                style={{ ...G.input, borderColor: hapusSemua_confirm === 'HAPUS SEMUA' ? 'var(--gagal-line)' : 'var(--border)' }}
               />
             </div>
 
             {/* Footer */}
-            <div style={{ padding: '14px 24px 20px', display: 'flex', gap: 10, borderTop: '1px solid rgba(255,255,255,0.07)' }}>
+            <div style={{ padding: '14px 24px 20px', display: 'flex', gap: 10, borderTop: '1px solid var(--border)' }}>
               <button
                 onClick={() => setModal(null)}
-                style={{ flex: 1, padding: '10px 0', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, color: 'rgba(255,255,255,0.6)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
+                style={{ flex: 1, padding: '10px 0', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, color: 'var(--body)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
               >
                 Batal
               </button>
               <button
                 onClick={handleHapusSemua}
                 disabled={saving || hapusSemua_confirm !== 'HAPUS SEMUA'}
-                style={{ flex: 1, padding: '10px 0', background: hapusSemua_confirm === 'HAPUS SEMUA' ? 'linear-gradient(135deg,#dc2626,#b91c1c)' : 'rgba(239,68,68,0.15)', border: 'none', borderRadius: 10, color: hapusSemua_confirm === 'HAPUS SEMUA' ? 'white' : 'rgba(252,165,165,0.4)', fontSize: 13, fontWeight: 700, cursor: hapusSemua_confirm === 'HAPUS SEMUA' ? 'pointer' : 'not-allowed', transition: 'all 0.2s' }}
+                style={{ flex: 1, padding: '10px 0', background: hapusSemua_confirm === 'HAPUS SEMUA' ? 'var(--gagal-solid)' : 'var(--disabled)', border: 'none', borderRadius: 10, color: hapusSemua_confirm === 'HAPUS SEMUA' ? 'white' : 'var(--gagal)', fontSize: 13, fontWeight: 700, cursor: hapusSemua_confirm === 'HAPUS SEMUA' ? 'pointer' : 'not-allowed', transition: 'all 0.2s' }}
               >
                 {saving ? 'Menghapus...' : 'Hapus Semua Data'}
               </button>

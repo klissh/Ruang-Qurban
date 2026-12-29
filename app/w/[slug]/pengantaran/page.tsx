@@ -20,8 +20,8 @@ interface JamaahRow {
 function NoPeriodeState() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '60vh', gap: 12, textAlign: 'center', padding: 24 }}>
-      <p style={{ fontSize: 18, fontWeight: 700, color: 'rgba(255,255,255,0.6)', margin: 0 }}>Tidak Ada Periode Aktif</p>
-      <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.28)', margin: 0 }}>Data akan muncul setelah periode aktif tersedia.</p>
+      <p style={{ fontSize: 18, fontWeight: 700, color: 'var(--body)', margin: 0 }}>Tidak Ada Periode Aktif</p>
+      <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0 }}>Data akan muncul setelah periode aktif tersedia.</p>
     </div>
   )
 }

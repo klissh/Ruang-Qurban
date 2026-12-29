@@ -6,7 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import { PESAN_LAYANAN_OFFLINE } from '@/lib/errors'
 import { Building2, Mail, Lock, User, Hash, Eye, EyeOff } from 'lucide-react'
 
-const BG = 'linear-gradient(145deg, #030d07 0%, #091a0f 52%, #060e1a 100%)'
+const BG = 'var(--canvas)'
 
 function slugify(text: string) {
   return text
@@ -129,42 +129,41 @@ export default function RegisterWorkspacePage() {
   }
 
   const inputBase: React.CSSProperties = {
-    width: '100%', background: 'rgba(255,255,255,0.05)',
-    border: '1px solid rgba(255,255,255,0.09)', color: 'rgba(255,255,255,0.9)',
+    width: '100%', background: 'var(--surface)',
+    border: '1px solid var(--border)', color: 'var(--heading)',
     borderRadius: 12, padding: '11px 42px 11px 42px', fontSize: 13.5, outline: 'none',
   }
   const inputNoRightPad: React.CSSProperties = { ...inputBase, padding: '11px 14px 11px 42px' }
 
   return (
     <div className="min-h-screen flex items-center justify-center p-6" style={{ background: BG }}>
-      <div className="pointer-events-none fixed" style={{ top: '-20%', left: '-15%', width: 700, height: 700, background: 'radial-gradient(circle, rgba(16,185,129,0.13) 0%, transparent 65%)' }} />
 
       <div className="w-full max-w-[420px] relative z-10">
         {/* Logo */}
         <div className="text-center mb-8">
           <div className="inline-flex mb-4">
-            <div className="w-16 h-16 rounded-2xl flex items-center justify-center" style={{ background: '#ffffff', boxShadow: '0 0 0 1px rgba(16,185,129,0.28), 0 8px 40px rgba(0,0,0,0.35)', padding: '8px' }}>
+            <div className="w-16 h-16 rounded-2xl flex items-center justify-center" style={{ background: '#ffffff', boxShadow: 'var(--shadow-kartu)', padding: '8px' }}>
               <img src="/logo.png" alt="Ruang Qurban" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
             </div>
           </div>
-          <h1 className="text-xl font-extrabold" style={{ color: 'rgba(255,255,255,0.97)', letterSpacing: '-0.5px' }}>Buat Workspace Masjid</h1>
-          <p className="text-xs mt-1" style={{ color: 'rgba(255,255,255,0.35)' }}>Anda akan menjadi Super Admin workspace ini</p>
+          <h1 className="text-xl font-extrabold" style={{ color: 'var(--heading)', letterSpacing: '-0.5px' }}>Buat Workspace Masjid</h1>
+          <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>Anda akan menjadi Super Admin workspace ini</p>
         </div>
 
         {/* Card */}
-        <div className="rounded-3xl p-7 space-y-4" style={{ background: 'rgba(255,255,255,0.07)', backdropFilter: 'blur(32px) saturate(150%)', border: '1px solid rgba(255,255,255,0.1)', boxShadow: '0 24px 64px rgba(0,0,0,0.38)' }}>
+        <div className="rounded-3xl p-7 space-y-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-modal)' }}>
 
           {error && (
-            <div className="text-sm rounded-xl px-4 py-3" style={{ background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.25)', color: '#fca5a5' }}>
+            <div className="text-sm rounded-xl px-4 py-3" style={{ background: 'var(--gagal-soft)', border: '1px solid var(--gagal-line)', color: 'var(--gagal)' }}>
               {error}
             </div>
           )}
 
           {/* Nama */}
           <div>
-            <label className="block text-xs font-bold uppercase tracking-widest mb-2" style={{ color: 'rgba(255,255,255,0.38)' }}>Nama Lengkap</label>
+            <label className="block text-xs font-bold uppercase tracking-widest mb-2" style={{ color: 'var(--muted)' }}>Nama Lengkap</label>
             <div className="relative">
-              <User size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'rgba(255,255,255,0.24)' }} />
+              <User size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--muted)' }} />
               <input type="text" value={form.nama} onChange={(e) => set('nama', e.target.value)}
                 placeholder="Ahmad Fauzi" style={inputNoRightPad} />
             </div>
@@ -172,9 +171,9 @@ export default function RegisterWorkspacePage() {
 
           {/* Email */}
           <div>
-            <label className="block text-xs font-bold uppercase tracking-widest mb-2" style={{ color: 'rgba(255,255,255,0.38)' }}>Email</label>
+            <label className="block text-xs font-bold uppercase tracking-widest mb-2" style={{ color: 'var(--muted)' }}>Email</label>
             <div className="relative">
-              <Mail size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'rgba(255,255,255,0.24)' }} />
+              <Mail size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--muted)' }} />
               <input type="email" value={form.email} onChange={(e) => set('email', e.target.value)}
                 placeholder="admin@masjid.com" style={inputNoRightPad} />
             </div>
@@ -182,15 +181,15 @@ export default function RegisterWorkspacePage() {
 
           {/* Password */}
           <div>
-            <label className="block text-xs font-bold uppercase tracking-widest mb-2" style={{ color: 'rgba(255,255,255,0.38)' }}>Password</label>
+            <label className="block text-xs font-bold uppercase tracking-widest mb-2" style={{ color: 'var(--muted)' }}>Password</label>
             <div className="relative">
-              <Lock size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'rgba(255,255,255,0.24)' }} />
+              <Lock size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--muted)' }} />
               <input type={showPw ? 'text' : 'password'} value={form.password}
                 onChange={(e) => set('password', e.target.value)}
                 placeholder="Min. 6 karakter" style={inputBase} />
               <button type="button" onClick={() => setShowPw((v) => !v)}
                 className="absolute right-3.5 top-1/2 -translate-y-1/2"
-                style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: 'rgba(255,255,255,0.3)', display: 'flex' }}>
+                style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: 'var(--muted)', display: 'flex' }}>
                 {showPw ? <EyeOff size={14} /> : <Eye size={14} />}
               </button>
             </div>
@@ -198,37 +197,37 @@ export default function RegisterWorkspacePage() {
 
           {/* Konfirmasi Password */}
           <div>
-            <label className="block text-xs font-bold uppercase tracking-widest mb-2" style={{ color: 'rgba(255,255,255,0.38)' }}>Konfirmasi Password</label>
+            <label className="block text-xs font-bold uppercase tracking-widest mb-2" style={{ color: 'var(--muted)' }}>Konfirmasi Password</label>
             <div className="relative">
-              <Lock size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'rgba(255,255,255,0.24)' }} />
+              <Lock size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--muted)' }} />
               <input type={showConfirm ? 'text' : 'password'} value={form.confirmPassword}
                 onChange={(e) => set('confirmPassword', e.target.value)}
                 placeholder="Ulangi password"
                 style={{
                   ...inputBase,
                   borderColor: form.confirmPassword
-                    ? form.confirmPassword === form.password ? 'rgba(16,185,129,0.4)' : 'rgba(239,68,68,0.4)'
-                    : 'rgba(255,255,255,0.09)',
+                    ? form.confirmPassword === form.password ? 'var(--primary-line)' : 'var(--gagal-line)'
+                    : 'var(--border)',
                 }} />
               <button type="button" onClick={() => setShowConfirm((v) => !v)}
                 className="absolute right-3.5 top-1/2 -translate-y-1/2"
-                style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: 'rgba(255,255,255,0.3)', display: 'flex' }}>
+                style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: 'var(--muted)', display: 'flex' }}>
                 {showConfirm ? <EyeOff size={14} /> : <Eye size={14} />}
               </button>
             </div>
             {form.confirmPassword && form.confirmPassword !== form.password && (
-              <p style={{ fontSize: 11.5, marginTop: 5, color: '#fca5a5', fontWeight: 500 }}>Password tidak cocok</p>
+              <p style={{ fontSize: 11.5, marginTop: 5, color: 'var(--gagal)', fontWeight: 500 }}>Password tidak cocok</p>
             )}
             {form.confirmPassword && form.confirmPassword === form.password && (
-              <p style={{ fontSize: 11.5, marginTop: 5, color: '#34d399', fontWeight: 500 }}>✓ Password cocok</p>
+              <p style={{ fontSize: 11.5, marginTop: 5, color: 'var(--primary-text)', fontWeight: 500 }}>✓ Password cocok</p>
             )}
           </div>
 
           {/* Nama Workspace */}
           <div>
-            <label className="block text-xs font-bold uppercase tracking-widest mb-2" style={{ color: 'rgba(255,255,255,0.38)' }}>Nama Masjid / Workspace</label>
+            <label className="block text-xs font-bold uppercase tracking-widest mb-2" style={{ color: 'var(--muted)' }}>Nama Masjid / Workspace</label>
             <div className="relative">
-              <Building2 size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'rgba(255,255,255,0.24)' }} />
+              <Building2 size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--muted)' }} />
               <input type="text" value={form.namaWorkspace}
                 onChange={(e) => handleNamaWorkspace(e.target.value)}
                 placeholder="Masjid Al-Ikhlas" style={inputNoRightPad} />
@@ -237,25 +236,25 @@ export default function RegisterWorkspacePage() {
 
           {/* Slug */}
           <div>
-            <label className="block text-xs font-bold uppercase tracking-widest mb-2" style={{ color: 'rgba(255,255,255,0.38)' }}>
+            <label className="block text-xs font-bold uppercase tracking-widest mb-2" style={{ color: 'var(--muted)' }}>
               Slug Workspace
-              <span className="ml-2 font-normal normal-case" style={{ color: 'rgba(255,255,255,0.22)', fontSize: 10 }}>
+              <span className="ml-2 font-normal normal-case" style={{ color: 'var(--muted)', fontSize: 10 }}>
                 (dipakai di URL: /w/<strong>{form.slug || 'nama-masjid'}</strong>)
               </span>
             </label>
             <div className="relative">
-              <Hash size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'rgba(255,255,255,0.24)' }} />
+              <Hash size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--muted)' }} />
               <input type="text" value={form.slug}
                 onChange={(e) => { setSlugManual(true); setForm((f) => ({ ...f, slug: slugify(e.target.value) })) }}
                 placeholder="masjid-al-ikhlas"
                 style={{
                   ...inputNoRightPad,
-                  borderColor: slugStatus === 'taken' ? 'rgba(239,68,68,0.5)' : slugStatus === 'available' ? 'rgba(16,185,129,0.4)' : 'rgba(255,255,255,0.09)',
+                  borderColor: slugStatus === 'taken' ? 'var(--gagal-line)' : slugStatus === 'available' ? 'var(--primary-line)' : 'var(--border)',
                 }} />
             </div>
             {form.slug && (
               <p style={{ fontSize: 11.5, marginTop: 6, fontWeight: 600,
-                color: slugStatus === 'taken' ? '#fca5a5' : slugStatus === 'available' ? '#34d399' : 'rgba(255,255,255,0.3)' }}>
+                color: slugStatus === 'taken' ? 'var(--gagal)' : slugStatus === 'available' ? 'var(--primary-text)' : 'var(--muted)' }}>
                 {slugStatus === 'checking'  && '⏳ Memeriksa ketersediaan...'}
                 {slugStatus === 'available' && '✓ Slug tersedia — URL: /w/' + form.slug}
                 {slugStatus === 'taken'     && '✗ Slug sudah dipakai workspace lain'}
@@ -269,14 +268,14 @@ export default function RegisterWorkspacePage() {
             onClick={handleDaftar}
             disabled={loading || slugStatus === 'taken'}
             className="w-full rounded-2xl py-3.5 text-sm font-bold text-white transition-all disabled:opacity-60 mt-2"
-            style={{ background: loading || slugStatus === 'taken' ? 'rgba(16,185,129,0.5)' : 'linear-gradient(135deg, #10b981 0%, #059669 100%)', boxShadow: '0 4px 20px rgba(16,185,129,0.42)' }}
+            style={{ background: loading || slugStatus === 'taken' ? 'var(--disabled)' : 'var(--primary-solid)' }}
           >
             {loading ? 'Membuat Workspace...' : 'Buat Workspace & Daftar'}
           </button>
         </div>
 
-        <p className="text-center text-xs mt-5" style={{ color: 'rgba(255,255,255,0.28)' }}>
-          <a href="/register" style={{ color: '#34d399' }}>Kembali</a> · <a href="/login" style={{ color: '#34d399' }}>Sudah punya akun</a>
+        <p className="text-center text-xs mt-5" style={{ color: 'var(--muted)' }}>
+          <a href="/register" style={{ color: 'var(--primary-text)' }}>Kembali</a> · <a href="/login" style={{ color: 'var(--primary-text)' }}>Sudah punya akun</a>
         </p>
       </div>
     </div>

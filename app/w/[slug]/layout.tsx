@@ -13,13 +13,21 @@ export default async function WorkspaceLayout({
   const { slug: rawSlug } = await params
   const slug = decodeURIComponent(rawSlug)
 
-  const { workspace, workspaceId, userId, namaUser, role, roleName: customRole, permissions } = await requireMember()
+  const { supabase, workspace, workspaceId, userId, namaUser, role, roleName: customRole, permissions } = await requireMember()
 
   if (decodeURIComponent(workspace.slug) !== slug) redirect(`/w/${workspace.slug}`)
 
   // Nama role untuk ditampilkan di sidebar badge
   // Prioritas: nama custom role → fallback label sesuai profile.role
   const roleName = customRole ?? (role === 'SUPER_ADMIN' ? 'Super Admin' : 'Belum ada role')
+
+  // Hanya untuk lencana tahun di header HP; bila gagal, lencana tidak tampil
+  const { data: periode } = await supabase
+    .from('periode_qurban')
+    .select('tahun')
+    .eq('id_workspace', workspaceId)
+    .eq('status', 'aktif')
+    .maybeSingle()
 
   const contextValue = {
     workspaceId,
@@ -34,28 +42,13 @@ export default async function WorkspaceLayout({
 
   return (
     <WorkspaceProvider value={contextValue}>
-      <div
-        className="flex h-screen overflow-hidden"
-        style={{
-          background: 'linear-gradient(145deg, #030d07 0%, #091a0f 52%, #060e1a 100%)',
-          fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
-          color: 'rgba(255,255,255,0.9)',
-        }}
-      >
-        <div className="pointer-events-none fixed" style={{ top:'-20%', left:'-15%', width:900, height:900, zIndex:0, background:'radial-gradient(circle, rgba(16,185,129,0.1) 0%, transparent 62%)' }} />
-        <div className="pointer-events-none fixed" style={{ bottom:'-25%', right:'-10%', width:1000, height:1000, zIndex:0, background:'radial-gradient(circle, rgba(5,150,105,0.07) 0%, transparent 62%)' }} />
-
-        <Sidebar
-          role={role}
-          roleName={roleName}
-          namaUser={namaUser}
-          namaWorkspace={workspace.nama}
-          slug={workspace.slug}
-          permissions={permissions}
-        />
-
-        <main className="flex-1 overflow-y-auto relative z-10">
-          {children}
+      <div className="min-h-dvh lg:flex">
+        <Sidebar periodeAktif={periode ? String(periode.tahun) : null} />
+        <main className="min-w-0 flex-1">
+          {/* Ruang bawah di HP supaya kartu terakhir tidak tertutup navigasi */}
+          <div className="mx-auto w-full max-w-7xl px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 lg:px-8 lg:pb-8 lg:pt-7">
+            {children}
+          </div>
         </main>
       </div>
     </WorkspaceProvider>

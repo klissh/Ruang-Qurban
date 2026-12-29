@@ -10,8 +10,8 @@ export default async function WorkspaceRootPage() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '60vh', gap: 12, textAlign: 'center', padding: 24 }}>
-      <p style={{ fontSize: 18, fontWeight: 700, color: 'rgba(255,255,255,0.75)', margin: 0 }}>Belum Punya Akses</p>
-      <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)', margin: 0 }}>Minta Super Admin {workspace.nama} memberi Anda role.</p>
+      <p style={{ fontSize: 18, fontWeight: 700, color: 'var(--body)', margin: 0 }}>Belum Punya Akses</p>
+      <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0 }}>Minta Super Admin {workspace.nama} memberi Anda role.</p>
     </div>
   )
 }

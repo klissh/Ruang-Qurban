@@ -365,20 +365,20 @@ export default function PenyembelihanModal({ data, onClose, onBack }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[95vh] flex flex-col">
+    <div className="fixed inset-0 bg-(--overlay) z-50 flex items-center justify-center p-4">
+      <div className="bg-surface rounded-2xl shadow-2xl w-full max-w-6xl max-h-[95vh] flex flex-col">
 
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 flex-shrink-0">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-line flex-shrink-0">
           <div className="flex items-center gap-3">
             {onBack && (
-              <button onClick={onBack} className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 transition">
+              <button onClick={onBack} className="w-8 h-8 flex items-center justify-center rounded-full bg-surface-2 text-body hover:bg-surface-3 transition">
                 <ArrowLeft size={16} />
               </button>
             )}
-            <h2 className="font-bold text-gray-900 text-lg">Cetak Kertas Penyembelihan</h2>
+            <h2 className="font-bold text-heading text-lg">Cetak Kertas Penyembelihan</h2>
           </div>
-          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 transition">
+          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-full bg-surface-2 text-body hover:bg-surface-3 transition">
             <X size={16} />
           </button>
         </div>
@@ -386,23 +386,23 @@ export default function PenyembelihanModal({ data, onClose, onBack }: Props) {
         <div className="flex flex-col sm:flex-row flex-1 overflow-hidden">
 
           {/* Settings */}
-          <div className="w-full sm:w-64 flex-shrink-0 border-b sm:border-b-0 sm:border-r border-gray-100 p-5 space-y-5 overflow-y-auto max-h-[60vh] sm:max-h-none">
+          <div className="w-full sm:w-64 flex-shrink-0 border-b sm:border-b-0 sm:border-r border-line p-5 space-y-5 overflow-y-auto max-h-[60vh] sm:max-h-none">
 
             {/* Pilih jenis — hanya muncul di mobile (desktop gunakan tab di preview) */}
             <div className="sm:hidden">
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Pilih Jenis</p>
-              <div className="flex gap-1 bg-gray-100 rounded-lg p-1">
+              <p className="text-xs font-semibold text-muted uppercase tracking-wide mb-2">Pilih Jenis</p>
+              <div className="flex gap-1 bg-surface-3 rounded-lg p-1">
                 {sapiData.length > 0 && (
                   <button
                     onClick={() => setPreviewType('sapi')}
-                    className={`flex-1 py-2 text-xs rounded-md font-semibold transition ${previewType === 'sapi' ? 'bg-white shadow text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}>
+                    className={`flex-1 py-2 text-xs rounded-md font-semibold transition ${previewType === 'sapi' ? 'bg-surface shadow text-heading' : 'text-muted hover:text-body'}`}>
                     Sapi ({sapiData.length})
                   </button>
                 )}
                 {kambingFlat.length > 0 && (
                   <button
                     onClick={() => setPreviewType('kambing')}
-                    className={`flex-1 py-2 text-xs rounded-md font-semibold transition ${previewType === 'kambing' ? 'bg-white shadow text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}>
+                    className={`flex-1 py-2 text-xs rounded-md font-semibold transition ${previewType === 'kambing' ? 'bg-surface shadow text-heading' : 'text-muted hover:text-body'}`}>
                     Kambing ({kambingFlat.length})
                   </button>
                 )}
@@ -411,23 +411,23 @@ export default function PenyembelihanModal({ data, onClose, onBack }: Props) {
 
             {/* Orientasi — SATU untuk sapi+kambing */}
             <div>
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Orientasi Kertas</p>
+              <p className="text-xs font-semibold text-muted uppercase tracking-wide mb-3">Orientasi Kertas</p>
               <div className="flex gap-2">
                 {(['portrait', 'landscape'] as const).map(o => (
                   <button key={o} onClick={() => setOrientation(o)}
-                    className={`flex-1 py-2 text-xs rounded-lg border font-medium transition ${orientation === o ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-gray-200 text-gray-600 hover:border-gray-300'}`}>
+                    className={`flex-1 py-2 text-xs rounded-lg border font-medium transition ${orientation === o ? 'bg-primary-solid border-primary-solid text-white' : 'border-line text-body hover:border-line-strong'}`}>
                     {o === 'portrait' ? 'Potret' : 'Landscape'}
                   </button>
                 ))}
               </div>
-              <p className="text-xs text-gray-400 mt-2">Berlaku untuk sapi &amp; kambing</p>
+              <p className="text-xs text-muted mt-2">Berlaku untuk sapi &amp; kambing</p>
             </div>
 
             {/* Info sapi */}
             {sapiData.length > 0 && (
               <div>
-                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Sapi</p>
-                <div className="bg-gray-50 rounded-lg p-3 space-y-1 text-xs text-gray-600">
+                <p className="text-xs font-semibold text-muted uppercase tracking-wide mb-2">Sapi</p>
+                <div className="bg-surface-2 rounded-lg p-3 space-y-1 text-xs text-body">
                   <p><span className="font-medium">Font:</span> 40pt / 36pt / 26pt</p>
                   <p><span className="font-medium">Margin:</span> 25.4 mm</p>
                   <p><span className="font-medium">Total:</span> {sapiPages} halaman</p>
@@ -438,66 +438,66 @@ export default function PenyembelihanModal({ data, onClose, onBack }: Props) {
             {/* Settings kambing */}
             {kambingData.length > 0 && (
               <div>
-                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Kambing</p>
+                <p className="text-xs font-semibold text-muted uppercase tracking-wide mb-3">Kambing</p>
                 <div className="space-y-3">
-                  <div className="bg-gray-50 rounded-lg p-3 space-y-1 text-xs text-gray-600">
+                  <div className="bg-surface-2 rounded-lg p-3 space-y-1 text-xs text-body">
                     <p><span className="font-medium">Font:</span> 50pt bold</p>
                     <p><span className="font-medium">Margin:</span> 8.8 mm</p>
                   </div>
                   <div>
-                    <label className="text-xs text-gray-600 mb-1 block">Kambing per halaman</label>
+                    <label className="text-xs text-body mb-1 block">Kambing per halaman</label>
                     <select value={kambingPerHal} onChange={e => setKambingPerHal(+e.target.value)}
-                      className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                      className="w-full px-3 py-2 border border-line rounded-lg text-sm text-heading focus:outline-none focus:ring-2 focus:ring-primary">
                       {[1, 2, 3, 4].map(n => <option key={n} value={n}>{n} per halaman</option>)}
                     </select>
-                    <p className="text-xs text-gray-400 mt-1">{kambingFlat.length} kambing • {kambingPages} halaman</p>
+                    <p className="text-xs text-muted mt-1">{kambingFlat.length} kambing • {kambingPages} halaman</p>
                   </div>
                 </div>
               </div>
             )}
 
-            <div className="pt-1 border-t border-gray-100">
-              <p className="text-xs font-medium text-gray-600">
+            <div className="pt-1 border-t border-line">
+              <p className="text-xs font-medium text-body">
                 Total: {totalPages} halaman
                 {sapiPages > 0 && kambingPages > 0 && (
-                  <span className="text-gray-400 font-normal"> ({sapiPages} sapi + {kambingPages} kambing)</span>
+                  <span className="text-muted font-normal"> ({sapiPages} sapi + {kambingPages} kambing)</span>
                 )}
               </p>
-              <p className="text-xs text-gray-400 mt-0.5">{paperW} × {paperH} mm</p>
+              <p className="text-xs text-muted mt-0.5">{paperW} × {paperH} mm</p>
             </div>
           </div>
 
           {/* Preview — hanya tampil sm+ */}
-          <div className="hidden sm:flex sm:flex-col flex-1 overflow-auto bg-gray-200 p-6">
+          <div className="hidden sm:flex sm:flex-col flex-1 overflow-auto bg-surface-3 p-6">
 
             {/* Tab + Zoom */}
             <div className="flex items-center justify-between mb-4 flex-shrink-0">
-              <div className="flex gap-1 bg-gray-100 rounded-lg p-1">
+              <div className="flex gap-1 bg-surface-3 rounded-lg p-1">
                 {sapiData.length > 0 && (
                   <button onClick={() => setPreviewType('sapi')}
-                    className={`px-3 py-1 text-xs rounded-md font-medium transition ${previewType === 'sapi' ? 'bg-white shadow text-gray-800' : 'text-gray-500 hover:text-gray-700'}`}>
+                    className={`px-3 py-1 text-xs rounded-md font-medium transition ${previewType === 'sapi' ? 'bg-surface shadow text-heading' : 'text-muted hover:text-body'}`}>
                     Sapi ({sapiData.length})
                   </button>
                 )}
                 {kambingData.length > 0 && (
                   <button onClick={() => setPreviewType('kambing')}
-                    className={`px-3 py-1 text-xs rounded-md font-medium transition ${previewType === 'kambing' ? 'bg-white shadow text-gray-800' : 'text-gray-500 hover:text-gray-700'}`}>
+                    className={`px-3 py-1 text-xs rounded-md font-medium transition ${previewType === 'kambing' ? 'bg-surface shadow text-heading' : 'text-muted hover:text-body'}`}>
                     Kambing ({kambingFlat.length})
                   </button>
                 )}
               </div>
-              <div className="flex items-center bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
+              <div className="flex items-center bg-surface border border-line rounded-lg shadow-sm overflow-hidden">
                 <button onClick={() => setZoomFactor(z => Math.max(0.25, +(z - 0.25).toFixed(2)))}
                   disabled={zoomFactor <= 0.25}
-                  className="px-3 py-1.5 text-sm font-bold text-gray-600 hover:bg-gray-100 disabled:text-gray-300 transition border-r border-gray-200">−</button>
-                <span className="px-3 py-1.5 text-xs font-medium text-gray-700 min-w-[52px] text-center select-none">
+                  className="px-3 py-1.5 text-sm font-bold text-body hover:bg-surface-3 disabled:text-muted transition border-r border-line">−</button>
+                <span className="px-3 py-1.5 text-xs font-medium text-body min-w-[52px] text-center select-none">
                   {Math.round(effScale * 100)}%
                 </span>
                 <button onClick={() => setZoomFactor(z => Math.min(4.0, +(z + 0.25).toFixed(2)))}
                   disabled={zoomFactor >= 4.0}
-                  className="px-3 py-1.5 text-sm font-bold text-gray-600 hover:bg-gray-100 disabled:text-gray-300 transition border-l border-gray-200">+</button>
+                  className="px-3 py-1.5 text-sm font-bold text-body hover:bg-surface-3 disabled:text-muted transition border-l border-line">+</button>
                 <button onClick={() => setZoomFactor(1.0)}
-                  className="px-3 py-1.5 text-xs text-gray-500 hover:bg-gray-100 transition border-l border-gray-200">Fit</button>
+                  className="px-3 py-1.5 text-xs text-muted hover:bg-surface-3 transition border-l border-line">Fit</button>
               </div>
             </div>
 
@@ -516,13 +516,13 @@ export default function PenyembelihanModal({ data, onClose, onBack }: Props) {
                   ) : previewType === 'kambing' && previewKmb.length > 0 ? (
                     <KambingSheet entries={previewKmb} kambingPerHal={kambingPerHal} showTitle orientation={orientation} />
                   ) : (
-                    <div className="flex items-center justify-center h-full text-sm text-gray-400">Tidak ada data</div>
+                    <div className="flex items-center justify-center h-full text-sm text-muted">Tidak ada data</div>
                   )}
                 </div>
               </div>
             </div>
 
-            <p className="text-xs text-gray-400 mt-3 text-center flex-shrink-0">
+            <p className="text-xs text-muted mt-3 text-center flex-shrink-0">
               {previewType === 'sapi'
                 ? `Preview sapi pertama • ${paperW}×${paperH}mm`
                 : `Preview hal. 1 kambing • ${paperW}×${paperH}mm`}
@@ -531,17 +531,17 @@ export default function PenyembelihanModal({ data, onClose, onBack }: Props) {
         </div>
 
         {/* Footer — dua tombol download terpisah, tanpa Print (tidak buka tab baru) */}
-        <div className="grid grid-cols-2 sm:flex sm:justify-end gap-3 px-6 py-4 border-t border-gray-100 flex-shrink-0">
+        <div className="grid grid-cols-2 sm:flex sm:justify-end gap-3 px-6 py-4 border-t border-line flex-shrink-0">
           {sapiData.length > 0 && (
             <button onClick={downloadSapiPDF} disabled={isGenSapi}
-              className="flex items-center gap-2 px-5 py-2.5 border border-gray-200 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 transition">
+              className="flex items-center gap-2 px-5 py-2.5 border border-line rounded-xl text-sm font-medium text-body hover:bg-surface-2 disabled:opacity-50 transition">
               <Download size={15} />
               {isGenSapi ? 'Membuat...' : `Download Sapi (${sapiPages} hal)`}
             </button>
           )}
           {kambingFlat.length > 0 && (
             <button onClick={downloadKambingPDF} disabled={isGenKmb}
-              className="flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 rounded-xl text-sm font-medium text-white disabled:opacity-50 transition">
+              className="flex items-center gap-2 px-5 py-2.5 bg-primary-solid hover:bg-primary-solid-hover rounded-xl text-sm font-medium text-white disabled:opacity-50 transition">
               <Download size={15} />
               {isGenKmb ? 'Membuat...' : `Download Kambing (${kambingPages} hal)`}
             </button>

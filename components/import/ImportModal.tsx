@@ -19,25 +19,22 @@ interface Props {
 
 // ─── Warna per tipe ──────────────────────────────────────────────────────
 const TC = {
-  'SAPI-A': { bg: 'rgba(16,185,129,0.12)',  border: 'rgba(16,185,129,0.30)',  color: '#34d399' },
-  'SAPI-B': { bg: 'rgba(96,165,250,0.12)',  border: 'rgba(96,165,250,0.30)',  color: '#60a5fa' },
-  'KAMBING': { bg: 'rgba(245,158,11,0.12)', border: 'rgba(245,158,11,0.30)',  color: '#fbbf24' },
+  'SAPI-A': { bg: 'var(--primary-soft)',  border: 'var(--primary-line)',  color: 'var(--primary-text)' },
+  'SAPI-B': { bg: 'var(--idle-soft)',  border: 'var(--idle-line)',  color: 'var(--idle)' },
+  'KAMBING': { bg: 'var(--idle-soft)', border: 'var(--idle-line)',  color: 'var(--idle)' },
 } as const
 
 // ─── Shared style tokens ──────────────────────────────────────────────────
 const MODAL: React.CSSProperties = {
-  background: 'rgba(7,18,11,0.97)',
-  backdropFilter: 'blur(36px) saturate(150%)',
-  WebkitBackdropFilter: 'blur(36px) saturate(150%)',
-  border: '1px solid rgba(255,255,255,0.11)',
-  borderTop: '1px solid rgba(255,255,255,0.2)',
+  background: 'var(--surface)',
+  border: '1px solid var(--border)',
   borderRadius: 24,
   width: '100%',
   maxWidth: 660,
   maxHeight: '92vh',
   display: 'flex',
   flexDirection: 'column',
-  boxShadow: '0 32px 80px rgba(0,0,0,0.56)',
+  boxShadow: 'var(--shadow-modal)',
 }
 
 // ─── Download template helper (format persis Google Forms export) ─────────
@@ -183,25 +180,25 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
   // ── Render ──────────────────────────────────────────────────────────
   return createPortal(
     <div
-      style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(12px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+      style={{ position: 'fixed', inset: 0, background: 'var(--overlay)', backdropFilter: 'blur(12px)', zIndex: 9999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
       <div style={MODAL}>
 
         {/* ══════════ HEADER ══════════ */}
-        <div style={{ padding: '22px 26px 18px', borderBottom: '1px solid rgba(255,255,255,0.08)', flexShrink: 0 }}>
+        <div style={{ padding: '22px 26px 18px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
             <div>
-              <h2 style={{ fontSize: 16, fontWeight: 800, color: 'rgba(255,255,255,0.95)', margin: 0 }}>
+              <h2 style={{ fontSize: 16, fontWeight: 800, color: 'var(--heading)', margin: 0 }}>
                 Import Data dari Excel / CSV
               </h2>
-              <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.34)', margin: '4px 0 0' }}>
+              <p style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 0 0' }}>
                 Upload file sesuai template — data qurban ditambahkan secara massal
               </p>
             </div>
             <button
               onClick={onClose}
-              style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, width: 34, height: 34, flexShrink: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.42)' }}
+              style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, width: 34, height: 34, flexShrink: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--muted)' }}
             >
               <X size={15} />
             </button>
@@ -212,19 +209,19 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
         <div style={{ overflowY: 'auto', flex: 1, padding: '20px 26px', display: 'flex', flexDirection: 'column', gap: 14 }}>
 
           {/* ── Section 1: Panduan Format ── */}
-          <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 16, overflow: 'hidden' }}>
+          <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16, overflow: 'hidden' }}>
 
             {/* Header */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <Info size={12} color="rgba(255,255,255,0.28)" />
-                <span style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.38)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                <Info size={12} color="var(--muted)" />
+                <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                   Panduan Format
                 </span>
               </div>
               <button
                 onClick={downloadTemplate}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 13px', borderRadius: 8, fontSize: 11, fontWeight: 600, cursor: 'pointer', background: 'rgba(16,185,129,0.1)', color: '#34d399', border: '1px solid rgba(16,185,129,0.25)' }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 13px', borderRadius: 8, fontSize: 11, fontWeight: 600, cursor: 'pointer', background: 'var(--primary-soft)', color: 'var(--primary-text)', border: '1px solid var(--primary-line)' }}
               >
                 <Download size={12} /> Download Template
               </button>
@@ -233,22 +230,22 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
             <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
 
               {/* Tabel preview — horizontal scroll */}
-              <div style={{ overflowX: 'auto', borderRadius: 10, border: '1px solid rgba(255,255,255,0.08)' }}>
+              <div style={{ overflowX: 'auto', borderRadius: 10, border: '1px solid var(--border)' }}>
                 <table style={{ borderCollapse: 'collapse', fontSize: 10.5, whiteSpace: 'nowrap', width: '100%' }}>
                   <thead>
-                    <tr style={{ background: 'rgba(255,255,255,0.06)' }}>
+                    <tr style={{ background: 'var(--surface-3)' }}>
                       {[
                         'Timestamp',
                         'Nama pendaftar',
                         'Alamat lengkap',
                         'Nomor HP pendaftar',
                         'ABS',
-                        <>Nama Peng-Qurban<br/><span style={{ color: TC['SAPI-A'].color }}>TIPE A</span><br/><span style={{ fontSize: 9, color: 'rgba(255,255,255,0.28)', fontWeight: 400 }}>(Rp3,5 Juta per 1/7 sapi)</span></>,
-                        <>Nama Peng-Qurban<br/><span style={{ color: TC['SAPI-B'].color }}>TIPE B</span><br/><span style={{ fontSize: 9, color: 'rgba(255,255,255,0.28)', fontWeight: 400 }}>(Penitipan Sapi)</span></>,
-                        <>Nama Peng-Qurban<br/><span style={{ color: TC['KAMBING'].color }}>TIPE C</span><br/><span style={{ fontSize: 9, color: 'rgba(255,255,255,0.28)', fontWeight: 400 }}>(Penitipan Kambing)</span></>,
+                        <>Nama Peng-Qurban<br/><span style={{ color: TC['SAPI-A'].color }}>TIPE A</span><br/><span style={{ fontSize: 9, color: 'var(--muted)', fontWeight: 400 }}>(Rp3,5 Juta per 1/7 sapi)</span></>,
+                        <>Nama Peng-Qurban<br/><span style={{ color: TC['SAPI-B'].color }}>TIPE B</span><br/><span style={{ fontSize: 9, color: 'var(--muted)', fontWeight: 400 }}>(Penitipan Sapi)</span></>,
+                        <>Nama Peng-Qurban<br/><span style={{ color: TC['KAMBING'].color }}>TIPE C</span><br/><span style={{ fontSize: 9, color: 'var(--muted)', fontWeight: 400 }}>(Penitipan Kambing)</span></>,
                         'Notes',
                       ].map((h, i) => (
-                        <th key={i} style={{ padding: '7px 10px', color: 'rgba(255,255,255,0.55)', fontWeight: 700, textAlign: 'left', borderRight: '1px solid rgba(255,255,255,0.06)', lineHeight: 1.4, verticalAlign: 'bottom' }}>
+                        <th key={i} style={{ padding: '7px 10px', color: 'var(--body)', fontWeight: 700, textAlign: 'left', borderRight: '1px solid var(--border)', lineHeight: 1.4, verticalAlign: 'bottom' }}>
                           {h}
                         </th>
                       ))}
@@ -281,22 +278,22 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
                       const isC = !!r.c
                       const isA2 = r.a.startsWith('1)')
                       return (
-                        <tr key={i} style={{ background: i % 2 === 0 ? 'rgba(255,255,255,0.015)' : 'transparent', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
-                          <td style={{ padding: '5px 10px', color: 'rgba(255,255,255,0.28)', borderRight: '1px solid rgba(255,255,255,0.05)' }}>{r.ts}</td>
-                          <td style={{ padding: '5px 10px', color: 'rgba(255,255,255,0.55)', borderRight: '1px solid rgba(255,255,255,0.05)', fontWeight: 600 }}>{r.pend}</td>
-                          <td style={{ padding: '5px 10px', color: 'rgba(255,255,255,0.32)', borderRight: '1px solid rgba(255,255,255,0.05)', maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.alamat}</td>
-                          <td style={{ padding: '5px 10px', color: 'rgba(255,255,255,0.38)', borderRight: '1px solid rgba(255,255,255,0.05)' }}>{r.hp}</td>
-                          <td style={{ padding: '5px 10px', color: 'rgba(255,255,255,0.22)', borderRight: '1px solid rgba(255,255,255,0.05)' }}>{r.abs}</td>
-                          <td style={{ padding: '5px 10px', borderRight: '1px solid rgba(255,255,255,0.05)', color: r.a ? (isA2 ? TC['SAPI-A'].color : 'rgba(255,255,255,0.55)') : 'transparent', fontStyle: isA2 ? 'italic' : 'normal', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        <tr key={i} style={{ background: i % 2 === 0 ? 'var(--surface)' : 'transparent', borderTop: '1px solid var(--border)' }}>
+                          <td style={{ padding: '5px 10px', color: 'var(--muted)', borderRight: '1px solid var(--border)' }}>{r.ts}</td>
+                          <td style={{ padding: '5px 10px', color: 'var(--body)', borderRight: '1px solid var(--border)', fontWeight: 600 }}>{r.pend}</td>
+                          <td style={{ padding: '5px 10px', color: 'var(--muted)', borderRight: '1px solid var(--border)', maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.alamat}</td>
+                          <td style={{ padding: '5px 10px', color: 'var(--muted)', borderRight: '1px solid var(--border)' }}>{r.hp}</td>
+                          <td style={{ padding: '5px 10px', color: 'var(--muted)', borderRight: '1px solid var(--border)' }}>{r.abs}</td>
+                          <td style={{ padding: '5px 10px', borderRight: '1px solid var(--border)', color: r.a ? (isA2 ? TC['SAPI-A'].color : 'var(--body)') : 'transparent', fontStyle: isA2 ? 'italic' : 'normal', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             {r.a || '—'}
                           </td>
-                          <td style={{ padding: '5px 10px', borderRight: '1px solid rgba(255,255,255,0.05)', color: isB ? TC['SAPI-B'].color : 'rgba(255,255,255,0.18)', whiteSpace: 'pre-line', maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          <td style={{ padding: '5px 10px', borderRight: '1px solid var(--border)', color: isB ? TC['SAPI-B'].color : 'var(--muted)', whiteSpace: 'pre-line', maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             {r.b || '—'}
                           </td>
-                          <td style={{ padding: '5px 10px', borderRight: '1px solid rgba(255,255,255,0.05)', color: isC ? TC['KAMBING'].color : 'rgba(255,255,255,0.18)' }}>
+                          <td style={{ padding: '5px 10px', borderRight: '1px solid var(--border)', color: isC ? TC['KAMBING'].color : 'var(--muted)' }}>
                             {r.c || '—'}
                           </td>
-                          <td style={{ padding: '5px 10px', color: 'rgba(255,255,255,0.2)' }}>{r.notes || '—'}</td>
+                          <td style={{ padding: '5px 10px', color: 'var(--muted)' }}>{r.notes || '—'}</td>
                         </tr>
                       )
                     })}
@@ -326,7 +323,7 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
                       <span style={{ background: tc.bg, color: tc.color, border: `1px solid ${tc.border}`, padding: '2px 7px', borderRadius: 5, fontSize: 10, fontWeight: 700, flexShrink: 0, marginTop: 1 }}>
                         {tipe}
                       </span>
-                      <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.38)', lineHeight: 1.6 }}>
+                      <span style={{ fontSize: 11, color: 'var(--muted)', lineHeight: 1.6 }}>
                         {note}
                       </span>
                     </div>
@@ -344,9 +341,9 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
             onDrop={handleDrop}
             onClick={() => fileRef.current?.click()}
             style={{
-              border: `2px dashed ${isDragging ? 'rgba(16,185,129,0.55)' : parseResult ? 'rgba(16,185,129,0.28)' : 'rgba(255,255,255,0.1)'}`,
+              border: `2px dashed ${isDragging ? 'var(--primary)' : parseResult ? 'var(--primary-line)' : 'var(--border)'}`,
               borderRadius: 16,
-              background:   isDragging ? 'rgba(16,185,129,0.07)' : parseResult ? 'rgba(16,185,129,0.03)' : 'rgba(255,255,255,0.02)',
+              background:   isDragging || parseResult ? 'var(--primary-soft)' : 'var(--surface-2)',
               padding:      '28px 20px',
               cursor:       'pointer',
               textAlign:    'center',
@@ -357,17 +354,17 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
 
             {parseResult ? (
               <>
-                <CheckCircle2 size={28} color="#34d399" style={{ margin: '0 auto 10px', display: 'block' }} />
-                <p style={{ fontSize: 13.5, fontWeight: 700, color: '#34d399', margin: '0 0 3px' }}>{fileName}</p>
-                <p style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.3)', margin: 0 }}>Klik untuk ganti file</p>
+                <CheckCircle2 size={28} color="var(--primary-text)" style={{ margin: '0 auto 10px', display: 'block' }} />
+                <p style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--primary-text)', margin: '0 0 3px' }}>{fileName}</p>
+                <p style={{ fontSize: 11.5, color: 'var(--muted)', margin: 0 }}>Klik untuk ganti file</p>
               </>
             ) : (
               <>
-                <Upload size={28} color={isDragging ? '#34d399' : 'rgba(255,255,255,0.2)'} style={{ margin: '0 auto 12px', display: 'block' }} />
-                <p style={{ fontSize: 13.5, fontWeight: 600, color: isDragging ? '#34d399' : 'rgba(255,255,255,0.48)', margin: '0 0 5px' }}>
+                <Upload size={28} color={isDragging ? 'var(--primary-text)' : 'var(--muted)'} style={{ margin: '0 auto 12px', display: 'block' }} />
+                <p style={{ fontSize: 13.5, fontWeight: 600, color: isDragging ? 'var(--primary-text)' : 'var(--muted)', margin: '0 0 5px' }}>
                   {isDragging ? 'Lepaskan file di sini' : 'Drag & drop atau klik untuk pilih file'}
                 </p>
-                <p style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.25)', margin: 0 }}>
+                <p style={{ fontSize: 11.5, color: 'var(--muted)', margin: 0 }}>
                   Mendukung .xlsx · .xls · .csv
                 </p>
               </>
@@ -376,10 +373,10 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
 
           {/* ── Section 3: Preview hasil parse ── */}
           {parseResult && (
-            <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 16, overflow: 'hidden' }}>
+            <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16, overflow: 'hidden' }}>
 
               {/* Summary chips */}
-              <div style={{ padding: '12px 16px', borderBottom: '1px solid rgba(255,255,255,0.06)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, justifyContent: 'space-between' }}>
+              <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, justifyContent: 'space-between' }}>
                 <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
                   {[
                     { label: `${cntA} Sapi A`,     tipe: 'SAPI-A'  as const, icon: <Beef size={11} />   },
@@ -395,7 +392,7 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
                   })}
                 </div>
                 {(parseResult.skippedRows > 0) && (
-                  <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.28)' }}>
+                  <span style={{ fontSize: 11, color: 'var(--muted)' }}>
                     {parseResult.skippedRows} baris dilewati
                   </span>
                 )}
@@ -404,8 +401,8 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
               {/* Format tidak dikenali */}
               {parseResult.format === 'unknown' && (
                 <div style={{ padding: '20px 16px', textAlign: 'center' }}>
-                  <AlertTriangle size={24} color="#f87171" style={{ margin: '0 auto 10px', display: 'block' }} />
-                  <p style={{ fontSize: 13, color: '#f87171', margin: 0 }}>
+                  <AlertTriangle size={24} color="var(--gagal)" style={{ margin: '0 auto 10px', display: 'block' }} />
+                  <p style={{ fontSize: 13, color: 'var(--gagal)', margin: 0 }}>
                     Format tidak dikenali. Gunakan template yang tersedia atau file export Google Forms.
                   </p>
                 </div>
@@ -413,11 +410,11 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
 
               {/* Error list */}
               {parseResult.errors.length > 0 && (
-                <div style={{ padding: '10px 16px', borderBottom: '1px solid rgba(255,255,255,0.05)', background: 'rgba(248,113,113,0.04)' }}>
+                <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--border)', background: 'var(--gagal-soft)' }}>
                   {parseResult.errors.map((err, i) => (
                     <div key={i} style={{ display: 'flex', gap: 7, alignItems: 'flex-start', marginBottom: i < parseResult.errors.length - 1 ? 5 : 0 }}>
-                      <AlertTriangle size={12} color="#f87171" style={{ flexShrink: 0, marginTop: 2 }} />
-                      <span style={{ fontSize: 11, color: '#f87171', lineHeight: 1.5 }}>{err}</span>
+                      <AlertTriangle size={12} color="var(--gagal)" style={{ flexShrink: 0, marginTop: 2 }} />
+                      <span style={{ fontSize: 11, color: 'var(--gagal)', lineHeight: 1.5 }}>{err}</span>
                     </div>
                   ))}
                 </div>
@@ -432,27 +429,27 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
                     const namaList   = k.jamaahList.map((j) => j.nama_lengkap).join(', ')
                     const isLast     = i === previewItems.length - 1 && (showAll || total <= PREVIEW_N)
                     return (
-                      <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', borderBottom: isLast ? undefined : '1px solid rgba(255,255,255,0.04)' }}>
+                      <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', borderBottom: isLast ? undefined : '1px solid var(--border)' }}>
                         <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
                           <span style={{ background: tc.bg, color: tc.color, border: `1px solid ${tc.border}`, padding: '2px 8px', borderRadius: 5, fontSize: 10, fontWeight: 700 }}>
                             {k.tipe}
                           </span>
                         </div>
                         {isSapi
-                          ? <Beef size={13} color="rgba(255,255,255,0.2)" style={{ flexShrink: 0 }} />
-                          : <PawPrint size={13} color="rgba(255,255,255,0.2)" style={{ flexShrink: 0 }} />
+                          ? <Beef size={13} color="var(--muted)" style={{ flexShrink: 0 }} />
+                          : <PawPrint size={13} color="var(--muted)" style={{ flexShrink: 0 }} />
                         }
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <p style={{ fontSize: 12.5, fontWeight: 600, color: 'rgba(255,255,255,0.82)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          <p style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--body)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {namaList}
                           </p>
                           {k.pendaftarHp && (
-                            <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', margin: '2px 0 0' }}>
+                            <p style={{ fontSize: 11, color: 'var(--muted)', margin: '2px 0 0' }}>
                               {k.pendaftarHp}
                             </p>
                           )}
                         </div>
-                        <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.28)', flexShrink: 0, background: 'rgba(255,255,255,0.05)', padding: '2px 8px', borderRadius: 6 }}>
+                        <span style={{ fontSize: 11, color: 'var(--muted)', flexShrink: 0, background: 'var(--surface)', padding: '2px 8px', borderRadius: 6 }}>
                           {k.jamaahList.length} orang
                         </span>
                       </div>
@@ -462,7 +459,7 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
                   {total > PREVIEW_N && (
                     <button
                       onClick={() => setShowAll((v) => !v)}
-                      style={{ width: '100%', padding: '10px 16px', background: 'none', border: 'none', cursor: 'pointer', color: 'rgba(255,255,255,0.32)', fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, borderTop: '1px solid rgba(255,255,255,0.04)' }}
+                      style={{ width: '100%', padding: '10px 16px', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', fontSize: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, borderTop: '1px solid var(--border)' }}
                     >
                       {showAll
                         ? <><ChevronUp size={13} /> Sembunyikan</>
@@ -477,10 +474,10 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
         </div>
 
         {/* ══════════ FOOTER ══════════ */}
-        <div style={{ padding: '18px 26px', borderTop: '1px solid rgba(255,255,255,0.07)', display: 'flex', gap: 10, flexShrink: 0 }}>
+        <div style={{ padding: '18px 26px', borderTop: '1px solid var(--border)', display: 'flex', gap: 10, flexShrink: 0 }}>
           <button
             onClick={onClose}
-            style={{ flex: 1, padding: 11, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, color: 'rgba(255,255,255,0.58)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}
+            style={{ flex: 1, padding: 11, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, color: 'var(--body)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}
           >
             Batal
           </button>
@@ -489,10 +486,9 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
             disabled={!hasData || importing}
             style={{
               flex: 2, padding: 11, borderRadius: 12, fontSize: 13.5, fontWeight: 700, cursor: hasData && !importing ? 'pointer' : 'not-allowed',
-              background: hasData ? 'linear-gradient(135deg,#10b981,#059669)' : 'rgba(255,255,255,0.05)',
+              background: hasData ? 'var(--primary-solid)' : 'var(--disabled)',
               border: 'none',
-              color:  hasData ? 'white' : 'rgba(255,255,255,0.2)',
-              boxShadow: hasData ? '0 4px 18px rgba(16,185,129,0.32)' : 'none',
+              color:  'white',
               opacity: importing ? 0.65 : 1,
               transition: 'all 0.2s',
             }}

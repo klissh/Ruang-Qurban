@@ -1,15 +1,15 @@
-/** Layar penuh untuk error dan 404. Gaya inline: global-error tidak memuat globals.css. */
+/** Layar penuh untuk error dan 404. Gaya inline dengan warna cadangan: global-error tidak memuat globals.css. */
 export default function LayarPesan({ judul, pesan, children }: {
   judul: string; pesan: string; children: React.ReactNode
 }) {
   return (
     <main style={{
       minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-      gap: 12, padding: 24, textAlign: 'center', fontFamily: 'system-ui, sans-serif', color: 'rgba(255,255,255,0.92)',
-      background: 'linear-gradient(145deg, #030d07 0%, #091a0f 52%, #060e1a 100%)',
+      gap: 12, padding: 24, textAlign: 'center', fontFamily: 'system-ui, sans-serif', color: 'var(--heading, #0F172A)',
+      background: 'var(--canvas, #F6F8F7)',
     }}>
       <h1 style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>{judul}</h1>
-      <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.65)', margin: 0, maxWidth: 420, lineHeight: 1.6 }}>{pesan}</p>
+      <p style={{ fontSize: 14, color: 'var(--body, #334155)', margin: 0, maxWidth: 420, lineHeight: 1.6 }}>{pesan}</p>
       <div style={{ marginTop: 12 }}>{children}</div>
     </main>
   )

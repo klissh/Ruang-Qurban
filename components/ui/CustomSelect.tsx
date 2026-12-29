@@ -33,22 +33,24 @@ export function CustomSelect({ value, onChange, options, placeholder = '— Pili
       {/* Trigger button */}
       <button
         type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
+        onKeyDown={(e) => { if (open && e.key === 'Escape') { e.stopPropagation(); setOpen(false) } }}
+        className="min-h-[44px] text-base sm:text-sm"
         style={{
           width: '100%',
-          background: 'rgba(255,255,255,0.05)',
-          border: `1px solid ${open ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.09)'}`,
+          background: 'var(--surface)',
+          border: `1px solid ${open ? 'var(--primary)' : 'var(--border-strong)'}`,
           borderRadius: 10,
           padding: '10px 14px',
-          fontSize: 13.5,
-          color: selected ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.35)',
+          color: selected ? 'var(--heading)' : 'var(--muted)',
           textAlign: 'left',
           cursor: 'pointer',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 8,
-          outline: 'none',
           transition: 'border-color 0.15s',
         }}
       >
@@ -58,7 +60,7 @@ export function CustomSelect({ value, onChange, options, placeholder = '— Pili
         <ChevronDown
           size={14}
           style={{
-            color: 'rgba(255,255,255,0.35)',
+            color: 'var(--muted)',
             transform: open ? 'rotate(180deg)' : 'none',
             transition: 'transform 0.2s',
             flexShrink: 0,
@@ -69,19 +71,19 @@ export function CustomSelect({ value, onChange, options, placeholder = '— Pili
       {/* Dropdown list */}
       {open && (
         <div
+          role="listbox"
           style={{
             position: 'absolute',
             top: 'calc(100% + 6px)',
             left: 0,
             right: 0,
-            background: 'rgba(10,20,14,0.98)',
-            backdropFilter: 'blur(24px)',
-            WebkitBackdropFilter: 'blur(24px)',
-            border: '1px solid rgba(255,255,255,0.12)',
+            background: 'var(--surface)',
+            border: '1px solid var(--border-strong)',
             borderRadius: 10,
-            overflow: 'hidden',
+            maxHeight: 280,
+            overflowY: 'auto',
             zIndex: 99999,
-            boxShadow: '0 16px 48px rgba(0,0,0,0.65)',
+            boxShadow: 'var(--shadow-modal)',
           }}
         >
           {options.map((opt, i) => {
@@ -90,34 +92,29 @@ export function CustomSelect({ value, onChange, options, placeholder = '— Pili
               <button
                 key={opt.value}
                 type="button"
+                role="option"
+                aria-selected={isSel}
                 onClick={() => { onChange(opt.value); setOpen(false) }}
+                className={`min-h-[44px] text-base sm:text-sm ${isSel ? 'bg-primary-soft' : 'hover:bg-surface-2'}`}
                 style={{
                   width: '100%',
                   padding: '10px 14px',
                   textAlign: 'left',
-                  fontSize: 13.5,
                   fontWeight: isSel ? 700 : 400,
-                  color: isSel ? '#34d399' : 'rgba(255,255,255,0.78)',
-                  background: isSel ? 'rgba(16,185,129,0.1)' : 'transparent',
+                  color: isSel ? 'var(--primary-text)' : 'var(--body)',
                   border: 'none',
-                  borderBottom: i < options.length - 1 ? '1px solid rgba(255,255,255,0.05)' : 'none',
+                  borderBottom: i < options.length - 1 ? '1px solid var(--border)' : 'none',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   gap: 8,
                 }}
-                onMouseEnter={(e) => {
-                  if (!isSel) (e.currentTarget as HTMLButtonElement).style.background = 'rgba(255,255,255,0.05)'
-                }}
-                onMouseLeave={(e) => {
-                  if (!isSel) (e.currentTarget as HTMLButtonElement).style.background = 'transparent'
-                }}
               >
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {opt.label}
                 </span>
-                {isSel && <Check size={13} style={{ flexShrink: 0, color: '#34d399' }} />}
+                {isSel && <Check size={13} style={{ flexShrink: 0, color: 'var(--primary-text)' }} />}
               </button>
             )
           })}

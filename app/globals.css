@@ -1,123 +1,178 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ─── Emerald Field Clarity ───
+   Semua warna UI berasal dari sini. Teks di atas permukaan mana pun minimal 4.5:1.
+   Status hanya empat: idle (slate), proses (amber), selesai (emerald), gagal (rose). */
+:root {
+  color-scheme: light;
+
+  --canvas: #F6F8F7;
+  --surface: #FFFFFF;
+  --surface-2: #F1F5F3;
+  --surface-3: #E6ECE9;
+  --border: #E2E8E5;
+  --border-strong: #C6D1CC;
+
+  --heading: #0F172A;
+  --body: #334155;
+  --muted: #5B6B82;
+
+  --primary: #059669;
+  --primary-solid: #047857;
+  --primary-solid-hover: #065F46;
+  --primary-soft: #ECFDF5;
+  --primary-line: #A7F3D0;
+  --primary-text: #065F46;
+  --disabled: #7A8F87;
+
+  --idle: #475569;
+  --idle-soft: #F1F5F9;
+  --idle-line: #CBD5E1;
+  --idle-dot: #64748B;
+  --proses: #92400E;
+  --proses-soft: #FFFBEB;
+  --proses-line: #FCD34D;
+  --proses-dot: #D97706;
+  --selesai: var(--primary-text);
+  --selesai-soft: var(--primary-soft);
+  --selesai-line: var(--primary-line);
+  --selesai-dot: var(--primary);
+  --gagal: #9F1239;
+  --gagal-soft: #FFF1F2;
+  --gagal-line: #FECDD3;
+  --gagal-dot: #E11D48;
+  --gagal-solid: #BE123C;
+
+  --overlay: rgba(15, 23, 42, 0.5);
+  --shadow-kartu: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-modal: 0 20px 50px rgba(15, 23, 42, 0.22);
+
+  /* Tinggi navigasi bawah HP; elemen melayang memakai ini agar tidak tertutup */
+  --nav-bawah: calc(4rem + env(safe-area-inset-bottom));
+}
+
+.dark {
+  color-scheme: dark;
+
+  --canvas: #0A110E;
+  --surface: #111B17;
+  --surface-2: #182520;
+  --surface-3: #22322B;
+  --border: #1F2E27;
+  --border-strong: #35493F;
+
+  --heading: #F1F5F9;
+  --body: #CBD5E1;
+  --muted: #94A3B8;
+
+  --primary: #10B981;
+  --primary-solid: #047857;
+  --primary-solid-hover: #065F46;
+  --primary-soft: rgba(16, 185, 129, 0.14);
+  --primary-line: rgba(16, 185, 129, 0.35);
+  --primary-text: #34D399;
+  --disabled: #3F5148;
+
+  --idle: #CBD5E1;
+  --idle-soft: rgba(148, 163, 184, 0.14);
+  --idle-line: rgba(148, 163, 184, 0.32);
+  --idle-dot: #94A3B8;
+  --proses: #FCD34D;
+  --proses-soft: rgba(245, 158, 11, 0.14);
+  --proses-line: rgba(245, 158, 11, 0.35);
+  --proses-dot: #F59E0B;
+  --gagal: #FDA4AF;
+  --gagal-soft: rgba(244, 63, 94, 0.14);
+  --gagal-line: rgba(244, 63, 94, 0.35);
+  --gagal-dot: #F43F5E;
+
+  --overlay: rgba(0, 0, 0, 0.65);
+  --shadow-kartu: none;
+  --shadow-modal: 0 20px 50px rgba(0, 0, 0, 0.55);
+}
+
+@media (min-width: 64rem) {
+  :root { --nav-bawah: 0px; }
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-heading: var(--heading);
+  --color-body: var(--body);
+  --color-muted: var(--muted);
+  --color-primary: var(--primary);
+  --color-primary-solid: var(--primary-solid);
+  --color-primary-solid-hover: var(--primary-solid-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-line: var(--primary-line);
+  --color-primary-text: var(--primary-text);
+  --color-gagal: var(--gagal);
+  --color-gagal-soft: var(--gagal-soft);
+}
+
 /* ─── Base ─── */
 *, *::before, *::after { box-sizing: border-box; }
 
 html, body {
   margin: 0;
   padding: 0;
-  height: 100%;
-  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+  min-height: 100%;
   -webkit-font-smoothing: antialiased;
-  background: #030d07;
-  color: rgba(255,255,255,0.9);
+  background: var(--canvas);
+  color: var(--body);
 }
 
 input, select, textarea, button { font-family: inherit; }
 
-/* ─── Scrollbar ─── */
-::-webkit-scrollbar { width: 4px; height: 4px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb {
-  background: rgba(16,185,129,0.22);
-  border-radius: 99px;
-}
-::-webkit-scrollbar-thumb:hover { background: rgba(16,185,129,0.38); }
-
-/* ─── Placeholder ─── */
-::placeholder { color: rgba(255,255,255,0.2); }
-select option { background: #0a1d10; color: #fff; }
-
-/* ─── Glass utilities ─── */
-.glass {
-  background: rgba(255,255,255,0.06);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  border: 1px solid rgba(255,255,255,0.09);
-  border-top-color: rgba(255,255,255,0.16);
-  box-shadow: 0 4px 20px rgba(0,0,0,0.15), inset 0 1px 0 rgba(255,255,255,0.06);
+/* 16px di HP mencegah iOS memperbesar layar saat kolom isian disentuh. !important karena ukuran lama tertulis inline. */
+input:not([type=checkbox], [type=radio], [type=file], [type=color], [type=range]), select, textarea { min-height: 44px; }
+@media (max-width: 639.98px) {
+  input, select, textarea { font-size: 16px !important; }
 }
 
-.glass-card {
-  background: rgba(255,255,255,0.06);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  border: 1px solid rgba(255,255,255,0.09);
-  border-top: 1px solid rgba(255,255,255,0.16);
-  border-radius: 1.125rem;
-  box-shadow: 0 4px 24px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.07);
-  transition: box-shadow 0.2s, border-color 0.2s;
-}
+::placeholder { color: var(--muted); opacity: 1; }
 
-.glass-card:hover {
-  box-shadow: 0 8px 32px rgba(0,0,0,0.26), inset 0 1px 0 rgba(255,255,255,0.1);
-  border-color: rgba(255,255,255,0.14);
-}
-
-/* ─── Input focus ─── */
 input:focus, select:focus, textarea:focus {
-  border-color: rgba(16,185,129,0.5) !important;
-  box-shadow: 0 0 0 3px rgba(16,185,129,0.1) !important;
-  background: rgba(16,185,129,0.04) !important;
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px var(--primary-soft) !important;
   outline: none;
 }
+:is(a, button, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--primary) !important;
+  outline-offset: 2px;
+}
 
-/* ─── Status badges ─── */
-.badge-persiapan  { background: rgba(100,116,139,0.16); color: #94a3b8; border: 1px solid rgba(148,163,184,0.22); }
-.badge-disembelih { background: rgba(245,158,11,0.14);  color: #fbbf24; border: 1px solid rgba(251,191,36,0.22); }
-.badge-pencacahan { background: rgba(59,130,246,0.14);  color: #60a5fa; border: 1px solid rgba(96,165,250,0.22); }
-.badge-selesai    { background: rgba(16,185,129,0.14);  color: #34d399; border: 1px solid rgba(52,211,153,0.22); }
+/* Halaman di belakang laci menu tidak ikut tergulir */
+html:has(dialog[open]) { overflow: hidden; }
 
-/* ─── Animations ─── */
-@keyframes fadeIn  { from { opacity:0; transform:translateY(8px)  } to { opacity:1; transform:translateY(0) } }
+/* ─── Animasi ─── */
 @keyframes slideUp { from { opacity:0; transform:translateY(16px) } to { opacity:1; transform:translateY(0) } }
-
-.animate-fade-in  { animation: fadeIn  0.4s ease forwards; }
-.animate-slide-up { animation: slideUp 0.3s ease forwards; }
+.animate-slide-up { animation: slideUp 0.3s ease backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .animate-slide-up { animation: none; }
+}
 
 /* ─── Print ─── */
 @media print {
-  .no-print { display: none !important; }
   body { background: white; color: black; }
 }
 
-/* ─── Responsive Grid Utilities ─── */
-/* 2-col: stack to 1 on mobile */
-.rg-2  { display:grid; grid-template-columns:1fr; gap:16px; }
-@media (min-width:580px)  { .rg-2  { grid-template-columns:1fr 1fr; } }
-
-/* 4-col stat cards: 2 on mobile → 4 on desktop */
-.rg-4  { display:grid; grid-template-columns:repeat(2,1fr); gap:16px; }
-@media (min-width:768px)  { .rg-4  { grid-template-columns:repeat(4,1fr); } }
-
-/* 5-col status grid: 2 → 3 → 5 */
-.rg-5  { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
-@media (min-width:480px)  { .rg-5  { grid-template-columns:repeat(3,1fr); } }
-@media (min-width:900px)  { .rg-5  { grid-template-columns:repeat(5,1fr); } }
-
-/* 3-col from 480px, stacks to 1 on mobile */
-.rg-1-3 { display:grid; grid-template-columns:1fr; gap:12px; }
-@media (min-width:480px)  { .rg-1-3 { grid-template-columns:repeat(3,1fr); } }
-
-/* Permissions table: horizontal scroll on small screens */
-.perms-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
-.perms-min    { min-width:380px; }
-
-/* Extra bottom padding on mobile for FAB clearance */
-@media (max-width:767px) {
-  .mob-pb { padding-bottom:5rem !important; }
-}
-
-/* Tracking header: hide auth buttons on very narrow screens */
+/* Header tracking: tombol masuk disembunyikan di layar sangat sempit */
 @media (max-width:360px) {
   .tracking-auth { display:none !important; }
 }
 
-/* ─── Stat card compact on mobile (2-per-row inside analitik) ─── */
+/* ─── Kartu statistik ringkas di HP ─── */
 @media (max-width:767px) {
   .stat-mini               { padding: 14px 12px !important; }
   .stat-mini .s-icon       { width:30px !important; height:30px !important; border-radius:9px !important; margin-bottom:10px !important; }
   .stat-mini .s-value      { font-size:24px !important; margin-bottom:4px !important; }
   .stat-mini .s-label      { font-size:11px !important; }
 }
-

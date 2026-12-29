@@ -69,8 +69,8 @@ export default function NavigationProgress() {
         height:     3,
         width:      `${width}%`,
         zIndex:     99999,
-        background: 'linear-gradient(90deg, #10b981 0%, #34d399 60%, #6ee7b7 100%)',
-        boxShadow:  '0 0 10px rgba(16,185,129,0.7), 0 0 4px rgba(52,211,153,0.5)',
+        background: 'var(--primary)',
+        boxShadow:  '0 0 10px var(--primary), 0 0 4px var(--primary)',
         transition: width === 100
           ? 'width 0.25s ease-out'
           : 'width 0.5s ease-out',

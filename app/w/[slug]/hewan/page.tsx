@@ -5,7 +5,7 @@ import type { Periode } from '@/types'
 // Komponen empty state ketika tidak ada periode aktif
 function NoPeriodeState({ isSuperAdmin, slug }: { isSuperAdmin: boolean; slug: string }) {
   return (
-    <div className="p-6 md:p-8 max-w-5xl mx-auto animate-slide-up">
+    <div className="animate-slide-up">
       <div style={{
         marginTop: 80,
         display: 'flex',
@@ -16,18 +16,18 @@ function NoPeriodeState({ isSuperAdmin, slug }: { isSuperAdmin: boolean; slug: s
       }}>
         <div style={{
           width: 72, height: 72, borderRadius: 20,
-          background: 'rgba(16,185,129,0.08)',
-          border: '1px solid rgba(16,185,129,0.18)',
+          background: 'var(--primary-soft)',
+          border: '1px solid var(--primary-line)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           fontSize: 32,
         }}>
           📦
         </div>
         <div>
-          <h2 style={{ fontSize: 22, fontWeight: 800, color: 'rgba(255,255,255,0.9)', margin: 0 }}>
+          <h2 style={{ fontSize: 22, fontWeight: 800, color: 'var(--heading)', margin: 0 }}>
             Tidak Ada Periode Aktif
           </h2>
-          <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.38)', marginTop: 8, lineHeight: 1.6 }}>
+          <p style={{ fontSize: 14, color: 'var(--muted)', marginTop: 8, lineHeight: 1.6 }}>
             Data periode sebelumnya sudah diarsipkan atau belum ada periode yang dibuat.
             {isSuperAdmin && <><br />Buat periode baru untuk mulai input data qurban tahun ini.</>}
           </p>
@@ -38,11 +38,10 @@ function NoPeriodeState({ isSuperAdmin, slug }: { isSuperAdmin: boolean; slug: s
             style={{
               display: 'inline-flex', alignItems: 'center', gap: 8,
               padding: '10px 22px',
-              background: 'linear-gradient(135deg,#10b981,#059669)',
+              background: 'var(--primary-solid)',
               border: 'none', borderRadius: 12,
               color: 'white', fontSize: 13.5, fontWeight: 700,
               textDecoration: 'none', cursor: 'pointer',
-              boxShadow: '0 4px 16px rgba(16,185,129,0.38)',
             }}
           >
             Kelola Periode di Halaman Arsip

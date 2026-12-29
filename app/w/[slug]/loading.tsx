@@ -18,13 +18,13 @@ export default function WorkspaceLoading() {
           style={{
             width:  44,
             height: 44,
-            border: '3px solid rgba(16,185,129,0.15)',
-            borderTop: '3px solid #10b981',
+            border: '3px solid var(--primary-line)',
+            borderTop: '3px solid var(--primary)',
             borderRadius: '50%',
             animation: 'spin 0.7s linear infinite',
           }}
         />
-        <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.3)', margin: 0 }}>
+        <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0 }}>
           Memuat data…
         </p>
       </div>

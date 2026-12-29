@@ -257,20 +257,20 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[95vh] flex flex-col">
+    <div className="fixed inset-0 bg-(--overlay) z-50 flex items-center justify-center p-4">
+      <div className="bg-surface rounded-2xl shadow-2xl w-full max-w-6xl max-h-[95vh] flex flex-col">
 
         {/* Header modal */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 flex-shrink-0">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-line flex-shrink-0">
           <div className="flex items-center gap-3">
             {onBack && (
-              <button onClick={onBack} className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 transition">
+              <button onClick={onBack} className="w-8 h-8 flex items-center justify-center rounded-full bg-surface-2 text-body hover:bg-surface-3 transition">
                 <ArrowLeft size={16} />
               </button>
             )}
-            <h2 className="font-bold text-gray-900 text-lg">Cetak Label PVC</h2>
+            <h2 className="font-bold text-heading text-lg">Cetak Label PVC</h2>
           </div>
-          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 transition">
+          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-full bg-surface-2 text-body hover:bg-surface-3 transition">
             <X size={16} />
           </button>
         </div>
@@ -278,26 +278,26 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
         <div className="flex flex-col sm:flex-row flex-1 overflow-hidden">
 
           {/* ── Settings ─────────────────────────────────────────────────── */}
-          <div className="w-full sm:w-64 flex-shrink-0 border-b sm:border-b-0 sm:border-r border-gray-100 p-5 space-y-5 overflow-y-auto max-h-[60vh] sm:max-h-none">
+          <div className="w-full sm:w-64 flex-shrink-0 border-b sm:border-b-0 sm:border-r border-line p-5 space-y-5 overflow-y-auto max-h-[60vh] sm:max-h-none">
 
             <div>
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Kertas</p>
+              <p className="text-xs font-semibold text-muted uppercase tracking-wide mb-3">Kertas</p>
               <div className="space-y-3">
                 <div>
-                  <label className="text-xs text-gray-600 mb-1 block">Ukuran</label>
+                  <label className="text-xs text-body mb-1 block">Ukuran</label>
                   <select value={paperKey} onChange={e => setPaperKey(e.target.value as PaperKey)}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    className="w-full px-3 py-2 border border-line rounded-lg text-sm text-heading focus:outline-none focus:ring-2 focus:ring-primary">
                     {(Object.keys(PAPER_SIZES) as PaperKey[]).map(k => (
                       <option key={k} value={k}>{PAPER_SIZES[k].label}</option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs text-gray-600 mb-2 block">Orientasi</label>
+                  <label className="text-xs text-body mb-2 block">Orientasi</label>
                   <div className="flex gap-2">
                     {(['portrait', 'landscape'] as const).map(o => (
                       <button key={o} onClick={() => setOrientation(o)}
-                        className={`flex-1 py-2 text-xs rounded-lg border font-medium transition ${orientation === o ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-gray-200 text-gray-600 hover:border-gray-300'}`}>
+                        className={`flex-1 py-2 text-xs rounded-lg border font-medium transition ${orientation === o ? 'bg-primary-solid border-primary-solid text-white' : 'border-line text-body hover:border-line-strong'}`}>
                         {o === 'portrait' ? 'Potret' : 'Landscape'}
                       </button>
                     ))}
@@ -307,76 +307,76 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
             </div>
 
             <div>
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Ukuran Label</p>
+              <p className="text-xs font-semibold text-muted uppercase tracking-wide mb-3">Ukuran Label</p>
               <div className="space-y-3">
                 <div>
-                  <label className="text-xs text-gray-600 mb-1 block">Lebar (mm)</label>
+                  <label className="text-xs text-body mb-1 block">Lebar (mm)</label>
                   <input type="number" value={config.lebarMm}
                     onChange={e => setConfig(c => ({ ...c, lebarMm: +e.target.value }))}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                    className="w-full px-3 py-2 border border-line rounded-lg text-sm text-heading focus:outline-none focus:ring-2 focus:ring-primary" />
                 </div>
                 <div>
-                  <label className="text-xs text-gray-600 mb-1 block">Tinggi (mm)</label>
+                  <label className="text-xs text-body mb-1 block">Tinggi (mm)</label>
                   <input type="number" value={config.tinggiMm}
                     onChange={e => setConfig(c => ({ ...c, tinggiMm: +e.target.value }))}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                    className="w-full px-3 py-2 border border-line rounded-lg text-sm text-heading focus:outline-none focus:ring-2 focus:ring-primary" />
                 </div>
                 <div>
-                  <label className="text-xs text-gray-600 mb-1 block">Kolom per baris</label>
+                  <label className="text-xs text-body mb-1 block">Kolom per baris</label>
                   <select value={config.kolomPerBaris}
                     onChange={e => setConfig(c => ({ ...c, kolomPerBaris: +e.target.value }))}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    className="w-full px-3 py-2 border border-line rounded-lg text-sm text-heading focus:outline-none focus:ring-2 focus:ring-primary">
                     {[1, 2, 3, 4].map(n => <option key={n} value={n}>{n} kolom</option>)}
                   </select>
                 </div>
                 <button onClick={() => setConfig(DEFAULT_CONFIG)}
-                  className="text-xs text-emerald-600 hover:underline">
+                  className="text-xs text-primary-text hover:underline">
                   Reset ke default (85.6 × 53.98mm)
                 </button>
               </div>
             </div>
 
-            <div className="space-y-1.5 pt-1 border-t border-gray-100">
+            <div className="space-y-1.5 pt-1 border-t border-line">
               {!fitsInPaper && (
-                <div className="bg-amber-50 border border-amber-200 rounded-lg p-2.5">
-                  <p className="text-amber-700 font-medium text-[11px]">⚠ Label terlalu lebar</p>
-                  <p className="text-amber-600 text-[10px] mt-0.5">
+                <div className="bg-(--proses-soft) border border-(--proses-line) rounded-lg p-2.5">
+                  <p className="text-(--proses) font-medium text-[11px]">⚠ Label terlalu lebar</p>
+                  <p className="text-(--proses) text-[10px] mt-0.5">
                     {cols} kol × {lw}mm = {(cols * lw).toFixed(1)}mm,<br />
                     maks {usableW.toFixed(0)}mm
                   </p>
                   <button
                     onClick={() => setConfig(c => ({ ...c, lebarMm: autoFitLw }))}
-                    className="mt-1.5 w-full py-1 bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-medium rounded transition">
+                    className="mt-1.5 w-full py-1 bg-primary-solid hover:bg-primary-solid-hover text-white text-[10px] font-medium rounded transition">
                     Auto-fit → {autoFitLw}mm
                   </button>
                 </div>
               )}
-              <p className="text-xs text-gray-400">
+              <p className="text-xs text-muted">
                 {labels.length} label • {labelsPerPage}/hal •{' '}
-                <span className="font-medium text-gray-600">{totalPages} hal.</span>
+                <span className="font-medium text-body">{totalPages} hal.</span>
               </p>
-              <p className="text-xs text-gray-400">{paperW.toFixed(0)} × {paperH.toFixed(0)} mm</p>
+              <p className="text-xs text-muted">{paperW.toFixed(0)} × {paperH.toFixed(0)} mm</p>
             </div>
           </div>
 
           {/* ── Preview ───────────────────────────────────────────────────── */}
-          <div className="hidden sm:flex sm:flex-col flex-1 overflow-auto bg-gray-200 p-6">
+          <div className="hidden sm:flex sm:flex-col flex-1 overflow-auto bg-surface-3 p-6">
             <div className="flex items-center justify-between mb-4">
-              <p className="text-xs text-gray-500">
+              <p className="text-xs text-muted">
                 Preview hal. 1{totalPages > 1 ? ` dari ${totalPages}` : ''}
               </p>
-              <div className="flex items-center bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
+              <div className="flex items-center bg-surface border border-line rounded-lg shadow-sm overflow-hidden">
                 <button onClick={() => setZoomFactor(z => Math.max(0.25, +(z - 0.25).toFixed(2)))}
                   disabled={zoomFactor <= 0.25}
-                  className="px-3 py-1.5 text-sm font-bold text-gray-600 hover:bg-gray-100 disabled:text-gray-300 transition border-r border-gray-200">−</button>
-                <span className="px-3 py-1.5 text-xs font-medium text-gray-700 min-w-[52px] text-center select-none">
+                  className="px-3 py-1.5 text-sm font-bold text-body hover:bg-surface-3 disabled:text-muted transition border-r border-line">−</button>
+                <span className="px-3 py-1.5 text-xs font-medium text-body min-w-[52px] text-center select-none">
                   {Math.round(effectiveScale * 100)}%
                 </span>
                 <button onClick={() => setZoomFactor(z => Math.min(4.0, +(z + 0.25).toFixed(2)))}
                   disabled={zoomFactor >= 4.0}
-                  className="px-3 py-1.5 text-sm font-bold text-gray-600 hover:bg-gray-100 disabled:text-gray-300 transition border-l border-gray-200">+</button>
+                  className="px-3 py-1.5 text-sm font-bold text-body hover:bg-surface-3 disabled:text-muted transition border-l border-line">+</button>
                 <button onClick={() => setZoomFactor(1.0)}
-                  className="px-3 py-1.5 text-xs text-gray-500 hover:bg-gray-100 transition border-l border-gray-200">Fit</button>
+                  className="px-3 py-1.5 text-xs text-muted hover:bg-surface-3 transition border-l border-line">Fit</button>
               </div>
             </div>
 
@@ -409,7 +409,7 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
             </div>
 
             {totalPages > 1 && (
-              <p className="text-xs text-gray-400 mt-4 text-center">
+              <p className="text-xs text-muted mt-4 text-center">
                 {labels.length - firstPageLabels.length} label lagi di {totalPages - 1} halaman berikutnya
               </p>
             )}
@@ -417,13 +417,13 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-gray-100 flex-shrink-0">
+        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-line flex-shrink-0">
           <button onClick={handleDownloadPDF} disabled={isGenerating}
-            className="flex items-center gap-2 px-5 py-2.5 border border-gray-200 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 transition">
+            className="flex items-center gap-2 px-5 py-2.5 border border-line rounded-xl text-sm font-medium text-body hover:bg-surface-2 disabled:opacity-50 transition">
             <Download size={15} /> {isGenerating ? 'Membuat PDF...' : 'Download PDF'}
           </button>
           <button onClick={handlePrint}
-            className="flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 rounded-xl text-sm font-medium text-white transition">
+            className="flex items-center gap-2 px-5 py-2.5 bg-primary-solid hover:bg-primary-solid-hover rounded-xl text-sm font-medium text-white transition">
             <Printer size={15} /> Print
           </button>
         </div>

@@ -347,40 +347,40 @@ export default function MarbotModal({ data, namaWorkspace, onClose, onBack }: Pr
   }
 
   return (
-    <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[95vh] flex flex-col">
+    <div className="fixed inset-0 bg-(--overlay) z-50 flex items-center justify-center p-4">
+      <div className="bg-surface rounded-2xl shadow-2xl w-full max-w-6xl max-h-[95vh] flex flex-col">
 
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 flex-shrink-0">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-line flex-shrink-0">
           <div className="flex items-center gap-3">
-            {onBack && <button onClick={onBack} className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 transition"><ArrowLeft size={16} /></button>}
-            <h2 className="font-bold text-gray-900 text-lg">Cetak Daftar Nama</h2>
+            {onBack && <button onClick={onBack} className="w-8 h-8 flex items-center justify-center rounded-full bg-surface-2 text-body hover:bg-surface-3 transition"><ArrowLeft size={16} /></button>}
+            <h2 className="font-bold text-heading text-lg">Cetak Daftar Nama</h2>
           </div>
-          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-full bg-gray-100 text-gray-500 hover:bg-gray-200 transition"><X size={16} /></button>
+          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center rounded-full bg-surface-2 text-body hover:bg-surface-3 transition"><X size={16} /></button>
         </div>
 
         <div className="flex flex-col sm:flex-row flex-1 overflow-hidden">
 
           {/* Settings */}
-          <div className="w-full sm:w-64 flex-shrink-0 border-b sm:border-b-0 sm:border-r border-gray-100 p-5 space-y-5 overflow-y-auto max-h-[60vh] sm:max-h-none">
+          <div className="w-full sm:w-64 flex-shrink-0 border-b sm:border-b-0 sm:border-r border-line p-5 space-y-5 overflow-y-auto max-h-[60vh] sm:max-h-none">
 
             <div>
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Kertas</p>
+              <p className="text-xs font-semibold text-muted uppercase tracking-wide mb-3">Kertas</p>
               <div className="space-y-3">
                 <div>
-                  <label className="text-xs text-gray-600 mb-1 block">Ukuran</label>
+                  <label className="text-xs text-body mb-1 block">Ukuran</label>
                   <select value={paperKey} onChange={e => setPaperKey(e.target.value as PaperKey)}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    className="w-full px-3 py-2 border border-line rounded-lg text-sm text-heading focus:outline-none focus:ring-2 focus:ring-primary">
                     {(Object.keys(PAPER_SIZES) as PaperKey[]).map(k => (
                       <option key={k} value={k}>{PAPER_SIZES[k].label}</option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs text-gray-600 mb-2 block">Orientasi</label>
+                  <label className="text-xs text-body mb-2 block">Orientasi</label>
                   <div className="flex gap-2">
                     {(['portrait','landscape'] as const).map(o => (
                       <button key={o} onClick={() => setOrientation(o)}
-                        className={`flex-1 py-2 text-xs rounded-lg border font-medium transition ${orientation === o ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-gray-200 text-gray-600 hover:border-gray-300'}`}>
+                        className={`flex-1 py-2 text-xs rounded-lg border font-medium transition ${orientation === o ? 'bg-primary-solid border-primary-solid text-white' : 'border-line text-body hover:border-line-strong'}`}>
                         {o === 'portrait' ? 'Potret' : 'Landscape'}
                       </button>
                     ))}
@@ -390,61 +390,61 @@ export default function MarbotModal({ data, namaWorkspace, onClose, onBack }: Pr
             </div>
 
             <div>
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Pengaturan</p>
+              <p className="text-xs font-semibold text-muted uppercase tracking-wide mb-3">Pengaturan</p>
               <div className="space-y-3">
                 <div>
-                  <label className="text-xs text-gray-600 mb-2 block">Urutan</label>
+                  <label className="text-xs text-body mb-2 block">Urutan</label>
                   <div className="flex gap-2">
                     {(['kambing','sapi'] as const).map(u => (
                       <button key={u} onClick={() => setUrutan(u)}
-                        className={`flex-1 py-2 text-xs rounded-lg border font-medium transition ${urutan === u ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-gray-200 text-gray-600 hover:border-gray-300'}`}>
+                        className={`flex-1 py-2 text-xs rounded-lg border font-medium transition ${urutan === u ? 'bg-primary-solid border-primary-solid text-white' : 'border-line text-body hover:border-line-strong'}`}>
                         {u === 'kambing' ? 'Kambing dulu' : 'Sapi dulu'}
                       </button>
                     ))}
                   </div>
                 </div>
                 <div>
-                  <label className="text-xs text-gray-600 mb-1 block">Judul / Nama Masjid</label>
+                  <label className="text-xs text-body mb-1 block">Judul / Nama Masjid</label>
                   <input value={judulAtas} onChange={e => setJudulAtas(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                    className="w-full px-3 py-2 border border-line rounded-lg text-xs text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary" />
                 </div>
                 <div>
-                  <label className="text-xs text-gray-600 mb-1 block">Tahun Hijriah</label>
+                  <label className="text-xs text-body mb-1 block">Tahun Hijriah</label>
                   <input value={tahun} onChange={e => setTahun(e.target.value)} placeholder="1446 H"
-                    className="w-full px-3 py-2 border border-gray-200 rounded-lg text-xs text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                    className="w-full px-3 py-2 border border-line rounded-lg text-xs text-heading placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary" />
                 </div>
               </div>
             </div>
 
-            <div className="text-xs text-gray-400 space-y-0.5 pt-1 border-t border-gray-100">
+            <div className="text-xs text-muted space-y-0.5 pt-1 border-t border-line">
               <p>{sapiGroups.length} sapi • {kambingJamaah.length} kambing • {totalJamaah} jamaah</p>
               <p>{paperW.toFixed(0)} × {paperH.toFixed(0)} mm</p>
             </div>
           </div>
 
           {/* Preview — hanya tampil sm+ */}
-          <div className="hidden sm:flex sm:flex-col flex-1 overflow-auto bg-gray-200 p-6">
+          <div className="hidden sm:flex sm:flex-col flex-1 overflow-auto bg-surface-3 p-6">
 
             {/* Zoom controls */}
             <div className="flex items-center justify-between mb-4">
-              <p className="text-xs text-gray-500">&quot;Preview&quot;</p>
-              <div className="flex items-center bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
+              <p className="text-xs text-muted">&quot;Preview&quot;</p>
+              <div className="flex items-center bg-surface border border-line rounded-lg shadow-sm overflow-hidden">
                 <button
                   onClick={() => setZoomFactor(z => Math.max(0.25, +(z - 0.25).toFixed(2)))}
                   disabled={zoomFactor <= 0.25}
-                  className="px-3 py-1.5 text-sm font-bold text-gray-600 hover:bg-gray-100 disabled:text-gray-300 transition border-r border-gray-200"
+                  className="px-3 py-1.5 text-sm font-bold text-body hover:bg-surface-3 disabled:text-muted transition border-r border-line"
                 >−</button>
-                <span className="px-3 py-1.5 text-xs font-medium text-gray-700 min-w-[52px] text-center select-none">
+                <span className="px-3 py-1.5 text-xs font-medium text-body min-w-[52px] text-center select-none">
                   {Math.round(effectiveScale * 100)}%
                 </span>
                 <button
                   onClick={() => setZoomFactor(z => Math.min(4.0, +(z + 0.25).toFixed(2)))}
                   disabled={zoomFactor >= 4.0}
-                  className="px-3 py-1.5 text-sm font-bold text-gray-600 hover:bg-gray-100 disabled:text-gray-300 transition border-l border-gray-200"
+                  className="px-3 py-1.5 text-sm font-bold text-body hover:bg-surface-3 disabled:text-muted transition border-l border-line"
                 >+</button>
                 <button
                   onClick={() => setZoomFactor(1.0)}
-                  className="px-3 py-1.5 text-xs text-gray-500 hover:bg-gray-100 transition border-l border-gray-200"
+                  className="px-3 py-1.5 text-xs text-muted hover:bg-surface-3 transition border-l border-line"
                   title="Reset zoom"
                 >Fit</button>
               </div>
@@ -486,13 +486,13 @@ export default function MarbotModal({ data, namaWorkspace, onClose, onBack }: Pr
           </div>
         </div>
 
-        <div className="flex justify-end gap-3 px-6 py-4 border-t border-gray-100 flex-shrink-0">
+        <div className="flex justify-end gap-3 px-6 py-4 border-t border-line flex-shrink-0">
           <button onClick={handleDownloadPDF} disabled={isGenerating}
-            className="flex items-center gap-2 px-5 py-2.5 border border-gray-200 rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 transition">
+            className="flex items-center gap-2 px-5 py-2.5 border border-line rounded-xl text-sm font-medium text-body hover:bg-surface-2 disabled:opacity-50 transition">
             <Download size={15} /> {isGenerating ? 'Membuat PDF...' : 'Download PDF'}
           </button>
           <button onClick={handlePrint}
-            className="flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 rounded-xl text-sm font-medium text-white transition">
+            className="flex items-center gap-2 px-5 py-2.5 bg-primary-solid hover:bg-primary-solid-hover rounded-xl text-sm font-medium text-white transition">
             <Printer size={15} /> Print
           </button>
         </div>

@@ -3,7 +3,7 @@
 import { useState, useMemo } from 'react'
 import { useParams } from 'next/navigation'
 import { toast } from 'sonner'
-import { STATUS_ANTAR_CONFIG } from '@/types'
+import { STATUS_ANTAR_CONFIG } from '@/lib/statusLabels'
 import type { StatusAntar, JenisHewan, Kurir } from '@/types'
 import {
   Beef, PawPrint, Search, X, Truck, Clock, CheckCircle2,
@@ -31,14 +31,13 @@ function getHewan(j: JamaahItem): HewanRef | null {
 
 const G = {
   card: {
-    background: 'rgba(255,255,255,0.04)',
-    backdropFilter: 'blur(20px)',
-    border: '1px solid rgba(255,255,255,0.08)',
+    background: 'var(--surface)',
+    border: '1px solid var(--border)',
     borderRadius: 14,
   } as React.CSSProperties,
   input: {
-    width: '100%', background: 'rgba(255,255,255,0.05)',
-    border: '1px solid rgba(255,255,255,0.09)', color: 'rgba(255,255,255,0.9)',
+    width: '100%', background: 'var(--surface)',
+    border: '1px solid var(--border)', color: 'var(--heading)',
     borderRadius: 10, padding: '10px 14px', fontSize: 13.5, outline: 'none',
   } as React.CSSProperties,
 }
@@ -189,7 +188,7 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
   }
 
   const overlayStyle: React.CSSProperties = {
-    position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)',
+    position: 'fixed', inset: 0, background: 'var(--overlay)',
     backdropFilter: 'blur(10px)', zIndex: 9999,
     display: 'flex', overflowY: 'auto', padding: '24px 16px',
   }
@@ -202,39 +201,31 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
     { key: 'GAGAL_DIANTAR' as const,  label: 'Gagal Diantar', count: counts.GAGAL_DIANTAR },
   ]
 
-  const statusColor: Record<string, string> = {
-    SEMUA: 'rgba(255,255,255,0.5)',
-    BELUM_DIANTAR: '#94a3b8',
-    SEDANG_DIANTAR: '#fbbf24',
-    SUDAH_DIANTAR: '#34d399',
-    GAGAL_DIANTAR: '#f87171',
-  }
-
   return (
-    <div className="p-4 md:p-8 pb-20 md:pb-8 max-w-5xl mx-auto animate-slide-up">
+    <div className="animate-slide-up">
 
       {/* ── Header ────────────────────────────────────────────────────── */}
       {/* ── Header ── */}
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-5">
         <div>
-          <h1 style={{ fontSize: 26, fontWeight: 800, color: 'rgba(255,255,255,0.97)', letterSpacing: '-0.5px', margin: 0 }}>
+          <h1 style={{ fontSize: 26, fontWeight: 800, color: 'var(--heading)', letterSpacing: '-0.5px', margin: 0 }}>
             Pengantaran
           </h1>
-          <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.36)', marginTop: 6, margin: '6px 0 0' }}>
-            Monitoring pengantaran per-jamaah · hanya hewan berstatus Selesai yang muncul
+          <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 6, margin: '6px 0 0' }}>
+            Monitoring pengantaran per-jamaah · hanya hewan berstatus Siap Distribusi yang muncul
           </p>
         </div>
         {/* Stats chips */}
         <div className="flex flex-wrap items-center gap-2">
           {[
-            { label: 'Total', val: counts.SEMUA, color: 'rgba(255,255,255,0.55)' },
-            { label: 'Belum', val: counts.BELUM_DIANTAR, color: '#94a3b8' },
-            { label: 'Diantar', val: counts.SEDANG_DIANTAR, color: '#fbbf24' },
-            { label: 'Sudah', val: counts.SUDAH_DIANTAR, color: '#34d399' },
-            ...(counts.GAGAL_DIANTAR > 0 ? [{ label: 'Gagal', val: counts.GAGAL_DIANTAR, color: '#f87171' }] : []),
+            { label: 'Total', val: counts.SEMUA, color: 'var(--body)' },
+            { label: 'Belum', val: counts.BELUM_DIANTAR, color: 'var(--idle)' },
+            { label: 'Diantar', val: counts.SEDANG_DIANTAR, color: 'var(--proses)' },
+            { label: 'Sudah', val: counts.SUDAH_DIANTAR, color: 'var(--primary-text)' },
+            ...(counts.GAGAL_DIANTAR > 0 ? [{ label: 'Gagal', val: counts.GAGAL_DIANTAR, color: 'var(--gagal)' }] : []),
           ].map(({ label, val, color }) => (
-            <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '5px 11px', borderRadius: 20, background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.09)' }}>
-              <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)' }}>{label}</span>
+            <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '5px 11px', borderRadius: 20, background: 'var(--surface)', border: '1px solid var(--border)' }}>
+              <span style={{ fontSize: 11, color: 'var(--muted)' }}>{label}</span>
               <span style={{ fontSize: 12, fontWeight: 800, color }}>{val}</span>
             </div>
           ))}
@@ -245,20 +236,20 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
       {selected.size > 0 && (
         <ModalPortal>
           <div style={{
-            position: 'fixed', bottom: 20, left: '50%', transform: 'translateX(-50%)',
+            position: 'fixed', bottom: 'calc(var(--nav-bawah) + 12px)', left: '50%', transform: 'translateX(-50%)',
             zIndex: 8888,
             width: 'min(calc(100vw - 32px), 480px)',
-            background: 'rgba(7,18,11,0.97)', backdropFilter: 'blur(28px)',
-            border: '1px solid rgba(16,185,129,0.3)',
+            background: 'var(--surface)',
+            border: '1px solid var(--primary-line)',
             borderRadius: 20,
-            boxShadow: '0 12px 48px rgba(0,0,0,0.65)',
+            boxShadow: 'var(--shadow-modal)',
             padding: '14px 18px',
             display: 'flex', alignItems: 'center', gap: 12,
           }}>
             {/* Kiri: jumlah dipilih */}
             <div style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ fontSize: 14, fontWeight: 800, color: '#34d399' }}>{selected.size}</span>
-              <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.5)', marginLeft: 5 }}>
+              <span style={{ fontSize: 14, fontWeight: 800, color: 'var(--primary-text)' }}>{selected.size}</span>
+              <span style={{ fontSize: 13, color: 'var(--muted)', marginLeft: 5 }}>
                 {selected.size === 1 ? 'pengurban dipilih' : 'pengurban dipilih'}
               </span>
             </div>
@@ -270,9 +261,9 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
                 style={{
                   width: 42, height: 42, borderRadius: 12, cursor: 'pointer',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  background: 'rgba(255,255,255,0.07)',
-                  border: '1px solid rgba(255,255,255,0.12)',
-                  color: 'rgba(255,255,255,0.55)',
+                  background: 'var(--surface)',
+                  border: '1px solid var(--border)',
+                  color: 'var(--body)',
                   flexShrink: 0,
                 }}>
                 <X size={17} />
@@ -287,11 +278,10 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
                 style={{
                   width: 42, height: 42, borderRadius: 12, cursor: 'pointer',
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  background: 'linear-gradient(135deg,#10b981,#059669)',
+                  background: 'var(--primary-solid)',
                   border: 'none',
                   color: 'white',
                   flexShrink: 0,
-                  boxShadow: '0 4px 16px rgba(16,185,129,0.35)',
                 }}>
                 <Check size={17} />
               </button>
@@ -304,14 +294,14 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
       <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 mb-3">
         {filterTabs.map((t) => {
           const active = filter === t.key
-          const col = statusColor[t.key]
+          const nada = t.key === 'SEMUA' ? null : STATUS_ANTAR_CONFIG[t.key]
           return (
             <button key={t.key} onClick={() => setFilter(t.key)}
               style={{ padding: '7px 14px', borderRadius: 20, fontSize: 12.5, fontWeight: 600, cursor: 'pointer', textAlign: 'center',
-                border: active ? `1px solid ${col}` : '1px solid rgba(255,255,255,0.08)',
-                background: active ? `${col}20` : 'rgba(255,255,255,0.04)',
-                color: active ? col : 'rgba(255,255,255,0.4)' }}>
-              {t.label} <span style={{ opacity: 0.6 }}>({t.count})</span>
+                border: `1px solid ${active ? nada?.border ?? 'var(--primary-line)' : 'var(--border)'}`,
+                background: active ? nada?.bg ?? 'var(--primary-soft)' : 'var(--surface)',
+                color: active ? nada?.color ?? 'var(--primary-text)' : 'var(--muted)' }}>
+              {t.label} <span>({t.count})</span>
             </button>
           )
         })}
@@ -320,7 +310,7 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
       {/* Search + per-page */}
       <div style={{ display: 'flex', gap: 10, marginBottom: 14 }}>
         <div style={{ flex: 1, position: 'relative' }}>
-          <Search size={14} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,255,255,0.25)', pointerEvents: 'none' }} />
+          <Search size={14} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)', pointerEvents: 'none' }} />
           <input value={search} onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari nama, kode jamaah, atau nomor hewan..."
             style={{ ...G.input, paddingLeft: 36 }} />
@@ -332,13 +322,13 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
       {isSuperAdmin && (
         <div style={{
           marginBottom: 14, padding: '12px 16px', borderRadius: 12,
-          background: 'rgba(96,165,250,0.07)', border: '1px solid rgba(96,165,250,0.15)',
+          background: 'var(--idle-soft)', border: '1px solid var(--idle-line)',
         }}>
           <div className="flex items-start gap-3">
-            <Info size={15} style={{ color: '#60a5fa', flexShrink: 0, marginTop: 2 }} />
-            <p style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.45)', margin: 0, flex: 1, lineHeight: 1.6 }}>
+            <Info size={15} style={{ color: 'var(--idle)', flexShrink: 0, marginTop: 2 }} />
+            <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: 0, flex: 1, lineHeight: 1.6 }}>
               Untuk menambah atau mengubah daftar kurir, buka{' '}
-              <strong style={{ color: 'rgba(255,255,255,0.7)' }}>Pengaturan → Manajemen Kurir</strong>
+              <strong style={{ color: 'var(--body)' }}>Pengaturan → Manajemen Kurir</strong>
             </p>
           </div>
           <button
@@ -347,8 +337,8 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
             style={{
               display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5,
               padding: '7px 14px', borderRadius: 8, marginTop: 10,
-              background: 'rgba(96,165,250,0.12)', border: '1px solid rgba(96,165,250,0.2)',
-              color: '#93c5fd', fontSize: 12, fontWeight: 700, cursor: 'pointer', width: '100%',
+              background: 'var(--idle-soft)', border: '1px solid var(--idle-line)',
+              color: 'var(--idle)', fontSize: 12, fontWeight: 700, cursor: 'pointer', width: '100%',
             }}
           >
             Buka Pengaturan →
@@ -359,7 +349,7 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
       {/* Groups */}
       {paginatedGroups.length === 0 && (
         <div style={{ ...G.card, padding: '48px 0', textAlign: 'center' }}>
-          <p style={{ fontSize: 14, color: 'rgba(255,255,255,0.3)', margin: 0 }}>Tidak ada data</p>
+          <p style={{ fontSize: 14, color: 'var(--muted)', margin: 0 }}>Tidak ada data</p>
         </div>
       )}
 
@@ -374,21 +364,21 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
         return (
           <div key={groupKey} style={{ ...G.card, marginBottom: 10 }}>
             {/* Group header */}
-            <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', borderBottom: isCollapsed ? 'none' : '1px solid rgba(255,255,255,0.06)' }}
+            <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', borderBottom: isCollapsed ? 'none' : '1px solid var(--border)' }}
               onClick={() => toggleExpand(groupKey)}>
               {/* Checkbox grup */}
               {bisaUbah && <div onClick={(e) => { e.stopPropagation(); toggleGroupSelect(group.items) }}
-                style={{ width: 18, height: 18, borderRadius: 5, border: `2px solid ${allSel ? '#10b981' : someSel ? '#10b981' : 'rgba(255,255,255,0.2)'}`, background: allSel ? '#10b981' : someSel ? 'rgba(16,185,129,0.3)' : 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                {(allSel || someSel) && <Check size={10} color="white" />}
+                style={{ width: 18, height: 18, borderRadius: 5, border: `2px solid ${allSel ? 'var(--primary)' : someSel ? 'var(--primary)' : 'var(--border-strong)'}`, background: allSel ? 'var(--primary-solid)' : someSel ? 'var(--primary-soft)' : 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                {(allSel || someSel) && <Check size={10} color={allSel ? 'white' : 'var(--primary-text)'} />}
               </div>}
               {/* Icon hewan */}
               {isSapi
-                ? <Beef size={15} style={{ color: '#fb923c', flexShrink: 0 }} />
-                : <PawPrint size={15} style={{ color: '#a78bfa', flexShrink: 0 }} />}
-              <span style={{ fontSize: 13.5, fontWeight: 700, color: 'rgba(255,255,255,0.88)', flex: 1 }}>
+                ? <Beef size={15} style={{ color: 'var(--idle)', flexShrink: 0 }} />
+                : <PawPrint size={15} style={{ color: 'var(--idle)', flexShrink: 0 }} />}
+              <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--heading)', flex: 1 }}>
                 {h?.kode_resi ?? 'Tidak dikelompokkan'}
               </span>
-              <span style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.35)' }}>({group.items.length} orang)</span>
+              <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>({group.items.length} orang)</span>
               {/* Dot status indicators — tampil saat collapsed */}
               {isCollapsed && (
                 <div style={{ display: 'flex', gap: 4 }}>
@@ -399,8 +389,8 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
                 </div>
               )}
               {isCollapsed
-                ? <ChevronDown size={14} style={{ color: 'rgba(255,255,255,0.3)', flexShrink: 0 }} />
-                : <ChevronUp   size={14} style={{ color: 'rgba(255,255,255,0.3)', flexShrink: 0 }} />}
+                ? <ChevronDown size={14} style={{ color: 'var(--muted)', flexShrink: 0 }} />
+                : <ChevronUp   size={14} style={{ color: 'var(--muted)', flexShrink: 0 }} />}
             </div>
 
             {/* Jamaah rows */}
@@ -410,45 +400,45 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
               return (
                 <div key={j.id}
                   onClick={bisaUbah ? () => openModal([j.id], j.status_antar) : undefined}
-                  style={{ padding: '12px 16px', borderBottom: idx < group.items.length - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none', background: isSel ? 'rgba(16,185,129,0.05)' : 'transparent', display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
+                  style={{ padding: '12px 16px', borderBottom: idx < group.items.length - 1 ? '1px solid var(--border)' : 'none', background: isSel ? 'var(--primary-soft)' : 'transparent', display: 'flex', alignItems: 'flex-start', gap: 10, cursor: 'pointer' }}>
                   {/* Checkbox */}
                   {bisaUbah && <div onClick={(e) => { e.stopPropagation(); toggleSelect(j.id) }}
-                    style={{ width: 16, height: 16, borderRadius: 4, border: `2px solid ${isSel ? '#10b981' : 'rgba(255,255,255,0.15)'}`, background: isSel ? '#10b981' : 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 3 }}>
+                    style={{ width: 16, height: 16, borderRadius: 4, border: `2px solid ${isSel ? 'var(--primary)' : 'var(--border-strong)'}`, background: isSel ? 'var(--primary-solid)' : 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 3 }}>
                     {isSel && <Check size={9} color="white" />}
                   </div>}
                   {/* Info */}
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: 13, fontWeight: 600, color: 'rgba(255,255,255,0.88)' }}>{j.nama_lengkap}</span>
-                      {j.atas_nama && <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.35)' }}>a.n. {j.atas_nama}</span>}
+                      <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--heading)' }}>{j.nama_lengkap}</span>
+                      {j.atas_nama && <span style={{ fontSize: 11, color: 'var(--muted)' }}>a.n. {j.atas_nama}</span>}
                       {j.kode_jamaah && (
-                        <span style={{ fontSize: 10.5, padding: '1px 7px', borderRadius: 12, background: 'rgba(255,255,255,0.07)', color: 'rgba(255,255,255,0.45)', fontWeight: 600 }}>
+                        <span style={{ fontSize: 10.5, padding: '1px 7px', borderRadius: 12, background: 'var(--surface)', color: 'var(--muted)', fontWeight: 600 }}>
                           {j.kode_jamaah}
                         </span>
                       )}
                     </div>
                     <div style={{ display: 'flex', gap: 12, marginTop: 5, flexWrap: 'wrap' }}>
                       {j.alamat_lengkap && (
-                        <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.3)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <span style={{ fontSize: 11, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
                           <MapPin size={10} /> {j.alamat_lengkap}
                         </span>
                       )}
                       {j.diantar_oleh && (
-                        <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <span style={{ fontSize: 11, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
                           <UserCheck size={10} /> {j.diantar_oleh}
                         </span>
                       )}
                       {j.waktu_antar && j.status_antar !== 'BELUM_DIANTAR' && (
-                        <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.25)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <span style={{ fontSize: 11, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
                           <Clock size={10} />
                           {new Date(j.waktu_antar).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
                         </span>
                       )}
                     </div>
                     {j.status_antar === 'GAGAL_DIANTAR' && (
-                      <div style={{ marginTop: 6, padding: '5px 10px', borderRadius: 8, background: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <AlertTriangle size={11} style={{ color: '#f87171', flexShrink: 0 }} />
-                        <span style={{ fontSize: 11, color: '#fca5a5' }}>{j.keterangan_gagal ?? 'Gagal diantar — dikembalikan ke masjid'}</span>
+                      <div style={{ marginTop: 6, padding: '5px 10px', borderRadius: 8, background: 'var(--gagal-soft)', border: '1px solid var(--gagal-line)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <AlertTriangle size={11} style={{ color: 'var(--gagal)', flexShrink: 0 }} />
+                        <span style={{ fontSize: 11, color: 'var(--gagal)' }}>{j.keterangan_gagal ?? 'Gagal diantar — dikembalikan ke masjid'}</span>
                       </div>
                     )}
                   </div>
@@ -466,24 +456,24 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
 
       {/* Pagination */}
       <div style={{ marginTop: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-        <span style={{ fontSize: 12.5, color: 'rgba(255,255,255,0.3)' }}>
+        <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
           Menampilkan {Math.min((page - 1) * (perPage || groups.length) + 1, groups.length)}–{Math.min(page * (perPage || groups.length), groups.length)} dari {groups.length} kelompok
         </span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.35)' }}>Tampilkan:</span>
+          <span style={{ fontSize: 12, color: 'var(--muted)' }}>Tampilkan:</span>
           {[5, 10, 20, 0].map((n) => (
             <button key={n} onClick={() => { setPerPage(n); setPage(1) }}
-              style={{ padding: '4px 10px', borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: 'pointer', border: perPage === n ? '1px solid #10b981' : '1px solid rgba(255,255,255,0.1)', background: perPage === n ? 'rgba(16,185,129,0.15)' : 'rgba(255,255,255,0.04)', color: perPage === n ? '#34d399' : 'rgba(255,255,255,0.4)' }}>
+              style={{ padding: '4px 10px', borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: 'pointer', border: perPage === n ? '1px solid var(--primary)' : '1px solid var(--border)', background: perPage === n ? 'var(--primary-soft)' : 'var(--surface)', color: perPage === n ? 'var(--primary-text)' : 'var(--muted)' }}>
               {n === 0 ? 'Semua' : n}
             </button>
           ))}
           {totalPages > 1 && (
             <>
               <button onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1}
-                style={{ padding: '4px 10px', borderRadius: 8, fontSize: 12, cursor: page === 1 ? 'not-allowed' : 'pointer', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.04)', color: 'rgba(255,255,255,0.4)', opacity: page === 1 ? 0.4 : 1 }}>←</button>
-              <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.4)' }}>{page}/{totalPages}</span>
+                style={{ padding: '4px 10px', borderRadius: 8, fontSize: 12, cursor: page === 1 ? 'not-allowed' : 'pointer', border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--muted)', opacity: page === 1 ? 0.4 : 1 }}>←</button>
+              <span style={{ fontSize: 12, color: 'var(--muted)' }}>{page}/{totalPages}</span>
               <button onClick={() => setPage((p) => Math.min(totalPages, p + 1))} disabled={page === totalPages}
-                style={{ padding: '4px 10px', borderRadius: 8, fontSize: 12, cursor: page === totalPages ? 'not-allowed' : 'pointer', border: '1px solid rgba(255,255,255,0.1)', background: 'rgba(255,255,255,0.04)', color: 'rgba(255,255,255,0.4)', opacity: page === totalPages ? 0.4 : 1 }}>→</button>
+                style={{ padding: '4px 10px', borderRadius: 8, fontSize: 12, cursor: page === totalPages ? 'not-allowed' : 'pointer', border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--muted)', opacity: page === totalPages ? 0.4 : 1 }}>→</button>
             </>
           )}
         </div>
@@ -493,14 +483,14 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
       {modal && (
         <ModalPortal>
           <div onClick={(e) => { if (e.target === e.currentTarget) setModal(null) }} style={overlayStyle}>
-            <div style={{ margin: 'auto', width: '100%', maxWidth: 420, background: 'rgba(7,18,11,0.97)', backdropFilter: 'blur(36px)', border: '1px solid rgba(255,255,255,0.11)', borderTop: '1px solid rgba(255,255,255,0.2)', borderRadius: 24, boxShadow: '0 32px 80px rgba(0,0,0,0.52)' }}>
+            <div style={{ margin: 'auto', width: '100%', maxWidth: 420, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 24, boxShadow: 'var(--shadow-modal)' }}>
               {/* Header */}
-              <div style={{ padding: '20px 24px 16px', borderBottom: '1px solid rgba(255,255,255,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ padding: '20px 24px 16px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div>
-                  <h2 style={{ fontSize: 15, fontWeight: 800, color: 'rgba(255,255,255,0.95)', margin: 0 }}>Update Status Pengantaran</h2>
-                  <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.35)', margin: '4px 0 0' }}>{modal.ids.length} jamaah akan diupdate</p>
+                  <h2 style={{ fontSize: 15, fontWeight: 800, color: 'var(--heading)', margin: 0 }}>Update Status Pengantaran</h2>
+                  <p style={{ fontSize: 12, color: 'var(--muted)', margin: '4px 0 0' }}>{modal.ids.length} jamaah akan diupdate</p>
                 </div>
-                <button onClick={() => setModal(null)} style={{ background: 'rgba(255,255,255,0.07)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, width: 32, height: 32, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.4)' }}>
+                <button onClick={() => setModal(null)} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 10, width: 32, height: 32, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--muted)' }}>
                   <X size={14} />
                 </button>
               </div>
@@ -508,7 +498,7 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
               <div style={{ padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
                 {/* Status pilihan — radio style */}
                 <div>
-                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.36)', letterSpacing: '0.8px', textTransform: 'uppercase', marginBottom: 10 }}>Status Antar</label>
+                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--muted)', letterSpacing: '0.8px', textTransform: 'uppercase', marginBottom: 10 }}>Status Antar</label>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {STATUS_ORDER.map((s) => {
                       const cfg    = STATUS_ANTAR_CONFIG[s]
@@ -519,17 +509,16 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
                           style={{
                             padding: '11px 14px', borderRadius: 11, cursor: 'pointer', textAlign: 'left',
                             display: 'flex', alignItems: 'center', gap: 10,
-                            border: active ? `1px solid ${cfg.border}` : '1px solid rgba(255,255,255,0.07)',
-                            background: active ? cfg.bg : 'rgba(255,255,255,0.02)',
+                            border: active ? `1px solid ${cfg.border}` : '1px solid var(--border)',
+                            background: active ? cfg.bg : 'var(--surface-3)',
                             transition: 'all 0.12s',
                           }}>
                           <span style={{
                             width: 10, height: 10, borderRadius: '50%', flexShrink: 0,
-                            background: active ? cfg.dot : 'rgba(255,255,255,0.18)',
-                            boxShadow: active ? `0 0 6px ${cfg.dot}80` : 'none',
+                            background: active ? cfg.dot : 'var(--surface-3)',
                             transition: 'all 0.12s',
                           }} />
-                          <span style={{ flex: 1, fontSize: 13.5, fontWeight: active ? 700 : 400, color: active ? cfg.color : 'rgba(255,255,255,0.45)' }}>
+                          <span style={{ flex: 1, fontSize: 13.5, fontWeight: active ? 700 : 400, color: active ? cfg.color : 'var(--muted)' }}>
                             {cfg.label}
                           </span>
                           {active && <Check size={13} style={{ flexShrink: 0, color: cfg.color }} />}
@@ -542,8 +531,8 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
                 {/* Diantar oleh — dropdown kurir saja */}
                 {modal.statusAntar !== 'BELUM_DIANTAR' && (
                   <div>
-                    <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.36)', letterSpacing: '0.8px', textTransform: 'uppercase', marginBottom: 8 }}>
-                      Diantar Oleh <span style={{ opacity: 0.5, fontWeight: 400, textTransform: 'none' }}>— opsional</span>
+                    <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--muted)', letterSpacing: '0.8px', textTransform: 'uppercase', marginBottom: 8 }}>
+                      Diantar Oleh <span style={{ fontWeight: 400, textTransform: 'none' }}>— opsional</span>
                     </label>
                     <CustomSelect
                       value={modal.kurirId}
@@ -560,8 +549,8 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
               {/* Keterangan gagal — dropdown, hanya muncul saat GAGAL_DIANTAR */}
               {modal.statusAntar === 'GAGAL_DIANTAR' && (
                 <div>
-                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.36)', letterSpacing: '0.8px', textTransform: 'uppercase', marginBottom: 8 }}>
-                    Alasan Gagal <span style={{ opacity: 0.5, fontWeight: 400, textTransform: 'none' }}>— opsional</span>
+                  <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--muted)', letterSpacing: '0.8px', textTransform: 'uppercase', marginBottom: 8 }}>
+                    Alasan Gagal <span style={{ fontWeight: 400, textTransform: 'none' }}>— opsional</span>
                   </label>
                   <div style={{ position: 'relative' }}>
                     {/* Trigger */}
@@ -570,33 +559,33 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
                       style={{
                         width: '100%', padding: '11px 14px', borderRadius: 11, cursor: 'pointer',
                         display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left',
-                        border: modal.keterangan ? '1px solid rgba(239,68,68,0.4)' : '1px solid rgba(255,255,255,0.09)',
-                        background: modal.keterangan ? 'rgba(239,68,68,0.07)' : 'rgba(255,255,255,0.04)',
+                        border: modal.keterangan ? '1px solid var(--gagal-line)' : '1px solid var(--border)',
+                        background: modal.keterangan ? 'var(--gagal-soft)' : 'var(--surface)',
                         transition: 'border-color 0.15s',
                       }}>
                       {(() => {
                         const sel = KETERANGAN_OPTS.find((o) => o.value === modal.keterangan)
                         return sel ? (
                           <>
-                            <sel.Icon size={14} style={{ flexShrink: 0, color: '#f87171' }} />
-                            <span style={{ fontSize: 13, fontWeight: 600, color: '#fca5a5', flex: 1 }}>{sel.value}</span>
+                            <sel.Icon size={14} style={{ flexShrink: 0, color: 'var(--gagal)' }} />
+                            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--gagal)', flex: 1 }}>{sel.value}</span>
                           </>
                         ) : (
-                          <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.3)', flex: 1 }}>— Pilih alasan —</span>
+                          <span style={{ fontSize: 13, color: 'var(--muted)', flex: 1 }}>— Pilih alasan —</span>
                         )
                       })()}
                       {modal.keteranganOpen
-                        ? <ChevronUp  size={14} style={{ flexShrink: 0, color: 'rgba(255,255,255,0.3)' }} />
-                        : <ChevronDown size={14} style={{ flexShrink: 0, color: 'rgba(255,255,255,0.3)' }} />}
+                        ? <ChevronUp  size={14} style={{ flexShrink: 0, color: 'var(--muted)' }} />
+                        : <ChevronDown size={14} style={{ flexShrink: 0, color: 'var(--muted)' }} />}
                     </button>
 
                     {/* Options list */}
                     {modal.keteranganOpen && (
                       <div style={{
                         position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, zIndex: 30,
-                        background: 'rgba(5,14,9,0.99)', backdropFilter: 'blur(24px)',
-                        border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12,
-                        overflow: 'hidden', boxShadow: '0 10px 36px rgba(0,0,0,0.65)',
+                        background: 'var(--surface)',
+                        border: '1px solid var(--border)', borderRadius: 12,
+                        overflow: 'hidden', boxShadow: 'var(--shadow-modal)',
                       }}>
                         {KETERANGAN_OPTS.map(({ value, Icon }, idx) => {
                           const active = modal.keterangan === value
@@ -606,13 +595,13 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
                               style={{
                                 width: '100%', padding: '12px 14px', cursor: 'pointer',
                                 display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left',
-                                background: active ? 'rgba(239,68,68,0.1)' : 'transparent',
-                                borderBottom: idx < KETERANGAN_OPTS.length - 1 ? '1px solid rgba(255,255,255,0.05)' : 'none',
+                                background: active ? 'var(--gagal-soft)' : 'transparent',
+                                borderBottom: idx < KETERANGAN_OPTS.length - 1 ? '1px solid var(--border)' : 'none',
                                 border: 'none',
                               }}>
-                              <Icon size={14} style={{ flexShrink: 0, color: active ? '#f87171' : 'rgba(255,255,255,0.38)' }} />
-                              <span style={{ fontSize: 13, fontWeight: active ? 700 : 400, color: active ? '#fca5a5' : 'rgba(255,255,255,0.7)', flex: 1 }}>{value}</span>
-                              {active && <Check size={12} style={{ flexShrink: 0, color: '#f87171' }} />}
+                              <Icon size={14} style={{ flexShrink: 0, color: active ? 'var(--gagal)' : 'var(--muted)' }} />
+                              <span style={{ fontSize: 13, fontWeight: active ? 700 : 400, color: active ? 'var(--gagal)' : 'var(--body)', flex: 1 }}>{value}</span>
+                              {active && <Check size={12} style={{ flexShrink: 0, color: 'var(--gagal)' }} />}
                             </button>
                           )
                         })}
@@ -623,12 +612,12 @@ export default function PengantaranClient({ jamaahList, kurirList: initialKurirL
               )}
 
               {/* Footer */}
-              <div style={{ padding: '16px 24px', borderTop: '1px solid rgba(255,255,255,0.07)', display: 'flex', gap: 10 }}>
-                <button onClick={() => setModal(null)} style={{ flex: 1, padding: 11, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, color: 'rgba(255,255,255,0.55)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}>
+              <div style={{ padding: '16px 24px', borderTop: '1px solid var(--border)', display: 'flex', gap: 10 }}>
+                <button onClick={() => setModal(null)} style={{ flex: 1, padding: 11, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, color: 'var(--body)', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}>
                   Batal
                 </button>
                 <button onClick={applyStatus} disabled={loading}
-                  style={{ flex: 2, padding: 11, borderRadius: 12, color: 'white', fontSize: 13.5, fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer', border: 'none', opacity: loading ? 0.6 : 1, background: 'linear-gradient(135deg,#10b981,#059669)' }}>
+                  style={{ flex: 2, padding: 11, borderRadius: 12, color: 'white', fontSize: 13.5, fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer', border: 'none', opacity: loading ? 0.6 : 1, background: 'var(--primary-solid)' }}>
                   {loading ? 'Menyimpan…' : 'Simpan'}
                 </button>
               </div>

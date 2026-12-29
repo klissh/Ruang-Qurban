@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useCallback, useRef, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
-import { STATUS_CONFIG, STATUS_ORDER, STATUS_ANTAR_CONFIG } from '@/types'
+import { STATUS_ORDER } from '@/types'
+import { STATUS_CONFIG, STATUS_ANTAR_CONFIG } from '@/lib/statusLabels'
 import type { StatusHewan, JenisHewan, StatusAntar } from '@/types'
 import { Moon, Search, Beef, PawPrint, Check, Video, AlertCircle, Loader2, Truck, Clock, Download, Users, Maximize2, Minimize2 } from 'lucide-react'
 
@@ -27,17 +28,6 @@ interface TrackingData {
     totalJamaah: number
     labelPeriode: string
   }
-}
-
-const STATUS_GLASS: Record<StatusHewan, { color: string; bg: string; border: string; dot: string }> = {
-  TERDAFTAR:         { color: '#94a3b8', bg: 'rgba(100,116,139,0.14)', border: 'rgba(148,163,184,0.22)', dot: '#64748b' },
-  SAMPAI_MASJID:     { color: '#38bdf8', bg: 'rgba(14,165,233,0.14)',  border: 'rgba(56,189,248,0.22)',  dot: '#0ea5e9' },
-  MENUNGGU_SEMBELIH: { color: '#94a3b8', bg: 'rgba(100,116,139,0.14)', border: 'rgba(148,163,184,0.22)', dot: '#64748b' },
-  SEDANG_DISEMBELIH: { color: '#fbbf24', bg: 'rgba(245,158,11,0.14)',  border: 'rgba(251,191,36,0.22)',  dot: '#f59e0b' },
-  SUDAH_DISEMBELIH:  { color: '#fb923c', bg: 'rgba(249,115,22,0.14)',  border: 'rgba(251,146,60,0.22)',  dot: '#f97316' },
-  PENCACAHAN:        { color: '#60a5fa', bg: 'rgba(59,130,246,0.14)',   border: 'rgba(96,165,250,0.22)',  dot: '#3b82f6' },
-  PACKING:           { color: '#818cf8', bg: 'rgba(99,102,241,0.14)',   border: 'rgba(129,140,248,0.22)', dot: '#6366f1' },
-  SELESAI:           { color: '#34d399', bg: 'rgba(16,185,129,0.14)',   border: 'rgba(52,211,153,0.22)',  dot: '#10b981' },
 }
 
 // Agregat status pengantaran satu kelompok (sapi bisa beda-beda per orang)
@@ -71,8 +61,8 @@ interface StepItem {
   icon?: React.ReactNode
 }
 
-const DONE_PALETTE: Palette = STATUS_GLASS.SELESAI
-const UPCOMING_PALETTE: Palette = { color: 'rgba(255,255,255,0.2)', bg: 'rgba(255,255,255,0.05)', border: 'rgba(255,255,255,0.12)', dot: 'rgba(255,255,255,0.12)' }
+const DONE_PALETTE: Palette = STATUS_CONFIG.SELESAI
+const UPCOMING_PALETTE: Palette = { color: 'var(--muted)', bg: 'var(--surface)', border: 'var(--border)', dot: 'var(--muted)' }
 
 // Susun 10 langkah: 8 tahap proses hewan + 1 langkah Pengantaran (dinamis
 // belum/sedang/sudah diantar) + 1 langkah penutup "Selesai".
@@ -82,13 +72,12 @@ function buildSteps(result: TrackingData, statusPengantaran: { status: StatusAnt
   const currentHewanStep = STATUS_CONFIG[result.status].step
   const steps: StepItem[] = STATUS_ORDER.map((status) => {
     const cfg = STATUS_CONFIG[status]
-    const sg = STATUS_GLASS[status]
     const isSelesaiHewan = status === 'SELESAI'
     let state: StepItem['state']
     if (cfg.step < currentHewanStep) state = 'done'
     else if (cfg.step === currentHewanStep) state = isSelesaiHewan ? 'done' : 'active'
     else state = 'upcoming'
-    return { key: status, label: cfg.label, state, palette: sg }
+    return { key: status, label: cfg.label, state, palette: cfg }
   })
 
   const pengantaranReached = currentHewanStep >= STATUS_CONFIG.SELESAI.step
@@ -128,13 +117,10 @@ function buildSteps(result: TrackingData, statusPengantaran: { status: StatusAnt
 
 const G = {
   card: {
-    background: 'rgba(255,255,255,0.06)',
-    backdropFilter: 'blur(24px) saturate(160%)',
-    WebkitBackdropFilter: 'blur(24px) saturate(160%)',
-    border: '1px solid rgba(255,255,255,0.09)',
-    borderTop: '1px solid rgba(255,255,255,0.16)',
+    background: 'var(--surface)',
+    border: '1px solid var(--border)',
     borderRadius: '1.125rem',
-    boxShadow: '0 4px 24px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.07)',
+    boxShadow: 'var(--shadow-kartu)',
   } as React.CSSProperties,
 }
 
@@ -227,38 +213,33 @@ function TrackingPageContent() {
     <div
       style={{
         minHeight: '100vh',
-        background: 'linear-gradient(145deg, #030d07 0%, #091a0f 52%, #060e1a 100%)',
+        background: 'var(--canvas)',
         fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
-        color: 'rgba(255,255,255,0.9)',
+        color: 'var(--heading)',
       }}
     >
-      {/* BG orbs */}
-      <div style={{ position: 'fixed', top: '-20%', left: '-15%', width: 700, height: 700, background: 'radial-gradient(circle, rgba(16,185,129,0.1) 0%, transparent 65%)', pointerEvents: 'none', zIndex: 0 }} />
-      <div style={{ position: 'fixed', bottom: '-25%', right: '-10%', width: 800, height: 800, background: 'radial-gradient(circle, rgba(5,150,105,0.07) 0%, transparent 65%)', pointerEvents: 'none', zIndex: 0 }} />
 
       {/* Header */}
       <div style={{
         position: 'sticky', top: 0, zIndex: 10,
-        background: 'rgba(4,10,7,0.85)',
-        backdropFilter: 'blur(24px)',
-        WebkitBackdropFilter: 'blur(24px)',
-        borderBottom: '1px solid rgba(255,255,255,0.07)',
+        background: 'var(--surface)',
+        borderBottom: '1px solid var(--border)',
       }}>
         <div style={{ maxWidth: 780, margin: '0 auto', padding: '14px 20px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <div style={{
             width: 38, height: 38, borderRadius: 12,
             background: '#ffffff',
             display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-            boxShadow: '0 4px 16px rgba(0,0,0,0.25)',
+            boxShadow: 'var(--shadow-kartu)',
             padding: 5,
           }}>
             <img src="/logo.png" alt="Ruang Qurban" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
           </div>
           <div style={{ minWidth: 0, overflow: 'hidden' }}>
-            <h1 style={{ fontWeight: 800, fontSize: 15, color: 'rgba(255,255,255,0.95)', margin: 0, letterSpacing: '-0.2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <h1 style={{ fontWeight: 800, fontSize: 15, color: 'var(--heading)', margin: 0, letterSpacing: '-0.2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               Portal Tracking Qurban
             </h1>
-            <p style={{ fontSize: 12, color: 'rgba(255,255,255,0.36)', margin: '2px 0 0' }}>Cek status hewan qurban Anda</p>
+            <p style={{ fontSize: 12, color: 'var(--muted)', margin: '2px 0 0' }}>Cek status hewan qurban Anda</p>
           </div>
 
           {/* Spacer */}
@@ -271,9 +252,9 @@ function TrackingPageContent() {
               style={{
                 display: 'flex', alignItems: 'center', gap: 6,
                 padding: '7px 14px', borderRadius: 10,
-                background: 'rgba(255,255,255,0.06)',
-                border: '1px solid rgba(255,255,255,0.1)',
-                color: 'rgba(255,255,255,0.7)',
+                background: 'var(--surface)',
+                border: '1px solid var(--border)',
+                color: 'var(--body)',
                 fontSize: 13, fontWeight: 600,
                 textDecoration: 'none',
                 transition: 'background 0.15s',
@@ -286,12 +267,11 @@ function TrackingPageContent() {
               style={{
                 display: 'flex', alignItems: 'center', gap: 6,
                 padding: '7px 14px', borderRadius: 10,
-                background: 'linear-gradient(135deg,#10b981,#059669)',
+                background: 'var(--primary-solid)',
                 border: 'none',
                 color: 'white',
                 fontSize: 13, fontWeight: 700,
                 textDecoration: 'none',
-                boxShadow: '0 4px 12px rgba(16,185,129,0.3)',
               }}
             >
               Daftar
@@ -304,12 +284,12 @@ function TrackingPageContent() {
 
         {/* Search card */}
         <div style={{ ...G.card, padding: 24, marginBottom: 20, maxWidth: 560, margin: '0 auto 20px' }}>
-          <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'rgba(255,255,255,0.7)', marginBottom: 12 }}>
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--body)', marginBottom: 12 }}>
             Masukkan Kode Resi Qurban Anda
           </label>
           <div style={{ display: 'flex', gap: 10 }}>
             <div style={{ position: 'relative', flex: 1 }}>
-              <Search size={15} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,255,255,0.28)', pointerEvents: 'none' }} />
+              <Search size={15} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)', pointerEvents: 'none' }} />
               <input
                 type="text"
                 value={kode}
@@ -318,8 +298,8 @@ function TrackingPageContent() {
                 placeholder="Contoh: X7KQ-2M9R"
                 maxLength={9}
                 style={{
-                  width: '100%', background: 'rgba(255,255,255,0.05)',
-                  border: '1px solid rgba(255,255,255,0.09)', color: 'rgba(255,255,255,0.9)',
+                  width: '100%', background: 'var(--surface)',
+                  border: '1px solid var(--border)', color: 'var(--heading)',
                   borderRadius: 12, padding: '12px 14px 12px 44px',
                   fontSize: 14, fontFamily: 'ui-monospace,monospace',
                   letterSpacing: '0.05em', outline: 'none', textTransform: 'uppercase',
@@ -332,11 +312,10 @@ function TrackingPageContent() {
               style={{
                 padding: '12px 20px',
                 background: loading || !kode.trim()
-                  ? 'rgba(16,185,129,0.3)'
-                  : 'linear-gradient(135deg,#10b981,#059669)',
+                  ? 'var(--disabled)'
+                  : 'var(--primary-solid)',
                 border: 'none', borderRadius: 12, color: 'white',
                 fontWeight: 700, fontSize: 14, cursor: loading || !kode.trim() ? 'not-allowed' : 'pointer',
-                boxShadow: '0 4px 16px rgba(16,185,129,0.35)',
                 display: 'flex', alignItems: 'center', gap: 6,
               }}
             >
@@ -350,7 +329,7 @@ function TrackingPageContent() {
               {/* Label */}
               <p style={{
                 fontSize: 10, fontWeight: 700,
-                color: 'rgba(255,255,255,0.22)',
+                color: 'var(--muted)',
                 marginBottom: 10, letterSpacing: '1px',
                 textTransform: 'uppercase',
                 display: 'flex', alignItems: 'center', gap: 5,
@@ -365,8 +344,8 @@ function TrackingPageContent() {
                     key={code}
                     style={{
                       display: 'flex', alignItems: 'stretch',
-                      background: 'rgba(16,185,129,0.07)',
-                      border: '1px solid rgba(52,211,153,0.15)',
+                      background: 'var(--primary-soft)',
+                      border: '1px solid var(--primary-line)',
                       borderRadius: 10, overflow: 'hidden',
                     }}
                   >
@@ -378,7 +357,7 @@ function TrackingPageContent() {
                         display: 'flex', alignItems: 'center', gap: 6,
                         padding: '9px 10px',
                         background: 'none', border: 'none',
-                        color: '#34d399', fontSize: 12, fontWeight: 700,
+                        color: 'var(--primary-text)', fontSize: 12, fontWeight: 700,
                         cursor: 'pointer',
                         fontFamily: 'ui-monospace,monospace',
                         letterSpacing: '0.06em',
@@ -391,7 +370,7 @@ function TrackingPageContent() {
                       {code}
                     </button>
                     {/* Separator tipis */}
-                    <div style={{ width: 1, background: 'rgba(52,211,153,0.12)', margin: '7px 0' }} />
+                    <div style={{ width: 1, background: 'var(--primary-soft)', margin: '7px 0' }} />
                     {/* Tombol hapus */}
                     <button
                       onClick={() => setSavedCodes(prev => {
@@ -403,7 +382,7 @@ function TrackingPageContent() {
                         display: 'flex', alignItems: 'center', justifyContent: 'center',
                         width: 30, flexShrink: 0,
                         background: 'none', border: 'none',
-                        color: 'rgba(255,255,255,0.2)',
+                        color: 'var(--muted)',
                         fontSize: 17, lineHeight: 1,
                         cursor: 'pointer', padding: 0,
                       }}
@@ -420,8 +399,8 @@ function TrackingPageContent() {
           {error && (
             <div style={{
               marginTop: 12, padding: '10px 14px',
-              background: 'rgba(239,68,68,0.12)', border: '1px solid rgba(239,68,68,0.25)',
-              borderRadius: 10, fontSize: 13, color: '#fca5a5',
+              background: 'var(--gagal-soft)', border: '1px solid var(--gagal-line)',
+              borderRadius: 10, fontSize: 13, color: 'var(--gagal)',
               display: 'flex', alignItems: 'center', gap: 8,
             }}>
               <AlertCircle size={14} /> {error}
@@ -437,16 +416,16 @@ function TrackingPageContent() {
             <div style={{ ...G.card, padding: 24, maxWidth: 560, margin: '0 auto', width: '100%' }}>
               <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
                 <div>
-                  <p style={{ fontSize: 11, fontWeight: 700, color: 'rgba(255,255,255,0.38)', textTransform: 'uppercase', letterSpacing: '0.8px', margin: 0 }}>Kode Hewan</p>
-                  <p style={{ fontFamily: 'ui-monospace,monospace', fontWeight: 800, fontSize: 26, color: 'rgba(255,255,255,0.97)', margin: '6px 0 8px', letterSpacing: '-0.5px' }}>
+                  <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.8px', margin: 0 }}>Kode Hewan</p>
+                  <p style={{ fontFamily: 'ui-monospace,monospace', fontWeight: 800, fontSize: 26, color: 'var(--heading)', margin: '6px 0 8px', letterSpacing: '-0.5px' }}>
                     {result.kode_resi}
                   </p>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     {result.jenis_hewan === 'SAPI'
-                      ? <Beef size={14} color="rgba(255,255,255,0.45)" />
-                      : <PawPrint size={14} color="rgba(255,255,255,0.45)" />
+                      ? <Beef size={14} color="var(--muted)" />
+                      : <PawPrint size={14} color="var(--muted)" />
                     }
-                    <span style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)' }}>
+                    <span style={{ fontSize: 13, color: 'var(--muted)' }}>
                       {result.jenis_hewan} · {result.nama_workspace}
                     </span>
                   </div>
@@ -454,9 +433,9 @@ function TrackingPageContent() {
                 <div style={{
                   display: 'inline-flex', alignItems: 'center', padding: '5px 12px',
                   borderRadius: 20, fontSize: 12, fontWeight: 700, flexShrink: 0,
-                  background: STATUS_GLASS[result.status].bg,
-                  color: STATUS_GLASS[result.status].color,
-                  border: `1px solid ${STATUS_GLASS[result.status].border}`,
+                  background: STATUS_CONFIG[result.status].bg,
+                  color: STATUS_CONFIG[result.status].color,
+                  border: `1px solid ${STATUS_CONFIG[result.status].border}`,
                 }}>
                   {STATUS_CONFIG[result.status].labelShort}
                 </div>
@@ -468,10 +447,10 @@ function TrackingPageContent() {
               <div style={{ maxWidth: 560, margin: '0 auto', width: '100%' }}>
                 {/* Header workspace */}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, paddingInline: 2 }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: 'rgba(255,255,255,0.45)', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
                     {result.nama_workspace}
                   </span>
-                  <span style={{ fontSize: 11, color: 'rgba(255,255,255,0.28)', fontWeight: 500 }}>
+                  <span style={{ fontSize: 11, color: 'var(--muted)', fontWeight: 500 }}>
                     {result.workspace_stats.labelPeriode}
                   </span>
                 </div>
@@ -482,26 +461,26 @@ function TrackingPageContent() {
                     {
                       label: 'Total Sapi',
                       value: result.workspace_stats.totalSapi,
-                      icon: <Beef size={18} color="#fbbf24" />,
-                      iconBg: 'rgba(251,191,36,0.12)',
-                      accent: 'rgba(251,191,36,0.3)',
-                      color: '#fbbf24',
+                      icon: <Beef size={18} color="var(--idle)" />,
+                      iconBg: 'var(--idle-soft)',
+                      accent: 'var(--idle-line)',
+                      color: 'var(--idle)',
                     },
                     {
                       label: 'Total Kambing',
                       value: result.workspace_stats.totalKambing,
-                      icon: <PawPrint size={18} color="#c4b5fd" />,
-                      iconBg: 'rgba(167,139,250,0.12)',
-                      accent: 'rgba(167,139,250,0.3)',
-                      color: '#c4b5fd',
+                      icon: <PawPrint size={18} color="var(--idle)" />,
+                      iconBg: 'var(--idle-soft)',
+                      accent: 'var(--idle-line)',
+                      color: 'var(--idle)',
                     },
                     {
                       label: 'Total Jamaah',
                       value: result.workspace_stats.totalJamaah,
-                      icon: <Users size={18} color="#60a5fa" />,
-                      iconBg: 'rgba(96,165,250,0.12)',
-                      accent: 'rgba(96,165,250,0.3)',
-                      color: '#60a5fa',
+                      icon: <Users size={18} color="var(--idle)" />,
+                      iconBg: 'var(--idle-soft)',
+                      accent: 'var(--idle-line)',
+                      color: 'var(--idle)',
                     },
                   ].map((s) => (
                     <div key={s.label} style={{
@@ -518,10 +497,10 @@ function TrackingPageContent() {
                         {s.icon}
                       </div>
                       <div>
-                        <p style={{ fontSize: 26, fontWeight: 800, color: 'rgba(255,255,255,0.97)', margin: '0 0 3px', lineHeight: 1, letterSpacing: -1 }}>
+                        <p style={{ fontSize: 26, fontWeight: 800, color: 'var(--heading)', margin: '0 0 3px', lineHeight: 1, letterSpacing: -1 }}>
                           {s.value}
                         </p>
-                        <p style={{ fontSize: 11, color: 'rgba(255,255,255,0.36)', margin: 0, fontWeight: 500 }}>{s.label}</p>
+                        <p style={{ fontSize: 11, color: 'var(--muted)', margin: 0, fontWeight: 500 }}>{s.label}</p>
                       </div>
                     </div>
                   ))}
@@ -540,8 +519,8 @@ function TrackingPageContent() {
                 <div style={{ ...G.card }} className="p-3 sm:p-6">
                   {/* Header: judul kecil kiri + tombol Download pojok kanan */}
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-                    <span style={{ fontSize: 10, fontWeight: 700, color: 'rgba(255,255,255,0.55)', display: 'flex', alignItems: 'center', gap: 5, textTransform: 'uppercase', letterSpacing: '0.6px' }}>
-                      <Video size={11} color="#34d399" /> Dokumentasi
+                    <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--body)', display: 'flex', alignItems: 'center', gap: 5, textTransform: 'uppercase', letterSpacing: '0.6px' }}>
+                      <Video size={11} color="var(--primary-text)" /> Dokumentasi
                     </span>
                     {driveFileId && (
                       <a
@@ -550,8 +529,8 @@ function TrackingPageContent() {
                         rel="noopener noreferrer"
                         style={{
                           display: 'flex', alignItems: 'center', gap: 5, padding: '5px 10px',
-                          background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(52,211,153,0.25)',
-                          borderRadius: 7, color: '#34d399', fontSize: 11, fontWeight: 700, textDecoration: 'none',
+                          background: 'var(--primary-soft)', border: '1px solid var(--primary-line)',
+                          borderRadius: 7, color: 'var(--primary-text)', fontSize: 11, fontWeight: 700, textDecoration: 'none',
                         }}
                       >
                         <Download size={11} /> Download
@@ -583,8 +562,8 @@ function TrackingPageContent() {
                         style={{
                           position: 'absolute', bottom: 8, right: 8,
                           width: 30, height: 30, borderRadius: 8,
-                          background: 'rgba(0,0,0,0.55)', border: '1px solid rgba(255,255,255,0.18)',
-                          color: 'rgba(255,255,255,0.85)', cursor: 'pointer',
+                          background: 'var(--overlay)', border: '1px solid var(--border-strong)',
+                          color: 'var(--body)', cursor: 'pointer',
                           display: 'flex', alignItems: 'center', justifyContent: 'center',
                         }}
                       >
@@ -598,8 +577,8 @@ function TrackingPageContent() {
                         style={{
                           position: 'absolute', top: 12, right: 12, zIndex: 10,
                           width: 38, height: 38, borderRadius: 10,
-                          background: 'rgba(0,0,0,0.6)', border: '1px solid rgba(255,255,255,0.22)',
-                          color: 'rgba(255,255,255,0.9)', cursor: 'pointer',
+                          background: 'var(--overlay)', border: '1px solid var(--border-strong)',
+                          color: 'var(--heading)', cursor: 'pointer',
                           display: 'flex', alignItems: 'center', justifyContent: 'center',
                         }}
                       >
@@ -607,7 +586,7 @@ function TrackingPageContent() {
                       </button>
                     )}
                   </div>
-                  <p className="sm:hidden" style={{ fontSize: 10.5, color: 'rgba(255,255,255,0.28)', margin: '6px 2px 0' }}>
+                  <p className="sm:hidden" style={{ fontSize: 10.5, color: 'var(--muted)', margin: '6px 2px 0' }}>
                     Ketuk video untuk kontrol pemutar, atau tekan ikon perbesar untuk layar penuh
                   </p>
                 </div>
@@ -619,7 +598,7 @@ function TrackingPageContent() {
 
               {/* Stepper */}
               <div style={{ ...G.card, padding: 24 }}>
-                <h3 style={{ fontSize: 13, fontWeight: 700, color: 'rgba(255,255,255,0.7)', margin: '0 0 20px', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
+                <h3 style={{ fontSize: 13, fontWeight: 700, color: 'var(--body)', margin: '0 0 20px', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
                   Status Penyembelihan
                 </h3>
                 {steps.map((step, idx) => {
@@ -635,17 +614,17 @@ function TrackingPageContent() {
                           width: 32, height: 32, borderRadius: '50%',
                           display: 'flex', alignItems: 'center', justifyContent: 'center',
                           fontSize: 13, fontWeight: 700, flexShrink: 0,
-                          background: isDoneOrActive ? palette.bg : 'rgba(255,255,255,0.05)',
-                          border: `2px solid ${isDoneOrActive ? palette.dot : 'rgba(255,255,255,0.12)'}`,
-                          color: isDoneOrActive ? palette.color : 'rgba(255,255,255,0.2)',
-                          boxShadow: step.state === 'active' ? `0 0 12px ${palette.dot}55` : 'none',
+                          background: isDoneOrActive ? palette.bg : 'var(--surface)',
+                          border: `2px solid ${isDoneOrActive ? palette.dot : 'var(--border)'}`,
+                          color: isDoneOrActive ? palette.color : 'var(--muted)',
+                          boxShadow: step.state === 'active' ? `0 0 0 4px ${palette.bg}` : 'none',
                         }}>
                           {step.state === 'done' ? <Check size={14} /> : step.icon ?? (idx + 1)}
                         </div>
                         {!isLast && (
                           <div style={{
                             width: 2, flex: 1, margin: '4px 0', minHeight: 20,
-                            background: step.state === 'done' ? DONE_PALETTE.dot : 'rgba(255,255,255,0.07)',
+                            background: step.state === 'done' ? DONE_PALETTE.dot : 'var(--surface-3)',
                           }} />
                         )}
                       </div>
@@ -654,17 +633,17 @@ function TrackingPageContent() {
                       <div style={{ paddingBottom: isLast ? 0 : 20 }}>
                         <p style={{
                           fontSize: 14, fontWeight: step.state === 'active' ? 700 : 500, lineHeight: '32px', margin: 0,
-                          color: isDoneOrActive ? palette.color : 'rgba(255,255,255,0.22)',
+                          color: isDoneOrActive ? palette.color : 'var(--muted)',
                         }}>
                           {step.label}
                         </p>
                         {step.state === 'active' && (
-                          <p style={{ fontSize: 11.5, color: palette.color, fontWeight: 600, margin: '2px 0 0', opacity: 0.85 }}>
+                          <p style={{ fontSize: 11.5, color: palette.color, fontWeight: 600, margin: '2px 0 0' }}>
                             {step.subLabel ?? 'Sedang berlangsung'}
                           </p>
                         )}
                         {step.state === 'done' && (
-                          <p style={{ fontSize: 11.5, color: step.subLabel ? DONE_PALETTE.color : 'rgba(255,255,255,0.3)', fontWeight: step.subLabel ? 600 : 400, margin: '2px 0 0', opacity: step.subLabel ? 0.85 : 1 }}>
+                          <p style={{ fontSize: 11.5, color: step.subLabel ? DONE_PALETTE.color : 'var(--muted)', fontWeight: step.subLabel ? 600 : 400, margin: '2px 0 0' }}>
                             {step.subLabel ?? 'Selesai'}
                           </p>
                         )}
@@ -676,7 +655,7 @@ function TrackingPageContent() {
 
               {/* Jamaah */}
               <div style={{ ...G.card, padding: 24 }}>
-                <h3 style={{ fontSize: 13, fontWeight: 700, color: 'rgba(255,255,255,0.7)', margin: '0 0 16px', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
+                <h3 style={{ fontSize: 13, fontWeight: 700, color: 'var(--body)', margin: '0 0 16px', textTransform: 'uppercase', letterSpacing: '0.6px' }}>
                   Daftar Pengqurban ({result.jamaah.length} orang)
                 </h3>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -686,30 +665,30 @@ function TrackingPageContent() {
                       <div key={j.id} style={{
                         display: 'flex', alignItems: 'flex-start', gap: 10,
                         padding: '10px 14px',
-                        background: 'rgba(255,255,255,0.04)',
-                        border: '1px solid rgba(255,255,255,0.07)',
+                        background: 'var(--surface)',
+                        border: '1px solid var(--border)',
                         borderRadius: 10,
                       }}>
                         <div style={{
                           width: 24, height: 24, borderRadius: '50%',
-                          background: 'rgba(16,185,129,0.15)', color: '#34d399',
+                          background: 'var(--primary-soft)', color: 'var(--primary-text)',
                           fontSize: 10, fontWeight: 700,
                           display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 1,
                         }}>
                           {idx + 1}
                         </div>
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <p style={{ fontSize: 13.5, fontWeight: 600, color: 'rgba(255,255,255,0.88)', margin: 0 }}>{j.nama_lengkap}</p>
-                          {j.atas_nama && <p style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.38)', margin: '3px 0 0' }}>({j.atas_nama})</p>}
+                          <p style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--heading)', margin: 0 }}>{j.nama_lengkap}</p>
+                          {j.atas_nama && <p style={{ fontSize: 11.5, color: 'var(--muted)', margin: '3px 0 0' }}>({j.atas_nama})</p>}
                           {result.status === 'SELESAI' && j.status_antar === 'SEDANG_DIANTAR' && j.diantar_oleh && (
                             <p style={{ fontSize: 11, color: STATUS_ANTAR_CONFIG.SEDANG_DIANTAR.color, fontWeight: 600, margin: '3px 0 0', display: 'flex', alignItems: 'center', gap: 4 }}>
                               <Truck size={10} /> Diantar oleh: {j.diantar_oleh}
                             </p>
                           )}
                           {result.status === 'SELESAI' && j.status_antar === 'GAGAL_DIANTAR' && (
-                            <div style={{ marginTop: 5, display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 9px', borderRadius: 6, background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.22)' }}>
-                              <AlertCircle size={9} style={{ color: '#f87171', flexShrink: 0 }} />
-                              <span style={{ fontSize: 10.5, color: '#fca5a5', fontWeight: 600 }}>
+                            <div style={{ marginTop: 5, display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 9px', borderRadius: 6, background: 'var(--gagal-soft)', border: '1px solid var(--gagal-line)' }}>
+                              <AlertCircle size={9} style={{ color: 'var(--gagal)', flexShrink: 0 }} />
+                              <span style={{ fontSize: 10.5, color: 'var(--gagal)', fontWeight: 600 }}>
                                 {j.keterangan_gagal ?? 'Gagal diantar'}
                               </span>
                             </div>
@@ -730,7 +709,7 @@ function TrackingPageContent() {
               </div>
             </div>
 
-            <p style={{ textAlign: 'center', fontSize: 12, color: 'rgba(255,255,255,0.24)' }}>
+            <p style={{ textAlign: 'center', fontSize: 12, color: 'var(--muted)' }}>
               Halaman ini otomatis diperbarui setiap 30 detik
             </p>
           </div>
