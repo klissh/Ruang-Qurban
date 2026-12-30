@@ -15,7 +15,13 @@ export const rupiahSchema = z.number().int('Nominal harus rupiah utuh').min(0, '
 
 /** Kolom workspaces untuk pengaturan pendaftaran (tipe PengaturanDaftar). */
 export const KOLOM_PENGATURAN =
-  `pendaftaran_dibuka, sapi_a_aktif, sapi_b_aktif, kambing_aktif, kambing_is_penitipan, harga_sapi_a, harga_sapi_b, harga_kambing, nama_bank, kode_bank, no_rekening, atas_nama_rekening, info_rekening, info_pelaksanaan, info_porsi, catatan_pendaftaran, cp_panitia, ${KOLOM_ATURAN_PERMINTAAN}` as const
+  `pendaftaran_dibuka, sapi_a_aktif, sapi_b_aktif, kambing_aktif, kambing_is_penitipan, harga_sapi_a, harga_sapi_b, harga_kambing, nama_bank, kode_bank, no_rekening, atas_nama_rekening, info_rekening, info_pelaksanaan, info_porsi, porsi_sapi, porsi_kambing, catatan_pendaftaran, cp_panitia, ${KOLOM_ATURAN_PERMINTAAN}` as const
+
+/** Nomor siap untuk wa.me; yang tidak valid tidak ditampilkan supaya tidak ada tautan putus. */
+export const kontakTautan = (daftar: KontakPanitia[]): KontakPanitia[] => daftar.flatMap((k) => {
+  const no_hp = hpUntukTautan(k.no_hp)
+  return no_hp ? [{ ...k, no_hp }] : []
+})
 
 /** Info pendaftaran masjid untuk publik; null bila slug tidak ada. Id hanya untuk dipakai di server. */
 export async function bacaInfoDaftar(slug: string): Promise<{ info: InfoDaftar; workspaceId: string; periodeId: string | null } | null> {
@@ -31,14 +37,10 @@ export async function bacaInfoDaftar(slug: string): Promise<{ info: InfoDaftar; 
   const periode = dataOrThrow(await supabase
     .from('periode_qurban').select('id, nama_event, tahun').eq('id_workspace', ws.id).eq('status', 'aktif').maybeSingle())
   const { id, ...publik } = ws
-  // Nomor siap untuk wa.me; yang tidak valid tidak ditampilkan supaya tidak ada tautan putus
-  const cp_panitia = (publik.cp_panitia as KontakPanitia[]).flatMap((k) => {
-    const no_hp = hpUntukTautan(k.no_hp)
-    return no_hp ? [{ ...k, no_hp }] : []
-  })
+  const cp_panitia = kontakTautan(publik.cp_panitia)
   const katalog_permintaan = (publik.katalog_permintaan as ItemPermintaan[]).filter((i) => i.aktif)
   return {
-    info: { ...publik, cp_panitia, katalog_permintaan, periode_aktif: periode && { nama_event: periode.nama_event, tahun: periode.tahun } },
+    info: { ...publik, porsi_sapi: publik.porsi_sapi ?? publik.info_porsi, cp_panitia, katalog_permintaan, periode_aktif: periode && { nama_event: periode.nama_event, tahun: periode.tahun } },
     workspaceId: id, periodeId: periode?.id ?? null,
   }
 }

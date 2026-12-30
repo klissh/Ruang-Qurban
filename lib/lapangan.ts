@@ -65,6 +65,8 @@ export function hpUntukTautan(noHp: string | null): string | null {
   return hp.length >= 10 ? hp : null
 }
 
+export const tautanWa = (hp: string, pesan?: string) => `https://wa.me/${hp}${pesan ? `?text=${encodeURIComponent(pesan)}` : ''}`
+
 interface DataCari {
   nama_lengkap: string
   kode_jamaah: string | null

@@ -1,24 +1,25 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { CheckCircle2, Copy, MessageCircle } from 'lucide-react'
+import Link from 'next/link'
+import { CheckCircle2, Copy, MessageCircle, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { salin } from '@/components/ui/kontrol'
 import { KARTU, LENCANA, TOMBOL } from '@/components/ui/gaya'
-import { nomorRekening, rupiah } from '@/lib/pendaftaran'
+import { tautanWa } from '@/lib/lapangan'
+import { jatahDaging, nomorRekening, rupiah } from '@/lib/pendaftaran'
+import type { Pengajuan } from '@/lib/permintaan'
 import type { InfoDaftar, JenisPilihan } from '@/types'
 
-/** Jawaban POST /api/daftar/[slug], ditambah nama pendaftar dan label permintaan tiap nama dari formulir. */
+/** Jawaban POST /api/daftar/[slug], ditambah nama pendaftar dan status permintaan tiap nama dari formulir. */
 export interface HasilDaftar {
   kode_pendaftaran: string; total_tagihan: number | null; jumlah_slot: number; jenis_pilihan: JenisPilihan
-  daftar_pengqurban: string[]; sudah_transfer: boolean; pendaftar: string; permintaan: string[][]
+  daftar_pengqurban: string[]; sudah_transfer: boolean; pendaftar: string; permintaan: Pengajuan[][]
 }
 
 async function salinKe(teks: string, pesan: string) {
   if (await salin(teks)) toast.success(pesan)
 }
-
-export const tautanWa = (hp: string, pesan?: string) => `https://wa.me/${hp}${pesan ? `?text=${encodeURIComponent(pesan)}` : ''}`
 
 export const infoPaket = (jenis: JenisPilihan, titipKambing: boolean) => ({
   SAPI_A: { judul: 'Sapi Tipe A', keterangan: 'Patungan 1/7 sapi masjid', satuan: 'orang', gratis: 'Tanpa biaya' },
@@ -52,11 +53,26 @@ export function KartuRekening({ info }: { info: InfoDaftar }) {
   )
 }
 
+/** Permintaan satu orang dengan status jujurnya. Pilihan tanpa kuota tidak perlu mengantre, jadi tanpa status. */
+export function DaftarPengajuan({ nama, isi }: { nama: string; isi: Pengajuan[] }) {
+  if (isi.length === 0) return null
+  return (
+    <ul aria-label={`Permintaan ${nama}`} className="mt-1 flex flex-wrap gap-1.5">
+      {isi.map((p) => (
+        <li key={p.kode} className={`${LENCANA} max-w-full whitespace-normal! ${p.tunggu ? 'border-(--proses-line) bg-(--proses-soft) text-(--proses)' : 'border-primary-line bg-primary-soft text-primary-text'}`}>
+          {p.label}{p.berkuota && (p.tunggu ? ': Daftar Tunggu · belum tentu dapat' : ': Pengajuan')}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export default function TandaTerima({ hasil, info, onLagi }: { hasil: HasilDaftar; info: InfoDaftar; onLagi: () => void }) {
   const judul = useRef<HTMLHeadingElement>(null)
   useEffect(() => { judul.current?.focus() }, [])
   const { kode_pendaftaran: kode, total_tagihan: total, daftar_pengqurban: nama } = hasil
   const paket = infoPaket(hasil.jenis_pilihan, info.kambing_is_penitipan).judul
+  const jatah = jatahDaging(info, hasil.jenis_pilihan)
   const biaya = total === null ? 'Dikabari panitia' : total === 0 ? 'Tanpa biaya' : rupiah(total)
   const pesan = `Assalamu'alaikum, saya sudah mendaftar qurban di ${info.nama}.
 Kode: ${kode}
@@ -76,7 +92,7 @@ Total tagihan: ${biaya}`
         <button type="button" onClick={() => salinKe(kode, 'Kode pendaftaran disalin')} className={`${TOMBOL.sekunder} mt-3`}><Copy size={16} aria-hidden /> Salin Kode</button>
       </div>
       <dl className="mt-4 space-y-1.5 text-left text-sm">
-        {[['Masjid', info.nama], ['Pendaftar', hasil.pendaftar], ['Paket', paket], ['Total Tagihan', biaya]].map(([k, v]) => (
+        {[['Masjid', info.nama], ['Pendaftar', hasil.pendaftar], ['Paket', paket], ...(jatah ? [['Jatah Daging', jatah]] : []), ['Total Tagihan', biaya]].map(([k, v]) => (
           <div key={k} className="flex justify-between gap-4 border-b border-line pb-1.5">
             <dt className="flex-shrink-0 text-muted">{k}</dt><dd className="min-w-0 break-words text-right font-semibold text-heading">{v}</dd>
           </div>
@@ -87,20 +103,17 @@ Total tagihan: ${biaya}`
             {nama.map((n, i) => (
               <li key={i} className="break-words">
                 {n}
-                {hasil.permintaan[i]?.length > 0 && (
-                  <ul aria-label={`Permintaan ${n}`} className="mt-1 flex flex-wrap gap-1.5">
-                    {hasil.permintaan[i].map((p) => <li key={p} className={`${LENCANA} max-w-full whitespace-normal! border-primary-line bg-primary-soft text-primary-text`}>{p}</li>)}
-                  </ul>
-                )}
+                <DaftarPengajuan nama={n} isi={hasil.permintaan[i] ?? []} />
               </li>
             ))}
           </ol></dd>
-          {hasil.permintaan.some((p) => p.length) && <dd className="mt-2 text-xs text-muted">Bagian yang kuotanya terbatas mengikuti urutan persetujuan panitia.</dd>}
+          {hasil.permintaan.flat().some((p) => p.berkuota) && <dd className="mt-2 text-sm text-muted">Permintaan bagian adalah pengajuan, bukan jaminan pasti dapat. Pembagiannya mengikuti urutan persetujuan panitia.</dd>}
         </div>
       </dl>
       {!hasil.sudah_transfer && total !== 0 && <div className="mt-4"><KartuRekening info={info} /></div>}
-      <p className="mt-4 text-sm text-body">Simpan kode ini atau ambil tangkapan layar. Kode ini untuk bertanya ke panitia, bukan kode tracking hewan.</p>
+      <p className="mt-4 text-sm text-body">Simpan kode ini atau ambil tangkapan layar. Dengan kode ini Anda bisa melihat status pendaftaran, dan hewannya setelah disetujui panitia.</p>
       <div className="mt-5 flex flex-col gap-2.5">
+        <Link href={`/tracking?kode=${kode}`} prefetch={false} className={TOMBOL.sekunder}><Search size={16} aria-hidden /> Lacak Status Pendaftaran Ini</Link>
         {info.cp_panitia.map((k) => (
           <a key={k.no_hp} href={tautanWa(k.no_hp, pesan)} target="_blank" rel="noopener noreferrer" className={`${TOMBOL.utama} py-2`}>
             <MessageCircle size={16} aria-hidden className="flex-shrink-0" />

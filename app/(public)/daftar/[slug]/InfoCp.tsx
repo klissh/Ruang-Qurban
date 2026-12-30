@@ -4,8 +4,8 @@ import { useState } from 'react'
 import { Info, MessageCircle } from 'lucide-react'
 import Modal from '@/components/ui/Modal'
 import { TOMBOL } from '@/components/ui/gaya'
+import { tautanWa } from '@/lib/lapangan'
 import type { InfoDaftar } from '@/types'
-import { tautanWa } from './TandaTerima'
 
 /** Ketentuan masjid dan kontak panitia. Tombolnya hanya ada bila minimal satu info terisi. */
 export default function InfoCp({ info }: { info: InfoDaftar }) {

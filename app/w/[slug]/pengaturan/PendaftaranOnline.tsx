@@ -14,7 +14,7 @@ import type { KontakPanitia, PengaturanDaftar } from '@/types'
 const PAKET = [
   { kolom: 'sapi_a_aktif', label: 'Sapi A (patungan)' }, { kolom: 'sapi_b_aktif', label: 'Sapi B (penitipan)' }, { kolom: 'kambing_aktif', label: 'Kambing' },
 ] as const
-const TEKS = ['nama_bank', 'kode_bank', 'no_rekening', 'atas_nama_rekening', 'info_rekening', 'info_pelaksanaan', 'info_porsi', 'catatan_pendaftaran'] as const
+const TEKS = ['nama_bank', 'kode_bank', 'no_rekening', 'atas_nama_rekening', 'info_rekening', 'info_pelaksanaan', 'info_porsi', 'porsi_sapi', 'porsi_kambing', 'catatan_pendaftaran'] as const
 const PERINGATAN = 'Minimal 1 paket harus aktif agar jamaah bisa mendaftar'
 const SUBJUDUL = 'text-sm font-bold text-heading'
 
@@ -138,6 +138,16 @@ export default function PendaftaranOnline({ slug, awal, onKotor }: { slug: strin
             <IsianRupiah label={form.kambing_is_penitipan ? 'Kambing: biaya pemotongan per ekor' : 'Kambing: harga per ekor'} nilai={form.harga_kambing} onUbah={(n) => ubah({ harga_kambing: n })} />
           </div>
           <p className="text-xs text-muted">Dalam rupiah. Isi 0 bila gratis; kosong tampil sebagai &quot;tanya panitia&quot;. Biaya Sapi B berlaku untuk satu ekor, berapa pun jumlah namanya.</p>
+        </div>
+
+        <div className="space-y-3">
+          <h3 className={SUBJUDUL}>Hak / Porsi Daging per Pengqurban (opsional)</h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Isian label="Porsi Sapi (per 1/7 orang)" maxLength={200} placeholder="Mis. 2 kg daging + 5 kantong" {...teks('porsi_sapi')}
+              petunjuk={!form.porsi_sapi?.trim() && form.info_porsi?.trim() ? 'Selama kosong, yang tampil adalah Info Porsi di bagian Ketentuan.' : undefined} />
+            <Isian label="Porsi Kambing (per 1 ekor)" maxLength={200} placeholder="Mis. 1/3 bagian daging" {...teks('porsi_kambing')} />
+          </div>
+          <p className="text-xs text-muted">Tampil langsung pada kartu pilihan paket dan tanda terima jamaah. Kosongkan bila tidak dicantumkan.</p>
         </div>
 
         <div className="space-y-3">

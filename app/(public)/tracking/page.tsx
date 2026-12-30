@@ -6,26 +6,18 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { STATUS_ORDER } from '@/types'
 import { STATUS_CONFIG, STATUS_ANTAR_CONFIG } from '@/lib/statusLabels'
-import type { StatusHewan, JenisHewan, StatusAntar } from '@/types'
+import type { HewanLacak, JenisHewan, StatusAntar, StatusDaftar } from '@/types'
 import { pesanError } from '@/lib/errors'
+import { formatKodeLacak, kodeDicari } from '@/lib/kodeLacak'
 import { idGoogleDrive } from '@/lib/utils'
+import KartuPendaftaran from './KartuPendaftaran'
 import { Search, Beef, PawPrint, Check, Video, AlertCircle, Loader2, Truck, Clock, Download, Users, Maximize2, Minimize2 } from 'lucide-react'
 
-interface TrackingData {
-  kode_resi: string
+interface TrackingData extends HewanLacak {
   jenis_hewan: JenisHewan
-  status: StatusHewan
-  url_dokumentasi: string | null
   nama_workspace: string
-  jamaah: Array<{
-    id: string
-    nama_lengkap: string
-    atas_nama: string | null
-    kode_jamaah: string | null
-    status_antar: StatusAntar
-    diantar_oleh: string | null
-    keterangan_gagal: string | null
-  }>
+  dari_kode_pendaftaran?: string
+  daftar_hewan?: HewanLacak[] // semua hewan milik satu kode pendaftaran
   workspace_stats: {
     totalSapi: number
     totalKambing: number
@@ -35,16 +27,6 @@ interface TrackingData {
 }
 
 // Agregat status pengantaran satu kelompok (sapi bisa beda-beda per orang)
-// Format input kode_publik jadi XXXX-XXXX secara otomatis:
-// - Buang semua karakter selain huruf/angka (termasuk strip yang sudah diketik/paste)
-// - Batasi 8 karakter alfanumerik
-// - Sisipkan strip otomatis setelah 4 karakter pertama
-function formatKodePublikInput(raw: string): string {
-  const cleaned = raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)
-  if (cleaned.length <= 4) return cleaned
-  return `${cleaned.slice(0, 4)}-${cleaned.slice(4)}`
-}
-
 function computeStatusPengantaran(jamaah: TrackingData['jamaah']): { status: StatusAntar; sudah: number; total: number } {
   const total = jamaah.length
   if (total === 0) return { status: 'BELUM_DIANTAR', sudah: 0, total: 0 }
@@ -133,9 +115,10 @@ const G = {
 
 function TrackingPageContent() {
   const searchParams = useSearchParams()
-  const [kode, setKode] = useState(searchParams.get('kode') ?? '')
+  const [kode, setKode] = useState(formatKodeLacak(searchParams.get('kode') ?? ''))
   const [loading, setLoading] = useState(false)
-  const [result, setResult] = useState<TrackingData | null>(null)
+  const [jawaban, setJawaban] = useState<TrackingData | StatusDaftar | null>(null)
+  const [pilihan, setPilihan] = useState(0) // hewan yang dibuka bila satu pendaftaran punya beberapa ekor
   const [error, setError] = useState('')
   const [activeCode, setActiveCode] = useState('')
   const [savedCodes, setSavedCodes] = useState<string[]>([])
@@ -154,17 +137,18 @@ function TrackingPageContent() {
   }, [])
 
   const handleSearch = useCallback(async (searchKode?: string) => {
-    const q = (searchKode ?? kode).trim().toUpperCase()
+    const q = kodeDicari(searchKode ?? kode)
     if (!q) return
     setLoading(true)
     setError('')
-    setResult(null)
+    setJawaban(null)
+    setPilihan(0)
     try {
       const res = await fetch(`/api/tracking?kode=${encodeURIComponent(q)}`)
       const json = await res.json()
       if (!res.ok) { setError(json.error ?? 'Terjadi kesalahan. Coba lagi.'); setActiveCode('') }
       else {
-        setResult(json.data)
+        setJawaban(json.data)
         setActiveCode(q)
         setSavedCodes(prev => {
           const next = [q, ...prev.filter(c => c !== q)].slice(0, 5)
@@ -205,7 +189,7 @@ function TrackingPageContent() {
         const res = await fetch(`/api/tracking?kode=${encodeURIComponent(activeCode)}`)
         if (res.ok) {
           const json = await res.json()
-          setResult(json.data)
+          setJawaban(json.data)
         }
       } catch {
         // diamkan — biarkan data lama tetap tampil, coba lagi 30 detik berikutnya
@@ -219,6 +203,10 @@ function TrackingPageContent() {
     }
   }, [activeCode])
 
+  const pendaftaran = jawaban && 'mode' in jawaban ? jawaban : null
+  const utama = jawaban && !('mode' in jawaban) ? jawaban : null
+  const daftarHewan = utama?.daftar_hewan ?? []
+  const result = utama && { ...utama, ...daftarHewan[pilihan] }
   const statusPengantaran = result ? computeStatusPengantaran(result.jamaah) : null
   const steps = result && statusPengantaran ? buildSteps(result, statusPengantaran) : []
 
@@ -292,10 +280,10 @@ function TrackingPageContent() {
         {/* Search card */}
         <div style={{ ...G.card, padding: 24, marginBottom: 20, maxWidth: 560, margin: '0 auto 20px' }}>
           <form onSubmit={(e) => { e.preventDefault(); handleSearch() }}>
-          <label htmlFor="kode-lacak" style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--body)', marginBottom: 12 }}>
-            Masukkan Kode Resi Qurban Anda
+          <label htmlFor="kode-lacak" style={{ display: 'block', fontSize: 15, lineHeight: 1.45, fontWeight: 600, color: 'var(--body)', marginBottom: 12 }}>
+            Masukkan Kode Resi Hewan (mis. DEMO-2026) atau Kode Pendaftaran (mis. DFT-XXXX-XXXX)
           </label>
-          <div style={{ display: 'flex', gap: 10 }}>
+          <div className="flex flex-col gap-2.5 sm:flex-row">
             <div style={{ position: 'relative', flex: 1 }}>
               <Search size={15} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)', pointerEvents: 'none' }} />
               <input
@@ -304,15 +292,15 @@ function TrackingPageContent() {
                 autoComplete="off"
                 enterKeyHint="search"
                 value={kode}
-                onChange={(e) => setKode(formatKodePublikInput(e.target.value))}
-                placeholder="Contoh: X7KQ-2M9R"
-                maxLength={9}
+                onChange={(e) => setKode(formatKodeLacak(e.target.value))}
+                placeholder="Ketik kode di sini"
+                maxLength={20}
                 style={{
                   width: '100%', background: 'var(--surface)',
                   border: '1px solid var(--border-strong)', color: 'var(--heading)',
                   borderRadius: 12, padding: '12px 14px 12px 44px',
-                  fontSize: 14, fontFamily: 'ui-monospace,monospace',
-                  letterSpacing: '0.05em', outline: 'none', textTransform: 'uppercase',
+                  fontSize: 16, fontFamily: 'ui-monospace,monospace',
+                  letterSpacing: '0.05em', outline: 'none',
                 }}
               />
             </div>
@@ -320,12 +308,12 @@ function TrackingPageContent() {
               type="submit"
               disabled={loading || !kode.trim()}
               style={{
-                padding: '12px 20px',
+                padding: '12px 20px', minHeight: 48, justifyContent: 'center',
                 background: loading || !kode.trim()
                   ? 'var(--disabled)'
                   : 'var(--primary-solid)',
                 border: 'none', borderRadius: 12, color: 'white',
-                fontWeight: 700, fontSize: 14, cursor: loading || !kode.trim() ? 'not-allowed' : 'pointer',
+                fontWeight: 700, fontSize: 16, cursor: loading || !kode.trim() ? 'not-allowed' : 'pointer',
                 display: 'flex', alignItems: 'center', gap: 6,
               }}
             >
@@ -357,6 +345,7 @@ function TrackingPageContent() {
                 {savedCodes.map(code => (
                   <div
                     key={code}
+                    className={code.length > 9 ? 'max-sm:col-span-2' : undefined}
                     style={{
                       display: 'flex', alignItems: 'stretch',
                       background: 'var(--primary-soft)',
@@ -415,17 +404,40 @@ function TrackingPageContent() {
             <div role="alert" style={{
               marginTop: 12, padding: '10px 14px',
               background: 'var(--gagal-soft)', border: '1px solid var(--gagal-line)',
-              borderRadius: 10, fontSize: 13, color: 'var(--gagal)',
+              borderRadius: 10, fontSize: 14, color: 'var(--gagal)',
               display: 'flex', alignItems: 'center', gap: 8,
             }}>
-              <AlertCircle size={14} /> {error}
+              <AlertCircle size={16} className="flex-shrink-0" /> {error}
             </div>
           )}
         </div>
 
+        {pendaftaran && <KartuPendaftaran data={pendaftaran} kode={activeCode} />}
+
         {/* Result */}
         {result && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+
+            {result.dari_kode_pendaftaran && (
+              <section aria-label="Hasil pendaftaran" className="mx-auto w-full max-w-[560px] rounded-2xl border border-primary-line bg-primary-soft p-4 text-base text-primary-text">
+                <p className="font-bold">Alhamdulillah, pendaftaran Anda sudah disetujui.</p>
+                <p className="mt-1 text-sm">Kode pendaftaran <span className="whitespace-nowrap font-mono font-bold">{result.dari_kode_pendaftaran}</span>. Kode resi hewan <span className="whitespace-nowrap font-mono font-bold">{result.kode_publik}</span>.</p>
+                {daftarHewan.length > 1 && (
+                  <div role="group" aria-label="Pilih hewan yang dilihat" className="mt-3">
+                    <p className="text-sm font-semibold">Ada {daftarHewan.length} ekor. Ketuk untuk melihat masing-masing:</p>
+                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                      {daftarHewan.map((h, i) => (
+                        <button key={h.kode_publik} type="button" aria-pressed={pilihan === i} onClick={() => setPilihan(i)}
+                          className={`min-h-12 cursor-pointer rounded-xl border px-3 py-2 text-left text-sm ${pilihan === i ? 'border-(--primary-solid) bg-primary-solid text-white' : 'border-line-strong bg-surface text-body'}`}>
+                          <span className="block break-words font-bold">{h.jamaah.map((j) => j.nama_lengkap).join(', ') || h.kode_resi}</span>
+                          <span className="font-mono">{h.kode_publik}</span> · {STATUS_CONFIG[h.status].labelShort}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
 
             {/* Info hewan */}
             <div style={{ ...G.card, padding: 24, maxWidth: 560, margin: '0 auto', width: '100%' }}>

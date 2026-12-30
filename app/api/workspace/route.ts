@@ -47,6 +47,8 @@ const schema = z.object({
   info_rekening: teks(1000),
   info_pelaksanaan: teks(2000),
   info_porsi: teks(2000),
+  porsi_sapi: teks(200),
+  porsi_kambing: teks(200),
   catatan_pendaftaran: teks(2000),
   cp_panitia: z.array(kontak).max(3, 'Maksimal 3 kontak panitia'),
   permintaan_aktif: z.boolean(),

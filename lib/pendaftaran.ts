@@ -79,6 +79,13 @@ export function rincianTagihan(p: PengaturanDaftar, jenis: JenisPilihan, jumlah:
   return jenis === 'SAPI_B' ? `${satuan} · Biaya pemotongan = ${total}` : `${satuan} × ${rupiah(harga)} = ${total}`
 }
 
+/** Hak daging pengqurban, atau null bila tidak dicantumkan. Satuannya tidak digandakan bila masjid sudah menulis "per orang" atau "tiap". */
+export function jatahDaging(p: Pick<PengaturanDaftar, 'porsi_sapi' | 'porsi_kambing'>, jenis: JenisPilihan): string | null {
+  const teks = (jenis === 'KAMBING' ? p.porsi_kambing : p.porsi_sapi)?.trim()
+  if (!teks) return null
+  return /\b(per|tiap|setiap|masing)\b/i.test(teks) ? teks : `${teks} / ${jenis === 'KAMBING' ? 'ekor' : 'pengqurban'}`
+}
+
 /** Label singkat untuk antrean panitia, mis. "Penitipan Sapi · 7 Nama". */
 export const labelRombongan = (jenis: JenisPilihan, jumlah: number, titipKambing: boolean): string => ({
   SAPI_A: `Sapi Tipe A · ${jumlah} Orang`, SAPI_B: `Penitipan Sapi · ${jumlah} Nama`,

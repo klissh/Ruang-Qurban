@@ -170,6 +170,8 @@ export interface PengaturanDaftar extends AturanPermintaan {
   info_rekening: string | null     // teks bebas lama, dipakai bila rekening terstruktur kosong
   info_pelaksanaan: string | null
   info_porsi: string | null
+  porsi_sapi: string | null        // hak daging per 1/7 sapi, tampil di kartu paket
+  porsi_kambing: string | null     // hak daging per ekor
   catatan_pendaftaran: string | null
   cp_panitia: KontakPanitia[]      // maks. 3
 }
@@ -182,6 +184,20 @@ export interface InfoDaftar extends PengaturanDaftar {
   slug: string
   periode_aktif: { nama_event: string; tahun: number } | null
 }
+
+/** Satu hewan di halaman tracking publik. Tidak memuat no. HP dan alamat. */
+export interface HewanLacak extends Pick<Hewan, 'kode_publik' | 'kode_resi' | 'status'> {
+  url_dokumentasi: string | null
+  jamaah: (Pick<Jamaah, 'id' | 'nama_lengkap' | 'atas_nama' | 'kode_jamaah'> & {
+    status_antar: StatusAntar; diantar_oleh: string | null; keterangan_gagal: string | null
+  })[]
+}
+
+/** Jawaban tracking kode DFT yang belum punya hewan. DISETUJUI hanya bila hewannya kemudian dihapus panitia. */
+export type StatusDaftar = { mode: 'PENDAFTARAN'; nama_masjid: string; cp_panitia: KontakPanitia[] } & (
+  | { status: 'MENUNGGU'; kode_pendaftaran: string; jenis_pilihan: JenisPilihan; jumlah_slot: number; daftar_nama: string[]; porsi_info: string | null }
+  | { status: 'DITOLAK'; alasan_tolak: string | null }
+  | { status: 'DISETUJUI' })
 
 export interface PendaftaranMasuk {
   id: string

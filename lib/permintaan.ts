@@ -43,6 +43,20 @@ export const rekapKuota = (a: AturanPermintaan, jenis: JenisHewan, perOrang: str
     .map((i) => ({ kode: i.kode, label: i.label, kuota: i.kuota_per_hewan ?? 0, jumlah: perOrang.filter((k) => k.includes(i.kode)).length }))
     .filter((i) => i.jumlah > 0)
 
+export interface Pengajuan { kode: string; label: string; berkuota: boolean; nomor: number | null; tunggu: boolean }
+
+/** Perkiraan jujur tiap permintaan dalam satu rombongan, urut nama. Kepastiannya baru ada setelah disetujui panitia. */
+export function pengajuanPerOrang(a: AturanPermintaan, jenis: JenisHewan, perOrang: string[][]): Pengajuan[][] {
+  const berebut = jenis === 'SAPI' && perOrang.length > 1
+  const urut = new Map<string, number>()
+  return perOrang.map((kode) => chipPublik(a, jenis).filter((i) => kode.includes(i.kode)).map((i) => {
+    const nomor = (urut.get(i.kode) ?? 0) + 1
+    urut.set(i.kode, nomor)
+    const antre = berebut && i.punya_kuota
+    return { kode: i.kode, label: i.label, berkuota: i.punya_kuota, nomor: antre ? nomor : null, tunggu: antre && nomor > (i.kuota_per_hewan ?? 0) }
+  }))
+}
+
 const sapiA = (kode: string | undefined) => !!kode?.startsWith('SAPI-A')
 
 /** Permintaan tiap jamaah siap tampil. `daftar` harus urut antrean; `kode` memetakan id hewan ke kodenya. */
