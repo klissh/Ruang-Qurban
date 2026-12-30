@@ -12,9 +12,15 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   variable: '--font-plus-jakarta',
 })
 
+const DESKRIPSI = 'Aplikasi untuk panitia qurban masjid: pendaftaran, penyembelihan, pengantaran, dan pelacakan untuk jamaah dalam satu tempat.'
+
+// Gambar pratinjau tautan: app/opengraph-image.png
 export const metadata: Metadata = {
-  title: 'Portal Qurban',
-  description: 'Sistem Manajemen & Tracking Qurban',
+  title: { default: 'Ruang Qurban: kelola qurban masjid, dari pendaftaran sampai diterima', template: '%s | Ruang Qurban' },
+  description: DESKRIPSI,
+  applicationName: 'Ruang Qurban',
+  openGraph: { type: 'website', siteName: 'Ruang Qurban', locale: 'id_ID', title: 'Ruang Qurban', description: DESKRIPSI },
+  twitter: { card: 'summary_large_image', title: 'Ruang Qurban', description: DESKRIPSI },
 }
 
 // viewport-fit=cover membuat env(safe-area-inset-bottom) terisi di iPhone

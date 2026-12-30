@@ -1,38 +1,80 @@
-import { Moon, Mail } from 'lucide-react'
+'use client'
+
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import KerangkaAuth, { Galat, TAUTAN } from '@/components/auth/KerangkaAuth'
+import { TOMBOL } from '@/components/ui/gaya'
+import { Isian } from '@/components/ui/kontrol'
+import { bacaVerifikasi, pesanAuth, simpanVerifikasi } from '@/lib/auth'
+import { createClient } from '@/lib/supabase/client'
+import { useDiBrowser } from '@/lib/useDiBrowser'
+
+const JEDA_MS = 60_000 // sama dengan jeda bawaan Supabase untuk email verifikasi
+
+function KirimUlang() {
+  const [tujuan, setTujuan] = useState(bacaVerifikasi)
+  const [isian, setIsian] = useState('')
+  const [kini, setKini] = useState(Date.now)
+  const [mengirim, setMengirim] = useState(false)
+  const [error, setError] = useState('')
+  const [terkirim, setTerkirim] = useState(false)
+  const sisa = Math.min(60, Math.ceil((tujuan.dikirimPada + JEDA_MS - kini) / 1000))
+
+  useEffect(() => {
+    const timer = setInterval(() => setKini(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+
+  async function kirim(e: React.FormEvent) {
+    e.preventDefault()
+    const email = tujuan.email || isian.trim()
+    if (!email) { setError('Isi email yang Anda daftarkan'); return }
+    setError('')
+    setTerkirim(false)
+    setMengirim(true)
+    const { error: gagal } = await createClient().auth.resend({
+      type: 'signup', email, options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+    })
+    setMengirim(false)
+    if (gagal) { setError(pesanAuth(gagal, 'Email gagal dikirim ulang. Coba lagi beberapa saat lagi.')); return }
+    const baru = { email, dikirimPada: Date.now() }
+    simpanVerifikasi(baru)
+    setTujuan(baru)
+    setKini(Date.now())
+    setTerkirim(true)
+  }
+
+  return (
+    <form onSubmit={kirim} noValidate className="space-y-4">
+      {tujuan.email ? (
+        <p className="text-center text-sm text-body">Link verifikasi dikirim ke
+          <strong className="mt-0.5 block break-all text-base text-heading">{tujuan.email}</strong>
+        </p>
+      ) : <Isian label="Email yang Anda daftarkan" type="email" autoComplete="email" inputMode="email" required value={isian} onChange={(e) => setIsian(e.target.value)} />}
+      <Galat>{error}</Galat>
+      <p role="status" className="text-center text-sm font-semibold text-primary-text empty:hidden">{terkirim && 'Email verifikasi sudah dikirim ulang.'}</p>
+      <button type="submit" disabled={mengirim || sisa > 0} className={`${TOMBOL.sekunder} w-full`}>
+        {mengirim ? 'Mengirim...' : sisa > 0 ? `Kirim ulang dalam ${sisa} detik` : 'Kirim Ulang Email Verifikasi'}
+      </button>
+    </form>
+  )
+}
 
 export default function VerifyEmailPage() {
+  // sessionStorage hanya ada di browser
+  const diBrowser = useDiBrowser()
   return (
-    <div
-      className="min-h-screen flex items-center justify-center p-6"
-      style={{ background: 'var(--canvas)' }}
-    >
-
-      <div className="w-full max-w-[400px] relative z-10 text-center">
-        <div className="inline-flex mb-6">
-          <div className="w-20 h-20 rounded-3xl flex items-center justify-center" style={{ background: '#ffffff', boxShadow: 'var(--shadow-kartu)', padding: '10px' }}>
-            <img src="/logo.png" alt="Ruang Qurban" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-          </div>
-        </div>
-
-        <h1 className="text-2xl font-extrabold mb-3" style={{ color: 'var(--heading)', letterSpacing: '-0.5px' }}>
-          Cek Email Anda
-        </h1>
-        <p className="text-sm leading-relaxed mb-8" style={{ color: 'var(--muted)' }}>
-          Kami telah mengirimkan link verifikasi ke email Anda.<br />
-          Klik link tersebut untuk menyelesaikan pendaftaran.
-        </p>
-
-        <div className="rounded-2xl p-5" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-          <p className="text-xs" style={{ color: 'var(--muted)', lineHeight: 1.8 }}>
-            Tidak menerima email? Periksa folder Spam.<br />
-            Link verifikasi berlaku selama 1 jam.
-          </p>
-        </div>
-
-        <a href="/login" className="inline-block mt-6 text-sm font-semibold" style={{ color: 'var(--primary-text)' }}>
-          Kembali ke halaman masuk
-        </a>
+    <KerangkaAuth judul="Cek Email Anda" keterangan="Buka link di email itu untuk menyelesaikan pendaftaran."
+      kaki={<p>Sudah verifikasi? <Link href="/login" className={TAUTAN}>Masuk</Link></p>}>
+      {diBrowser ? <KirimUlang /> : <div className="h-28" />}
+      <div className="mt-5 border-t border-line pt-4 text-sm text-body">
+        <h2 className="font-bold text-heading">Email belum masuk?</h2>
+        <ul className="mt-1.5 list-disc space-y-1.5 pl-5">
+          <li>Periksa folder Spam atau Promosi, lalu tunggu beberapa menit.</li>
+          <li>Alamatnya salah ketik? Akun dengan alamat yang salah tidak akan aktif.<br /><Link href="/register" className={TAUTAN}>Daftar ulang dengan email yang benar</Link></li>
+          <li>Pernah mendaftar dengan email ini?<br /><Link href="/forgot-password" className={TAUTAN}>Buat password baru</Link></li>
+        </ul>
       </div>
-    </div>
+    </KerangkaAuth>
   )
 }

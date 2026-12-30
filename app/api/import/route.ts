@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { dbErrorResponse, parseBody, pesanZod, requireApiAccess } from '@/lib/access'
+import { dbErrorResponse, parseBody, pesanDb, pesanZod, requireApiAccess } from '@/lib/access'
 import { generateKodeResi } from '@/lib/utils'
 import { pisahkanDuplikat } from '@/lib/importParser'
 import { fetchAllRows } from '@/lib/fetchAllRows'
@@ -136,7 +136,8 @@ export async function POST(request: NextRequest) {
       .single()
 
     if (hewanErr || !hewan) {
-      errors.push(`Gagal membuat ${kode_resi}: ${hewanErr?.message ?? 'unknown error'}`)
+      if (hewanErr) console.error('[import]', hewanErr.code, hewanErr.message)
+      errors.push(`Gagal membuat ${kode_resi}: ${hewanErr ? pesanDb(hewanErr, 'coba import lagi') : 'coba import lagi'}`)
       continue
     }
 
@@ -162,7 +163,8 @@ export async function POST(request: NextRequest) {
       })
 
       if (jamaahErr) {
-        errors.push(`Jamaah "${jamaahRows[idx].nama_lengkap}" untuk ${kode_resi} gagal: ${jamaahErr.message}`)
+        console.error('[import]', jamaahErr.code, jamaahErr.message)
+        errors.push(`Jamaah "${jamaahRows[idx].nama_lengkap}" untuk ${kode_resi} gagal: ${pesanDb(jamaahErr, 'coba import lagi')}`)
         jamaahFailed = true
         break
       }

@@ -12,6 +12,7 @@ const PUBLIC_PREFIXES = [
   '/api/tracking',
   '/daftar',
   '/api/daftar',
+  '/api/demo',
   '/_next',
   '/favicon',
 ]
@@ -40,10 +41,10 @@ function checkRateLimit(ip: string, limit = 10, windowMs = 60_000): boolean {
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
 
-  if (pathname.startsWith('/api/tracking') || pathname.startsWith('/api/daftar')) {
+  if (['/api/tracking', '/api/daftar', '/api/demo'].some((p) => pathname.startsWith(p))) {
     const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? '127.0.0.1'
     // shortcut: hitungan disimpan di memori tiap instance server; pakai Vercel Firewall bila ada serangan nyata
-    const kunci = pathname.startsWith('/api/tracking') ? ip : `daftar:${request.method}:${ip}`
+    const kunci = pathname.startsWith('/api/tracking') ? ip : `${pathname.split('/')[2]}:${request.method}:${ip}`
     if (!checkRateLimit(kunci)) {
       return NextResponse.json({ error: 'Terlalu banyak permintaan.' }, { status: 429 })
     }

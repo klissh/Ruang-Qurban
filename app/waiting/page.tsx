@@ -1,138 +1,63 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { createClient } from '@/lib/supabase/client'
+import { Copy, LogOut } from 'lucide-react'
+import { toast } from 'sonner'
+import KerangkaAuth from '@/components/auth/KerangkaAuth'
+import { TOMBOL } from '@/components/ui/gaya'
+import { salin } from '@/components/ui/kontrol'
 import { isAuthOffline } from '@/lib/errors'
-import { Moon, Clock, LogOut } from 'lucide-react'
-
-const MARQUEE_TEXT = 'Mohon menunggu untuk diinvite ke workspace · Silakan hubungi Super Admin workspace Anda · '
+import { createClient } from '@/lib/supabase/client'
 
 export default function WaitingPage() {
   const router = useRouter()
-  const supabase = createClient()
-  const [checking, setChecking] = useState(true)
+  const [email, setEmail] = useState('')
+  const [memeriksa, setMemeriksa] = useState(true)
 
-  async function checkWorkspace() {
+  const periksa = useCallback(async () => {
+    const supabase = createClient()
     const { data: { user }, error } = await supabase.auth.getUser()
     // Layanan auth mati bukan alasan untuk mengeluarkan user: coba lagi 30 detik berikutnya
-    if (!user && isAuthOffline(error)) {
-      setChecking(false)
-      return
+    if (!user && !isAuthOffline(error)) { router.push('/login'); return }
+    if (user) {
+      setEmail(user.email ?? '')
+      const { data: profile } = await supabase.from('profiles').select('id_workspace').eq('id', user.id).maybeSingle()
+      // Halaman utama yang memilih tujuan sesuai izin
+      if (profile?.id_workspace) router.push('/')
     }
-    if (!user) {
-      router.push('/login')
-      return
-    }
+    setMemeriksa(false)
+  }, [router])
 
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('id_workspace')
-      .eq('id', user.id)
-      .maybeSingle()
-
-    // Halaman utama yang memilih tujuan sesuai izin
-    if (profile?.id_workspace) router.push('/')
-    setChecking(false)
-  }
-
-  // Poll every 30 seconds
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- setState baru terjadi setelah await
-    checkWorkspace()
-    const interval = setInterval(checkWorkspace, 30000)
+    periksa()
+    const interval = setInterval(periksa, 30_000)
     return () => clearInterval(interval)
-  }, [])
+  }, [periksa])
 
-  async function handleLogout() {
-    await supabase.auth.signOut()
+  async function keluar() {
+    await createClient().auth.signOut()
     router.push('/login')
   }
 
   return (
-    <div
-      className="min-h-screen flex flex-col items-center justify-center"
-      style={{ background: 'var(--canvas)' }}
-    >
-
-      {/* Marquee */}
-      <div
-        className="fixed top-0 left-0 right-0 py-2.5 overflow-hidden"
-        style={{ background: 'var(--primary-soft)', borderBottom: '1px solid var(--primary-line)' }}
-      >
-        <div
-          className="whitespace-nowrap text-xs font-medium"
-          style={{
-            color: 'var(--primary-text)',
-            animation: 'marquee 28s linear infinite',
-            display: 'inline-block',
-          }}
-        >
-          {MARQUEE_TEXT.repeat(6)}
-        </div>
+    <KerangkaAuth judul="Akun Anda Sudah Siap" keterangan="Tinggal satu langkah: pengurus masjid Anda perlu menambahkan akun ini sebagai panitia.">
+      <p className="text-sm text-body">Anda masuk sebagai</p>
+      <div className="mt-1 flex min-h-11 items-center gap-2">
+        <strong className="min-w-0 flex-1 break-all text-heading">{email || 'Memuat email...'}</strong>
+        <button type="button" disabled={!email} onClick={async () => { if (await salin(email)) toast.success('Email disalin') }}
+          className={`${TOMBOL.sekunder} flex-shrink-0 px-3`}><Copy size={16} aria-hidden /> Salin<span className="sr-only"> email</span></button>
       </div>
-
-      <style>{`
-        @keyframes marquee {
-          0% { transform: translateX(0); }
-          100% { transform: translateX(-50%); }
-        }
-      `}</style>
-
-      <div className="relative z-10 text-center px-6 mt-10">
-        {/* Icon */}
-        <div className="inline-flex mb-8">
-          <div
-            className="w-24 h-24 rounded-3xl flex items-center justify-center"
-            style={{ background: '#ffffff', boxShadow: 'var(--shadow-kartu)', padding: '14px' }}
-          >
-            <img src="/logo.png" alt="Ruang Qurban" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-          </div>
-        </div>
-
-        <div
-          className="w-2.5 h-2.5 rounded-full mx-auto mb-6"
-          style={{
-            background: 'var(--primary)',
-            boxShadow: '0 0 0 3px var(--primary-soft)',
-            animation: 'pulse 2s ease-in-out infinite',
-          }}
-        />
-        <style>{`@keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(0.85)} }`}</style>
-
-        <h1
-          className="text-2xl font-extrabold mb-3"
-          style={{ color: 'var(--heading)', letterSpacing: '-0.5px' }}
-        >
-          Menunggu Undangan Workspace
-        </h1>
-        <p
-          className="text-sm max-w-sm mx-auto leading-relaxed mb-10"
-          style={{ color: 'var(--muted)' }}
-        >
-          Akun Anda sudah terdaftar. Super Admin workspace akan menambahkan Anda.
-          Halaman ini otomatis memperbarui setiap 30 detik.
-        </p>
-
-        <div className="flex flex-col items-center gap-3">
-          <button
-            onClick={() => { setChecking(true); checkWorkspace() }}
-            disabled={checking}
-            className="px-6 py-2.5 rounded-xl text-sm font-semibold transition-all disabled:opacity-50"
-            style={{ background: 'var(--primary-soft)', border: '1px solid var(--primary-line)', color: 'var(--primary-text)', cursor: 'pointer' }}
-          >
-            {checking ? 'Memeriksa...' : 'Periksa Sekarang'}
-          </button>
-
-          <button
-            onClick={handleLogout}
-            className="flex items-center gap-2 px-5 py-2 rounded-xl text-xs transition-all"
-            style={{ background: 'none', border: '1px solid var(--border)', color: 'var(--muted)', cursor: 'pointer' }}
-          >
-            <LogOut size={13} /> Keluar
-          </button>
-        </div>
-      </div>
-    </div>
+      <ol className="mt-4 list-decimal space-y-1.5 border-t border-line pl-5 pt-4 text-sm text-body">
+        <li>Kirim email di atas ke Super Admin masjid Anda.</li>
+        <li>Minta ditambahkan lewat menu <strong>Manajemen Anggota</strong>.</li>
+        <li>Halaman ini terbuka sendiri setelah Anda ditambahkan.</li>
+      </ol>
+      <button type="button" onClick={() => { setMemeriksa(true); periksa() }} disabled={memeriksa} className={`${TOMBOL.utama} mt-5 w-full`}>
+        {memeriksa ? 'Memeriksa...' : 'Periksa Sekarang'}
+      </button>
+      <button type="button" onClick={keluar} className={`${TOMBOL.sekunder} mt-2.5 w-full`}><LogOut size={16} aria-hidden /> Keluar</button>
+    </KerangkaAuth>
   )
 }

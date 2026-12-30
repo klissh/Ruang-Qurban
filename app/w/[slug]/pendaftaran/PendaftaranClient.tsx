@@ -36,7 +36,7 @@ export default function PendaftaranClient({ menunggu, slotHewan, pengaturan, isS
   menunggu: PendaftaranMasuk[]; slotHewan: SlotHewan[]; pengaturan: PengaturanDaftar; isSuperAdmin: boolean
 }) {
   const router = useRouter()
-  const { slug } = useWorkspace()
+  const { slug, permissions } = useWorkspace()
   const [tab, setTab] = useState<StatusPendaftaran>('MENUNGGU')
   const [riwayat, setRiwayat] = useState<PendaftaranMasuk[] | null>(null)
   const [modal, setModal] = useState<{ jenis: 'bukti' | 'setujui' | 'tolak'; data: PendaftaranMasuk } | null>(null)
@@ -73,7 +73,7 @@ export default function PendaftaranClient({ menunggu, slotHewan, pengaturan, isS
         : daftar.length === 0 ? <p className={`${KARTU} px-4 py-10 text-center text-sm text-muted`}>{KOSONG[tab]}</p>
         : (
           <ul className="grid gap-3 lg:grid-cols-2">
-            {daftar.map((d) => <KartuPendaftaran key={d.id} d={d} onBuka={(jenis) => setModal({ jenis, data: d })} />)}
+            {daftar.map((d) => <KartuPendaftaran key={d.id} d={d} bisaUbah={permissions.data_hewan === 'full'} onBuka={(jenis) => setModal({ jenis, data: d })} />)}
           </ul>
         )}
 
@@ -87,7 +87,7 @@ export default function PendaftaranClient({ menunggu, slotHewan, pengaturan, isS
   )
 }
 
-function KartuPendaftaran({ d, onBuka }: { d: PendaftaranMasuk; onBuka: (jenis: 'bukti' | 'setujui' | 'tolak') => void }) {
+function KartuPendaftaran({ d, bisaUbah, onBuka }: { d: PendaftaranMasuk; bisaUbah: boolean; onBuka: (jenis: 'bukti' | 'setujui' | 'tolak') => void }) {
   return (
     <li className={`${KARTU} flex flex-col gap-3 p-4`}>
       <div className="flex-1 space-y-1 text-sm">
@@ -111,7 +111,7 @@ function KartuPendaftaran({ d, onBuka }: { d: PendaftaranMasuk; onBuka: (jenis: 
         {d.bukti_bayar_path
           ? <button type="button" onClick={() => onBuka('bukti')} className={`${TOMBOL.sekunder} flex-auto px-3`}><ImageIcon size={16} aria-hidden /> Lihat Bukti Transfer</button>
           : <p className="flex min-h-11 flex-auto items-center text-sm text-muted">Tanpa bukti transfer</p>}
-        {d.status === 'MENUNGGU' && <>
+        {bisaUbah && d.status === 'MENUNGGU' && <>
           <button type="button" onClick={() => onBuka('tolak')} className={`${TOMBOL.bahayaLembut} px-3`}><X size={16} aria-hidden /> Tolak<span className="sr-only"> {d.nama_lengkap}</span></button>
           <button type="button" onClick={() => onBuka('setujui')} className={`${TOMBOL.utama} flex-auto px-3`}><Check size={16} aria-hidden /> Setujui &amp; Tempatkan<span className="sr-only"> {d.nama_lengkap}</span></button>
         </>}
@@ -229,7 +229,7 @@ function ModalTolak({ d, onClose, onSelesai }: { d: PendaftaranMasuk; onClose: (
         <button type="button" onClick={tolak} disabled={menyimpan} className={TOMBOL.bahaya}>{menyimpan ? 'Menyimpan...' : 'Tolak'}</button>
       </>}>
       <AreaTeks label="Alasan Penolakan *" rows={3} maxLength={500} value={alasan} onChange={(e) => setAlasan(e.target.value)} placeholder="Bukti transfer tidak terbaca" />
-      <p className="mt-2 text-sm text-muted">Alasan tersimpan untuk panitia. Kabari pendaftar di nomor {d.no_hp}.</p>
+      <p className="mt-2 text-sm text-muted">Alasan tersimpan untuk panitia{d.bukti_bayar_path && ', dan foto bukti transfernya dihapus'}. Kabari pendaftar di nomor {d.no_hp}.</p>
     </Modal>
   )
 }

@@ -12,10 +12,12 @@ const BATAS_WAKTU_MS = 10_000
 interface SendMessageParams {
   target: string    // nomor HP tujuan (format: 628xxx)
   message: string
+  demo: boolean     // workspace demo tidak pernah mengirim pesan sungguhan
   delay?: number    // delay antar pesan dalam detik (hindari spam)
 }
 
-export async function sendWhatsApp({ target, message, delay = 2 }: SendMessageParams) {
+export async function sendWhatsApp({ target, message, demo, delay = 2 }: SendMessageParams) {
+  if (demo) return { success: false, reason: 'demo' }
   const token = process.env.FONNTE_TOKEN
   if (!token) {
     console.warn('[Fonnte] FONNTE_TOKEN tidak ditemukan, skip notifikasi')
@@ -131,8 +133,9 @@ export async function notifikasiJamaahHewan(params: {
   namaWorkspace: string
   baseUrl: string
   adaDokumentasi: boolean
+  demo: boolean
 }) {
-  const { jamaahList, kodeResi, kodePublik, status, namaWorkspace, baseUrl, adaDokumentasi } = params
+  const { jamaahList, kodeResi, kodePublik, status, namaWorkspace, baseUrl, adaDokumentasi, demo } = params
 
   const results: Array<{ jamaah: string; success: boolean; [key: string]: unknown }> = []
 
@@ -146,6 +149,7 @@ export async function notifikasiJamaahHewan(params: {
     const result = await sendWhatsApp({
       target: jamaah.no_hp,
       message,
+      demo,
       delay: 3, // 3 detik jeda antar pesan
     })
 

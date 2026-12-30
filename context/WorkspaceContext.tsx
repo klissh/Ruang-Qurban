@@ -13,6 +13,7 @@ export interface WorkspaceContextValue {
   role:          Role
   roleName:      string   // ← nama custom role, misal "panitia", "kurir", "Super Admin"
   permissions:   WorkspacePermissions
+  isDemo:        boolean
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null)

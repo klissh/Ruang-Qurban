@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
 import { getCachedActivePeriode, requireMember } from '@/lib/access'
+import BannerDemo from '@/components/dashboard/BannerDemo'
 import Sidebar from '@/components/dashboard/Sidebar'
 import { WorkspaceProvider } from '@/context/WorkspaceContext'
 
@@ -53,14 +54,16 @@ export default async function WorkspaceLayout({
     role,
     roleName,
     permissions,
+    isDemo:        workspace.is_demo,
   }
 
   return (
     <WorkspaceProvider value={contextValue}>
+      {workspace.is_demo && <BannerDemo />}
       <div className="min-h-dvh lg:flex">
         <Sidebar
           periodeAktif={periode ? String(periode.tahun) : null}
-          lencanaPendaftaran={permissions.data_hewan === 'full' && <Suspense fallback={null}><LencanaMenunggu workspaceId={workspaceId} /></Suspense>}
+          lencanaPendaftaran={(permissions.data_hewan === 'full' || workspace.is_demo) && <Suspense fallback={null}><LencanaMenunggu workspaceId={workspaceId} /></Suspense>}
         />
         <main className="min-w-0 flex-1">
           {/* Ruang bawah di HP supaya kartu terakhir tidak tertutup navigasi */}

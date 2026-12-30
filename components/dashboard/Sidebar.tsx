@@ -10,11 +10,10 @@ import { useWorkspace } from '@/context/WorkspaceContext'
 import ThemeToggle from '@/components/ui/ThemeToggle'
 import { menuUntuk, type MenuItem } from './menu'
 
-async function keluar() {
+export async function keluar(tujuan: '/' | '/login') {
   await createClient().auth.signOut()
   // Sengaja muat ulang penuh supaya tidak ada data masjid yang tersisa di memori
-  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-  window.location.href = '/login'
+  window.location.href = tujuan
 }
 
 function Logo({ className }: { className: string }) {
@@ -27,22 +26,23 @@ function Logo({ className }: { className: string }) {
 }
 
 function TombolKeluar() {
+  const { isDemo } = useWorkspace()
   return (
-    <button type="button" onClick={keluar}
+    <button type="button" onClick={() => keluar(isDemo ? '/' : '/login')}
       className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-sm font-medium text-gagal hover:bg-gagal-soft">
       <LogOut size={18} aria-hidden />
-      Keluar
+      {isDemo ? 'Keluar Demo' : 'Keluar'}
     </button>
   )
 }
 
 /** Navigasi dashboard: sidebar di layar lebar, header dan tab bawah di HP. */
 export default function Sidebar({ periodeAktif, lencanaPendaftaran }: { periodeAktif: string | null; lencanaPendaftaran: React.ReactNode }) {
-  const { role, roleName, namaUser, namaWorkspace, slug, permissions } = useWorkspace()
+  const { role, roleName, namaUser, namaWorkspace, slug, permissions, isDemo } = useWorkspace()
   const pathname = usePathname()
   const laci = useRef<HTMLDialogElement>(null)
 
-  const grup = menuUntuk(role, permissions)
+  const grup = menuUntuk(role, permissions, isDemo)
   const tab = grup.flatMap((g) => g.items).filter((i) => i.labelPendek)
   const grupLaci = grup
     .map((g) => ({ ...g, items: g.items.filter((i) => !i.labelPendek) }))
@@ -90,7 +90,7 @@ export default function Sidebar({ periodeAktif, lencanaPendaftaran }: { periodeA
         <div className="flex items-center gap-3 px-4 pb-4 pt-5">
           <Logo className="h-10 w-10" />
           <div className="min-w-0">
-            <p className="truncate text-sm font-extrabold text-heading">{namaWorkspace || 'Portal Qurban'}</p>
+            <p className="truncate text-sm font-extrabold text-heading">{namaWorkspace || 'Ruang Qurban'}</p>
             <p className="truncate text-xs text-muted">{namaUser}</p>
             <p className="truncate text-xs font-semibold text-primary-text">{roleName}</p>
           </div>
@@ -105,7 +105,7 @@ export default function Sidebar({ periodeAktif, lencanaPendaftaran }: { periodeA
       {/* HP dan tablet */}
       <header className="sticky top-0 z-30 flex h-14 items-center gap-2.5 border-b border-line bg-surface pl-4 pr-1.5 lg:hidden">
         <Logo className="h-8 w-8" />
-        <p className="min-w-0 truncate text-sm font-extrabold text-heading">{namaWorkspace || 'Portal Qurban'}</p>
+        <p className="min-w-0 truncate text-sm font-extrabold text-heading">{namaWorkspace || 'Ruang Qurban'}</p>
         {periodeAktif && (
           <span className="flex-shrink-0 rounded-full border border-primary-line bg-primary-soft px-2 py-0.5 text-xs font-bold text-primary-text">
             <span className="sr-only">Periode aktif </span>{periodeAktif}

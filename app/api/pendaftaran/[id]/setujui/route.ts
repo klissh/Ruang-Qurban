@@ -34,10 +34,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!data) return gagalDiproses(access, id)
 
   const jamaah = data as Hasil
-  const kirim = body.kirim_wa && !!process.env.FONNTE_TOKEN
+  const kirim = body.kirim_wa && !!process.env.FONNTE_TOKEN && !access.workspace.is_demo
   if (kirim) {
     after(() => sendWhatsApp({
       target: jamaah.no_hp,
+      demo: access.workspace.is_demo,
       message: buildPesanDisetujui({
         namaJamaah: jamaah.nama_lengkap,
         kodeResi: jamaah.kode_resi,

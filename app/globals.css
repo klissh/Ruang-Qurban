@@ -170,8 +170,3 @@ html [data-sonner-toaster] {
 @media print {
   body { background: white; color: black; }
 }
-
-/* Header tracking: tombol masuk disembunyikan di layar sangat sempit */
-@media (max-width:360px) {
-  .tracking-auth { display:none !important; }
-}

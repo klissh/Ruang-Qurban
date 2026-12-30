@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { dbErrorResponse, pesanZod, requireApiAccess } from '@/lib/access'
-import { KOLOM_PENDAFTARAN } from '@/lib/daftar'
+import { bolehLihatPendaftaran, KOLOM_PENDAFTARAN } from '@/lib/daftar'
 import { fetchAllRows } from '@/lib/fetchAllRows'
 
 const schema = z.object({ status: z.enum(['MENUNGGU', 'DISETUJUI', 'DITOLAK'], 'Status tidak dikenal') })
 
 // GET: antrean pendaftaran online periode aktif, disaring per status
 export async function GET(request: NextRequest) {
-  const { access, response } = await requireApiAccess('data_hewan')
+  const { access, response } = await requireApiAccess('anggota')
   if (response) return response
+  if (!bolehLihatPendaftaran(access)) return NextResponse.json({ error: 'Anda tidak punya akses untuk tindakan ini' }, { status: 403 })
   const filter = schema.safeParse({ status: request.nextUrl.searchParams.get('status') ?? 'MENUNGGU' })
   if (!filter.success) return NextResponse.json({ error: pesanZod(filter.error) }, { status: 400 })
   const { supabase, workspaceId } = access

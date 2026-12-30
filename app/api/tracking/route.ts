@@ -38,7 +38,7 @@ async function cariResi(raw: string) {
   // Cari hewan berdasarkan kode_publik (bukan kode_resi, untuk keamanan)
   const hewan = dataOrThrow(await supabase
     .from('hewan')
-    .select('id, kode_resi, jenis_hewan, status, url_dokumentasi, id_workspace')
+    .select('id, kode_resi, jenis_hewan, status, url_dokumentasi, id_workspace, periode_id')
     .eq('kode_publik', raw)
     .is('deleted_at', null)
     .maybeSingle())
@@ -64,19 +64,18 @@ async function cariResi(raw: string) {
       .select('nama')
       .eq('id', hewan.id_workspace)
       .maybeSingle(),
-    // Periode aktif workspace ini (untuk scope stats)
+    // Periode hewan ini, bukan periode aktif: kode tahun lalu menampilkan angka tahun lalu
     supabase
       .from('periode_qurban')
       .select('id, tahun, nama_event')
-      .eq('id_workspace', hewan.id_workspace)
-      .eq('status', 'aktif')
+      .eq('id', hewan.periode_id)
       .maybeSingle(),
   ])
   const jamaah = dataOrThrow(jamaahRes)
   const workspace = dataOrThrow(workspaceRes)
   const periode = dataOrThrow(periodeRes)
 
-  // Hitung total hewan + jamaah di workspace (periode aktif)
+  // Hitung total hewan + jamaah pada periode hewan ini
   let workspaceStats = { totalSapi: 0, totalKambing: 0, totalJamaah: 0, labelPeriode: '' }
   if (periode) {
     // Dihitung di database: tidak terkena batas 1.000 baris dan tidak mengirim satu baris pun

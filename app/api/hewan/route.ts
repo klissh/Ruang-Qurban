@@ -136,6 +136,7 @@ export async function PATCH(request: NextRequest) {
         status: status_baru,
         namaWorkspace: access.workspace.nama,
         baseUrl: process.env.NEXT_PUBLIC_BASE_URL ?? request.nextUrl.origin,
+        demo: access.workspace.is_demo,
         adaDokumentasi: !!(url_dokumentasi === undefined ? hewan.url_dokumentasi : url_dokumentasi),
       }))
     }

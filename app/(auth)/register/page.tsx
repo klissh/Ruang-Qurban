@@ -1,83 +1,30 @@
-'use client'
+import Link from 'next/link'
+import { Building2, ChevronRight, User } from 'lucide-react'
+import KerangkaAuth, { TAUTAN } from '@/components/auth/KerangkaAuth'
 
-import { useRouter } from 'next/navigation'
-import { Moon, Building2, User } from 'lucide-react'
-
-const BG = 'var(--canvas)'
+const PILIHAN = [
+  { href: '/register/workspace', ikon: Building2, judul: 'Daftarkan Masjid', isi: 'Saya pengurus dan masjid saya belum memakai Ruang Qurban.' },
+  { href: '/register/member', ikon: User, judul: 'Bergabung sebagai Panitia', isi: 'Masjid saya sudah terdaftar. Pengurus akan menambahkan saya.' },
+]
 
 export default function RegisterPage() {
-  const router = useRouter()
-
   return (
-    <div
-      className="min-h-screen flex items-center justify-center p-6"
-      style={{ background: BG }}
-    >
-
-      <div className="w-full max-w-[420px] relative z-10">
-
-        {/* Logo */}
-        <div className="text-center mb-10">
-          <div className="inline-flex relative mb-5">
-            <div className="w-[74px] h-[74px] rounded-3xl flex items-center justify-center" style={{ background: '#ffffff', boxShadow: 'var(--shadow-kartu)', padding: '10px' }}>
-              <img src="/logo.png" alt="Ruang Qurban" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-            </div>
-          </div>
-          <h1 className="text-2xl font-extrabold tracking-tight" style={{ color: 'var(--heading)', letterSpacing: '-0.5px' }}>
-            Daftar ke Portal Qurban
-          </h1>
-          <p className="text-sm mt-2" style={{ color: 'var(--muted)' }}>
-            Pilih jenis pendaftaran Anda
-          </p>
-        </div>
-
-        {/* Card */}
-        <div className="rounded-3xl p-8 space-y-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-modal)' }}>
-
-          {/* Opsi Buat Workspace */}
-          <button
-            onClick={() => router.push('/register/workspace')}
-            className="w-full rounded-2xl p-5 text-left transition-all group"
-            style={{ background: 'var(--primary-soft)', border: '1px solid var(--primary-line)', cursor: 'pointer' }}
-          >
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0" style={{ background: 'var(--primary-soft)', border: '1px solid var(--primary-line)' }}>
-                <Building2 size={22} color="var(--primary-text)" />
-              </div>
-              <div>
-                <p className="font-bold text-sm" style={{ color: 'var(--heading)' }}>Buat Workspace Masjid</p>
-                <p className="text-xs mt-0.5" style={{ color: 'var(--muted)' }}>
-                  Saya administrator — buat workspace baru untuk masjid saya
-                </p>
-              </div>
-            </div>
-          </button>
-
-          {/* Opsi Daftar Biasa */}
-          <button
-            onClick={() => router.push('/register/member')}
-            className="w-full rounded-2xl p-5 text-left transition-all"
-            style={{ background: 'var(--surface)', border: '1px solid var(--border)', cursor: 'pointer' }}
-          >
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0" style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}>
-                <User size={22} color="var(--muted)" />
-              </div>
-              <div>
-                <p className="font-bold text-sm" style={{ color: 'var(--heading)' }}>Daftar sebagai Anggota</p>
-                <p className="text-xs mt-0.5" style={{ color: 'var(--muted)' }}>
-                  Saya panitia — Super Admin akan menambahkan saya ke workspace
-                </p>
-              </div>
-            </div>
-          </button>
-        </div>
-
-        <p className="text-center text-sm mt-6" style={{ color: 'var(--muted)' }}>
-          Sudah punya akun?{' '}
-          <a href="/login" className="font-semibold" style={{ color: 'var(--primary-text)' }}>Masuk</a>
-        </p>
-      </div>
-    </div>
+    <KerangkaAuth judul="Daftar ke Ruang Qurban" keterangan="Pilih yang sesuai dengan Anda"
+      kaki={<p>Sudah punya akun? <Link href="/login" className={TAUTAN}>Masuk</Link></p>}>
+      <ul className="space-y-3">
+        {PILIHAN.map(({ href, ikon: Ikon, judul, isi }) => (
+          <li key={href}>
+            <Link href={href} className="flex items-center gap-3.5 rounded-xl border border-line-strong p-4 hover:border-primary-line hover:bg-primary-soft">
+              <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary-text"><Ikon size={20} aria-hidden /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-bold text-heading">{judul}</span>
+                <span className="mt-0.5 block text-sm text-body">{isi}</span>
+              </span>
+              <ChevronRight size={18} aria-hidden className="flex-shrink-0 text-muted" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </KerangkaAuth>
   )
 }

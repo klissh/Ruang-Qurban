@@ -1,12 +1,15 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { periksaSandi, SandiBaru } from '@/components/auth/IsianSandi'
+import KerangkaAuth, { Galat, TAUTAN } from '@/components/auth/KerangkaAuth'
+import { TOMBOL } from '@/components/ui/gaya'
+import { Isian } from '@/components/ui/kontrol'
+import { pesanDaftar, simpanVerifikasi } from '@/lib/auth'
+import { PESAN_INTERNET_PUTUS, PESAN_LAYANAN_OFFLINE } from '@/lib/errors'
 import { createClient } from '@/lib/supabase/client'
-import { PESAN_LAYANAN_OFFLINE } from '@/lib/errors'
-import { Building2, Mail, Lock, User, Hash, Eye, EyeOff } from 'lucide-react'
-
-const BG = 'var(--canvas)'
 
 function slugify(text: string) {
   return text
@@ -17,267 +20,89 @@ function slugify(text: string) {
     .slice(0, 40)
 }
 
-type HasilSlug = 'available' | 'taken' | 'offline'
-
+type HasilSlug = 'tersedia' | 'terpakai' | 'layanan_mati' | 'internet_putus'
 async function cekSlug(slug: string): Promise<HasilSlug> {
   try {
     const res = await fetch(`/api/check-slug?slug=${encodeURIComponent(slug)}`)
-    if (!res.ok) return 'offline'
-    return (await res.json()).available ? 'available' : 'taken'
-  } catch { return 'offline' }
+    if (!res.ok) return 'layanan_mati'
+    return (await res.json()).available ? 'tersedia' : 'terpakai'
+  } catch {
+    return 'internet_putus'
+  }
 }
 
 export default function RegisterWorkspacePage() {
-  const router   = useRouter()
-  const supabase = createClient()
-  const [form, setForm] = useState({
-    nama: '', email: '', password: '', confirmPassword: '', namaWorkspace: '', slug: '',
-  })
-  const [showPw, setShowPw]           = useState(false)
-  const [showConfirm, setShowConfirm] = useState(false)
-  const [loading, setLoading]         = useState(false)
-  const [error, setError]             = useState('')
-  const [slugManual, setSlugManual]   = useState(false)
-  const [hasilSlug, setHasilSlug]     = useState<{ slug: string; hasil: HasilSlug } | null>(null)
-  const slugStatus = !form.slug ? 'idle' : hasilSlug?.slug === form.slug ? hasilSlug.hasil : 'checking'
-
-  function set(field: string, value: string) {
-    setForm((f) => ({ ...f, [field]: value }))
-  }
-
-  function handleNamaWorkspace(val: string) {
-    setForm((f) => ({ ...f, namaWorkspace: val, slug: slugManual ? f.slug : slugify(val) }))
-  }
+  const router = useRouter()
+  const [form, setForm] = useState({ nama: '', email: '', sandi: '', ulang: '', masjid: '', slug: '' })
+  const [slugManual, setSlugManual] = useState(false)
+  const [hasilSlug, setHasilSlug] = useState<{ slug: string; hasil: HasilSlug } | null>(null)
+  const [memuat, setMemuat] = useState(false)
+  const [error, setError] = useState('')
+  const isi = (kolom: keyof typeof form) => (nilai: string) => setForm((f) => ({ ...f, [kolom]: nilai }))
+  const statusSlug = hasilSlug?.slug === form.slug ? hasilSlug.hasil : 'memeriksa'
 
   useEffect(() => {
-    const slug = form.slug
+    const { slug } = form
     if (!slug) return
     const timer = setTimeout(async () => setHasilSlug({ slug, hasil: await cekSlug(slug) }), 600)
     return () => clearTimeout(timer)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- hanya perubahan slug yang perlu diperiksa
   }, [form.slug])
 
-  async function handleDaftar() {
-    if (!form.nama || !form.email || !form.password || !form.confirmPassword || !form.namaWorkspace || !form.slug) {
-      setError('Semua field wajib diisi'); return
-    }
-    if (form.password.length < 6) {
-      setError('Password minimal 6 karakter'); return
-    }
-    if (form.password !== form.confirmPassword) {
-      setError('Konfirmasi password tidak cocok'); return
-    }
-    if (!/^[a-z0-9-]+$/.test(form.slug)) {
-      setError('Slug hanya boleh huruf kecil, angka, dan tanda hubung'); return
-    }
-
+  async function daftar(e: React.FormEvent) {
+    e.preventDefault()
+    const nama = form.nama.trim(), email = form.email.trim(), masjid = form.masjid.trim(), { slug } = form
+    const salah = !nama || !email || !masjid || !slug ? 'Lengkapi semua isian dulu' : periksaSandi(form.sandi, form.ulang)
+    if (salah) { setError(salah); return }
     setError('')
-    setLoading(true)
+    setMemuat(true)
 
-    const hasil = await cekSlug(form.slug)
-    if (hasil !== 'available') {
-      setError(hasil === 'offline'
-        ? PESAN_LAYANAN_OFFLINE
-        : `Slug "${form.slug}" sudah dipakai workspace lain. Gunakan nama masjid yang berbeda.`)
-      setLoading(false); return
+    const hasil = await cekSlug(slug)
+    if (hasil !== 'tersedia') {
+      setError(hasil === 'internet_putus' ? PESAN_INTERNET_PUTUS : hasil === 'layanan_mati' ? PESAN_LAYANAN_OFFLINE
+        : `Alamat "${slug}" sudah dipakai masjid lain. Ubah alamatnya sedikit.`)
+      setMemuat(false)
+      return
     }
 
-    const { error: signUpError } = await supabase.auth.signUp({
-      email: form.email,
-      password: form.password,
+    const { error: gagal } = await createClient().auth.signUp({
+      email,
+      password: form.sandi,
       options: {
         emailRedirectTo: `${window.location.origin}/auth/callback`,
-        data: {
-          nama_lengkap: form.nama,
-          is_workspace_creator: true,
-          pending_workspace_name: form.namaWorkspace,
-          pending_workspace_slug: form.slug,
-        },
+        data: { nama_lengkap: nama, is_workspace_creator: true, pending_workspace_name: masjid, pending_workspace_slug: slug },
       },
     })
-
-    if (signUpError) {
-      console.error('SignUp error:', JSON.stringify(signUpError))
-      const msg    = typeof signUpError.message === 'string' ? signUpError.message.toLowerCase() : ''
-      const code   = (signUpError.code ?? '').toLowerCase()
-      const status = signUpError.status ?? 0
-      const name   = (signUpError.name ?? '').toLowerCase()
-
-      if (status === 500 || name.includes('retryfetch') || name.includes('retryable') || msg === '{}') {
-        setError('Layanan email konfirmasi sedang bermasalah. Kemungkinan email Anda sudah pernah terdaftar — coba klik "Sudah punya akun" dan masuk, atau coba lagi beberapa menit kemudian.')
-      } else if (code.includes('user_already') || code.includes('email_exists') || msg.includes('already registered') || msg.includes('already exists') || msg.includes('user already')) {
-        setError('Email ini sudah terdaftar. Silakan masuk atau gunakan email lain.')
-      } else if (code.includes('email_not_confirmed') || msg.includes('not confirmed')) {
-        setError('Email belum dikonfirmasi. Cek kotak masuk Anda.')
-      } else if (code.includes('signup_disabled') || msg.includes('signup')) {
-        setError('Pendaftaran akun baru sedang dinonaktifkan.')
-      } else if (status === 429 || code.includes('rate') || msg.includes('rate limit') || msg.includes('too many')) {
-        setError('Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi.')
-      } else if (msg.includes('invalid email') || (msg.includes('email') && !msg.includes('confirm'))) {
-        setError('Format email tidak valid.')
-      } else if (msg.includes('password') || msg.includes('weak') || status === 422) {
-        setError('Password terlalu lemah atau format tidak valid. Gunakan minimal 6 karakter.')
-      } else {
-        const rawMsg = signUpError.message || code || `status ${status}`
-        setError(rawMsg && rawMsg !== '{}'
-          ? `Gagal membuat akun: ${rawMsg}`
-          : 'Terjadi kesalahan tak terduga. Coba lagi atau hubungi admin.')
-      }
-      setLoading(false); return
+    if (gagal) {
+      setError(pesanDaftar(gagal))
+      setMemuat(false)
+      return
     }
-
+    simpanVerifikasi({ email, dikirimPada: Date.now() })
     router.push('/verify-email')
   }
 
-  const inputBase: React.CSSProperties = {
-    width: '100%', background: 'var(--surface)',
-    border: '1px solid var(--border)', color: 'var(--heading)',
-    borderRadius: 12, padding: '11px 42px 11px 42px', fontSize: 13.5, outline: 'none',
-  }
-  const inputNoRightPad: React.CSSProperties = { ...inputBase, padding: '11px 14px 11px 42px' }
-
   return (
-    <div className="min-h-screen flex items-center justify-center p-6" style={{ background: BG }}>
-
-      <div className="w-full max-w-[420px] relative z-10">
-        {/* Logo */}
-        <div className="text-center mb-8">
-          <div className="inline-flex mb-4">
-            <div className="w-16 h-16 rounded-2xl flex items-center justify-center" style={{ background: '#ffffff', boxShadow: 'var(--shadow-kartu)', padding: '8px' }}>
-              <img src="/logo.png" alt="Ruang Qurban" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-            </div>
-          </div>
-          <h1 className="text-xl font-extrabold" style={{ color: 'var(--heading)', letterSpacing: '-0.5px' }}>Buat Workspace Masjid</h1>
-          <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>Anda akan menjadi Super Admin workspace ini</p>
+    <KerangkaAuth judul="Daftarkan Masjid" keterangan="Anda menjadi Super Admin dan bisa menambahkan panitia lain sesudahnya."
+      kaki={<p><Link href="/register" className={TAUTAN}>Kembali</Link> atau <Link href="/login" className={TAUTAN}>masuk dengan akun yang ada</Link></p>}>
+      <form onSubmit={daftar} noValidate className="space-y-4">
+        <Galat>{error}</Galat>
+        <Isian label="Nama Masjid" autoComplete="organization" required maxLength={255} value={form.masjid}
+          onChange={(e) => { const masjid = e.target.value; setForm((f) => ({ ...f, masjid, slug: slugManual ? f.slug : slugify(masjid) })) }} />
+        <div>
+          <Isian label="Alamat Halaman Masjid" autoCapitalize="none" autoComplete="off" spellCheck={false} required value={form.slug}
+            petunjuk={`Huruf kecil, angka, dan tanda hubung. Pendaftaran online nanti di /daftar/${form.slug || 'nama-masjid'}`}
+            onChange={(e) => { setSlugManual(true); isi('slug')(slugify(e.target.value)) }} />
+          <p role="status" className={`mt-1 text-xs font-semibold ${statusSlug === 'tersedia' ? 'text-primary-text' : statusSlug === 'terpakai' ? 'text-gagal' : 'text-muted'}`}>
+            {form.slug && { memeriksa: 'Memeriksa ketersediaan...', tersedia: 'Alamat tersedia', terpakai: 'Alamat sudah dipakai masjid lain',
+              layanan_mati: 'Ketersediaan belum bisa diperiksa', internet_putus: 'Ketersediaan belum bisa diperiksa' }[statusSlug]}
+          </p>
         </div>
-
-        {/* Card */}
-        <div className="rounded-3xl p-7 space-y-4" style={{ background: 'var(--surface)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-modal)' }}>
-
-          {error && (
-            <div className="text-sm rounded-xl px-4 py-3" style={{ background: 'var(--gagal-soft)', border: '1px solid var(--gagal-line)', color: 'var(--gagal)' }}>
-              {error}
-            </div>
-          )}
-
-          {/* Nama */}
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-widest mb-2" style={{ color: 'var(--muted)' }}>Nama Lengkap</label>
-            <div className="relative">
-              <User size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--muted)' }} />
-              <input type="text" value={form.nama} onChange={(e) => set('nama', e.target.value)}
-                placeholder="Ahmad Fauzi" style={inputNoRightPad} />
-            </div>
-          </div>
-
-          {/* Email */}
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-widest mb-2" style={{ color: 'var(--muted)' }}>Email</label>
-            <div className="relative">
-              <Mail size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--muted)' }} />
-              <input type="email" value={form.email} onChange={(e) => set('email', e.target.value)}
-                placeholder="admin@masjid.com" style={inputNoRightPad} />
-            </div>
-          </div>
-
-          {/* Password */}
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-widest mb-2" style={{ color: 'var(--muted)' }}>Password</label>
-            <div className="relative">
-              <Lock size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--muted)' }} />
-              <input type={showPw ? 'text' : 'password'} value={form.password}
-                onChange={(e) => set('password', e.target.value)}
-                placeholder="Min. 6 karakter" style={inputBase} />
-              <button type="button" onClick={() => setShowPw((v) => !v)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2"
-                style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: 'var(--muted)', display: 'flex' }}>
-                {showPw ? <EyeOff size={14} /> : <Eye size={14} />}
-              </button>
-            </div>
-          </div>
-
-          {/* Konfirmasi Password */}
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-widest mb-2" style={{ color: 'var(--muted)' }}>Konfirmasi Password</label>
-            <div className="relative">
-              <Lock size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--muted)' }} />
-              <input type={showConfirm ? 'text' : 'password'} value={form.confirmPassword}
-                onChange={(e) => set('confirmPassword', e.target.value)}
-                placeholder="Ulangi password"
-                style={{
-                  ...inputBase,
-                  borderColor: form.confirmPassword
-                    ? form.confirmPassword === form.password ? 'var(--primary-line)' : 'var(--gagal-line)'
-                    : 'var(--border)',
-                }} />
-              <button type="button" onClick={() => setShowConfirm((v) => !v)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2"
-                style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, color: 'var(--muted)', display: 'flex' }}>
-                {showConfirm ? <EyeOff size={14} /> : <Eye size={14} />}
-              </button>
-            </div>
-            {form.confirmPassword && form.confirmPassword !== form.password && (
-              <p style={{ fontSize: 11.5, marginTop: 5, color: 'var(--gagal)', fontWeight: 500 }}>Password tidak cocok</p>
-            )}
-            {form.confirmPassword && form.confirmPassword === form.password && (
-              <p style={{ fontSize: 11.5, marginTop: 5, color: 'var(--primary-text)', fontWeight: 500 }}>✓ Password cocok</p>
-            )}
-          </div>
-
-          {/* Nama Workspace */}
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-widest mb-2" style={{ color: 'var(--muted)' }}>Nama Masjid / Workspace</label>
-            <div className="relative">
-              <Building2 size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--muted)' }} />
-              <input type="text" value={form.namaWorkspace}
-                onChange={(e) => handleNamaWorkspace(e.target.value)}
-                placeholder="Masjid Al-Ikhlas" style={inputNoRightPad} />
-            </div>
-          </div>
-
-          {/* Slug */}
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-widest mb-2" style={{ color: 'var(--muted)' }}>
-              Slug Workspace
-              <span className="ml-2 font-normal normal-case" style={{ color: 'var(--muted)', fontSize: 10 }}>
-                (dipakai di URL: /w/<strong>{form.slug || 'nama-masjid'}</strong>)
-              </span>
-            </label>
-            <div className="relative">
-              <Hash size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--muted)' }} />
-              <input type="text" value={form.slug}
-                onChange={(e) => { setSlugManual(true); setForm((f) => ({ ...f, slug: slugify(e.target.value) })) }}
-                placeholder="masjid-al-ikhlas"
-                style={{
-                  ...inputNoRightPad,
-                  borderColor: slugStatus === 'taken' ? 'var(--gagal-line)' : slugStatus === 'available' ? 'var(--primary-line)' : 'var(--border)',
-                }} />
-            </div>
-            {form.slug && (
-              <p style={{ fontSize: 11.5, marginTop: 6, fontWeight: 600,
-                color: slugStatus === 'taken' ? 'var(--gagal)' : slugStatus === 'available' ? 'var(--primary-text)' : 'var(--muted)' }}>
-                {slugStatus === 'checking'  && '⏳ Memeriksa ketersediaan...'}
-                {slugStatus === 'available' && '✓ Slug tersedia — URL: /w/' + form.slug}
-                {slugStatus === 'taken'     && '✗ Slug sudah dipakai workspace lain'}
-                {slugStatus === 'offline'   && 'Ketersediaan slug belum bisa diperiksa'}
-                {slugStatus === 'idle'      && '/w/' + form.slug}
-              </p>
-            )}
-          </div>
-
-          <button
-            onClick={handleDaftar}
-            disabled={loading || slugStatus === 'taken'}
-            className="w-full rounded-2xl py-3.5 text-sm font-bold text-white transition-all disabled:opacity-60 mt-2"
-            style={{ background: loading || slugStatus === 'taken' ? 'var(--disabled)' : 'var(--primary-solid)' }}
-          >
-            {loading ? 'Membuat Workspace...' : 'Buat Workspace & Daftar'}
-          </button>
-        </div>
-
-        <p className="text-center text-xs mt-5" style={{ color: 'var(--muted)' }}>
-          <a href="/register" style={{ color: 'var(--primary-text)' }}>Kembali</a> · <a href="/login" style={{ color: 'var(--primary-text)' }}>Sudah punya akun</a>
-        </p>
-      </div>
-    </div>
+        <Isian label="Nama Lengkap Anda" autoComplete="name" required maxLength={255} value={form.nama} onChange={(e) => isi('nama')(e.target.value)} />
+        <Isian label="Email" type="email" autoComplete="email" inputMode="email" required value={form.email} onChange={(e) => isi('email')(e.target.value)} />
+        <SandiBaru sandi={form.sandi} ulang={form.ulang} onSandi={isi('sandi')} onUlang={isi('ulang')} />
+        <button type="submit" disabled={memuat || statusSlug === 'terpakai'} className={`${TOMBOL.utama} w-full`}>{memuat ? 'Mendaftarkan...' : 'Daftarkan Masjid'}</button>
+      </form>
+    </KerangkaAuth>
   )
 }

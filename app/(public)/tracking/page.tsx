@@ -1,12 +1,15 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef, Suspense } from 'react'
+import Image from 'next/image'
+import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { STATUS_ORDER } from '@/types'
 import { STATUS_CONFIG, STATUS_ANTAR_CONFIG } from '@/lib/statusLabels'
 import type { StatusHewan, JenisHewan, StatusAntar } from '@/types'
+import { pesanError } from '@/lib/errors'
 import { idGoogleDrive } from '@/lib/utils'
-import { Moon, Search, Beef, PawPrint, Check, Video, AlertCircle, Loader2, Truck, Clock, Download, Users, Maximize2, Minimize2 } from 'lucide-react'
+import { Search, Beef, PawPrint, Check, Video, AlertCircle, Loader2, Truck, Clock, Download, Users, Maximize2, Minimize2 } from 'lucide-react'
 
 interface TrackingData {
   kode_resi: string
@@ -61,6 +64,9 @@ interface StepItem {
   palette: Palette
   icon?: React.ReactNode
 }
+
+/** Hewan di workspace demo, lihat supabase/seed_demo.sql */
+const KODE_CONTOH = 'DEMO-2026'
 
 const DONE_PALETTE: Palette = STATUS_CONFIG.SELESAI
 const UPCOMING_PALETTE: Palette = { color: 'var(--muted)', bg: 'var(--surface)', border: 'var(--border)', dot: 'var(--muted)' }
@@ -166,8 +172,8 @@ function TrackingPageContent() {
           return next
         })
       }
-    } catch {
-      setError('Koneksi gagal. Periksa internet Anda.')
+    } catch (e) {
+      setError(pesanError(e, 'Terjadi kesalahan. Coba lagi.'))
       setActiveCode('')
     } finally {
       setLoading(false)
@@ -233,20 +239,14 @@ function TrackingPageContent() {
         borderBottom: '1px solid var(--border)',
       }}>
         <div style={{ maxWidth: 780, margin: '0 auto', padding: '14px 20px', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <div style={{
-            width: 38, height: 38, borderRadius: 12,
-            background: '#ffffff',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-            boxShadow: 'var(--shadow-kartu)',
-            padding: 5,
-          }}>
-            <img src="/logo.png" alt="Ruang Qurban" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
-          </div>
+          <Link href="/" className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl border border-line bg-white p-1.5">
+            <Image src="/logo.png" alt="Ruang Qurban, ke halaman depan" width={44} height={44} className="h-full w-full object-contain" />
+          </Link>
           <div style={{ minWidth: 0, overflow: 'hidden' }}>
             <h1 style={{ fontWeight: 800, fontSize: 15, color: 'var(--heading)', margin: 0, letterSpacing: '-0.2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              Portal Tracking Qurban
+              Ruang Qurban
             </h1>
-            <p style={{ fontSize: 12, color: 'var(--muted)', margin: '2px 0 0' }}>Cek status hewan qurban Anda</p>
+            <p style={{ fontSize: 12, color: 'var(--muted)', margin: '2px 0 0' }}>Lacak hewan qurban Anda</p>
           </div>
 
           {/* Spacer */}
@@ -258,7 +258,7 @@ function TrackingPageContent() {
               href="/login"
               style={{
                 display: 'flex', alignItems: 'center', gap: 6,
-                padding: '7px 14px', borderRadius: 10,
+                padding: '0 14px', minHeight: 44, borderRadius: 10,
                 background: 'var(--surface)',
                 border: '1px solid var(--border)',
                 color: 'var(--body)',
@@ -273,7 +273,7 @@ function TrackingPageContent() {
               href="/register"
               style={{
                 display: 'flex', alignItems: 'center', gap: 6,
-                padding: '7px 14px', borderRadius: 10,
+                padding: '0 14px', minHeight: 44, borderRadius: 10,
                 background: 'var(--primary-solid)',
                 border: 'none',
                 color: 'white',
@@ -291,22 +291,25 @@ function TrackingPageContent() {
 
         {/* Search card */}
         <div style={{ ...G.card, padding: 24, marginBottom: 20, maxWidth: 560, margin: '0 auto 20px' }}>
-          <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--body)', marginBottom: 12 }}>
+          <form onSubmit={(e) => { e.preventDefault(); handleSearch() }}>
+          <label htmlFor="kode-lacak" style={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--body)', marginBottom: 12 }}>
             Masukkan Kode Resi Qurban Anda
           </label>
           <div style={{ display: 'flex', gap: 10 }}>
             <div style={{ position: 'relative', flex: 1 }}>
               <Search size={15} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--muted)', pointerEvents: 'none' }} />
               <input
+                id="kode-lacak"
                 type="text"
+                autoComplete="off"
+                enterKeyHint="search"
                 value={kode}
                 onChange={(e) => setKode(formatKodePublikInput(e.target.value))}
-                onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
                 placeholder="Contoh: X7KQ-2M9R"
                 maxLength={9}
                 style={{
                   width: '100%', background: 'var(--surface)',
-                  border: '1px solid var(--border)', color: 'var(--heading)',
+                  border: '1px solid var(--border-strong)', color: 'var(--heading)',
                   borderRadius: 12, padding: '12px 14px 12px 44px',
                   fontSize: 14, fontFamily: 'ui-monospace,monospace',
                   letterSpacing: '0.05em', outline: 'none', textTransform: 'uppercase',
@@ -314,7 +317,7 @@ function TrackingPageContent() {
               />
             </div>
             <button
-              onClick={() => handleSearch()}
+              type="submit"
               disabled={loading || !kode.trim()}
               style={{
                 padding: '12px 20px',
@@ -330,6 +333,11 @@ function TrackingPageContent() {
               Cek
             </button>
           </div>
+          </form>
+          <button type="button" onClick={() => { setKode(KODE_CONTOH); handleSearch(KODE_CONTOH) }} disabled={loading}
+            className="mt-1.5 inline-flex min-h-11 cursor-pointer items-center text-sm font-semibold text-primary-text underline disabled:opacity-60">
+            Coba kode contoh: {KODE_CONTOH}
+          </button>
 
           {savedCodes.length > 0 && (
             <div style={{ marginTop: 16 }}>
@@ -358,28 +366,28 @@ function TrackingPageContent() {
                   >
                     {/* Tombol kode — klik langsung cek */}
                     <button
+                      type="button"
                       onClick={() => { setKode(code); handleSearch(code) }}
                       style={{
                         flex: 1, minWidth: 0,
                         display: 'flex', alignItems: 'center', gap: 6,
-                        padding: '9px 10px',
+                        padding: '0 6px 0 10px', minHeight: 44,
                         background: 'none', border: 'none',
                         color: 'var(--primary-text)', fontSize: 12, fontWeight: 700,
                         cursor: 'pointer',
                         fontFamily: 'ui-monospace,monospace',
-                        letterSpacing: '0.06em',
                         whiteSpace: 'nowrap',
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                       }}
                     >
-                      <Clock size={10} style={{ flexShrink: 0, opacity: 0.6 }} />
                       {code}
                     </button>
                     {/* Separator tipis */}
                     <div style={{ width: 1, background: 'var(--primary-soft)', margin: '7px 0' }} />
                     {/* Tombol hapus */}
                     <button
+                      type="button"
                       onClick={() => setSavedCodes(prev => {
                         const next = prev.filter(c => c !== code)
                         try { localStorage.setItem('rq_saved_codes', JSON.stringify(next)) } catch {}
@@ -387,13 +395,13 @@ function TrackingPageContent() {
                       })}
                       style={{
                         display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        width: 30, flexShrink: 0,
+                        width: 44, flexShrink: 0,
                         background: 'none', border: 'none',
                         color: 'var(--muted)',
                         fontSize: 17, lineHeight: 1,
                         cursor: 'pointer', padding: 0,
                       }}
-                      title="Hapus"
+                      aria-label={`Hapus ${code} dari riwayat`}
                     >
                       ×
                     </button>
@@ -404,7 +412,7 @@ function TrackingPageContent() {
           )}
 
           {error && (
-            <div style={{
+            <div role="alert" style={{
               marginTop: 12, padding: '10px 14px',
               background: 'var(--gagal-soft)', border: '1px solid var(--gagal-line)',
               borderRadius: 10, fontSize: 13, color: 'var(--gagal)',
@@ -541,7 +549,7 @@ function TrackingPageContent() {
                         target="_blank"
                         rel="noopener noreferrer"
                         style={{
-                          display: 'flex', alignItems: 'center', gap: 5, padding: '5px 10px',
+                          display: 'flex', alignItems: 'center', gap: 5, padding: '0 12px', minHeight: 44,
                           background: 'var(--primary-soft)', border: '1px solid var(--primary-line)',
                           borderRadius: 7, color: 'var(--primary-text)', fontSize: 11, fontWeight: 700, textDecoration: 'none',
                         }}
@@ -573,7 +581,7 @@ function TrackingPageContent() {
                         className="sm:hidden"
                         style={{
                           position: 'absolute', bottom: 8, right: 8,
-                          width: 30, height: 30, borderRadius: 8,
+                          width: 44, height: 44, borderRadius: 8,
                           background: 'var(--overlay)', border: '1px solid var(--border-strong)',
                           color: 'var(--body)', cursor: 'pointer',
                           display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -588,7 +596,7 @@ function TrackingPageContent() {
                         aria-label="Kecilkan video"
                         style={{
                           position: 'absolute', top: 12, right: 12, zIndex: 10,
-                          width: 38, height: 38, borderRadius: 10,
+                          width: 44, height: 44, borderRadius: 10,
                           background: 'var(--overlay)', border: '1px solid var(--border-strong)',
                           color: 'var(--heading)', cursor: 'pointer',
                           display: 'flex', alignItems: 'center', justifyContent: 'center',

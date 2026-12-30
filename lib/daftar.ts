@@ -28,6 +28,9 @@ export async function bacaInfoDaftar(slug: string): Promise<{ info: InfoDaftar; 
   return { info: { ...publik, periode_aktif: !!periode }, workspaceId: id, periodeId: periode?.id ?? null }
 }
 
+/** Antrean berisi data pribadi dan pembayaran, jadi mode lihat saja tidak cukup. Di demo isinya data contoh. */
+export const bolehLihatPendaftaran = ({ permissions, workspace }: Access) => permissions.data_hewan === 'full' || workspace.is_demo
+
 /** Kolom antrean yang ditampilkan di dashboard. */
 export const KOLOM_PENDAFTARAN =
   'id, kode_pendaftaran, jenis_pilihan, nama_lengkap, atas_nama, no_hp, alamat_lengkap, metode_ambil, catatan_khusus, nominal_transfer, bukti_bayar_path, status, alasan_tolak, diproses_nama, diproses_pada, created_at'

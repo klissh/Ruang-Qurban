@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { layananOffline, parseBody, requireApiAccess } from '@/lib/access'
+import { dbErrorResponse, parseBody, requireApiAccess } from '@/lib/access'
 
 const schema = z.object({ periode_id: z.uuid() })
 
@@ -13,7 +13,7 @@ export async function POST(request: NextRequest) {
 
   const { error } = await access.supabase.rpc('buka_kembali_arsip', { p_periode_id: body.periode_id })
 
-  if (error) return error.code ? NextResponse.json({ error: error.message }, { status: 400 }) : layananOffline()
+  if (error) return dbErrorResponse(error, 'Gagal membuka kembali arsip')
 
   return NextResponse.json({ success: true })
 }

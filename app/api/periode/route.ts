@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { dbErrorResponse, layananOffline, parseBody, requireApiAccess } from '@/lib/access'
+import { dbErrorResponse, parseBody, requireApiAccess } from '@/lib/access'
 
 const schema = z.object({
   tahun: z.number('Tahun tidak valid').int().min(2020, 'Tahun tidak valid').max(2100, 'Tahun tidak valid'),
@@ -36,9 +36,8 @@ export async function POST(request: NextRequest) {
   })
 
   if (error) {
-    if (!error.code) return layananOffline()
-    const pesan = error.code === '23505' ? `Periode tahun ${body.tahun} sudah ada` : error.message
-    return NextResponse.json({ error: pesan }, { status: 400 })
+    if (error.code === '23505') return NextResponse.json({ error: `Periode tahun ${body.tahun} sudah ada` }, { status: 400 })
+    return dbErrorResponse(error, 'Gagal membuat periode baru')
   }
 
   // Ambil data periode yang baru dibuat

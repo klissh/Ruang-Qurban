@@ -10,7 +10,7 @@ export interface MenuItem {
   labelPendek?: string // ada = tampil sebagai tab di navigasi bawah HP
   icon: LucideIcon
   izin: PermissionKey | 'super_admin'
-  penuh?: boolean // mode lihat saja tidak cukup
+  penuh?: boolean // mode lihat saja tidak cukup, kecuali di demo
 }
 
 const MENU: { judul: string; items: MenuItem[] }[] = [
@@ -32,9 +32,9 @@ const MENU: { judul: string; items: MenuItem[] }[] = [
 ]
 
 /** Kelompok menu yang boleh dilihat anggota ini; kelompok kosong tidak ikut. */
-export function menuUntuk(role: Role, permissions: WorkspacePermissions) {
+export function menuUntuk(role: Role, permissions: WorkspacePermissions, isDemo: boolean) {
   return MENU
     .map((g) => ({ ...g, items: g.items.filter(({ izin, penuh }) =>
-      izin === 'super_admin' ? role === 'SUPER_ADMIN' : penuh ? permissions[izin] === 'full' : permissions[izin] !== 'none') }))
+      izin === 'super_admin' ? role === 'SUPER_ADMIN' : penuh && !isDemo ? permissions[izin] === 'full' : permissions[izin] !== 'none') }))
     .filter((g) => g.items.length > 0)
 }

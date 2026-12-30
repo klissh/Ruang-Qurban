@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { dataOrThrow, getCachedActivePeriode, requirePageAccess } from '@/lib/access'
-import { KOLOM_PENDAFTARAN } from '@/lib/daftar'
+import { bolehLihatPendaftaran, KOLOM_PENDAFTARAN } from '@/lib/daftar'
 import { fetchAllRows } from '@/lib/fetchAllRows'
 import { FASE_SEMBELIH } from '@/lib/lapangan'
 import { getMaxJamaah } from '@/lib/utils'
@@ -9,9 +9,9 @@ import type { PendaftaranMasuk, PengaturanDaftar } from '@/types'
 import PendaftaranClient from './PendaftaranClient'
 
 export default async function PendaftaranPage() {
-  const { supabase, workspace, workspaceId, permissions, isSuperAdmin } = await requirePageAccess('data_hewan')
-  // Berisi data pribadi dan pembayaran yang belum diperiksa: mode lihat saja tidak cukup
-  if (permissions.data_hewan !== 'full') redirect(`/w/${workspace.slug}`)
+  const access = await requirePageAccess('data_hewan')
+  const { supabase, workspace, workspaceId, isSuperAdmin } = access
+  if (!bolehLihatPendaftaran(access)) redirect(`/w/${workspace.slug}`)
 
   const periode = dataOrThrow(await getCachedActivePeriode(workspaceId))
   if (!periode) return <TanpaPeriode judul="Pendaftaran Masuk" slug={workspace.slug} bisaBuat={isSuperAdmin} />

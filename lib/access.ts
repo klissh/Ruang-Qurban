@@ -20,7 +20,7 @@ export interface Access {
   isSuperAdmin: boolean
   permissions: WorkspacePermissions
   workspaceId: string
-  workspace: { nama: string; slug: string; created_at: string }
+  workspace: { nama: string; slug: string; created_at: string; is_demo: boolean }
 }
 
 type Sesi =
@@ -45,14 +45,15 @@ export const loadSesi = cache(async (): Promise<Sesi> => {
 
   const profile = dataOrThrow(await supabase
     .from('profiles')
-    .select('nama_lengkap, role, id_workspace, workspace_roles(nama, permissions), workspaces(nama, slug, created_at)')
+    .select('nama_lengkap, role, id_workspace, workspace_roles(nama, permissions), workspaces(nama, slug, created_at, is_demo)')
     .eq('id', user.id)
     .maybeSingle())
 
   // Relasi many-to-one: PostgREST mengembalikan objek, tetapi tipe bawaannya array
   const workspace = profile?.workspaces as unknown as Access['workspace'] | null
   const customRole = profile?.workspace_roles as unknown as { nama: string; permissions: Record<string, unknown> } | null
-  if (!profile?.id_workspace || !workspace) return { status: 'tanpa_workspace' }
+  // Pengunjung anonim yang belum terpasang ke demo bukan calon panitia, jadi tidak diarahkan ke /waiting
+  if (!profile?.id_workspace || !workspace) return { status: user.is_anonymous ? 'tamu' : 'tanpa_workspace' }
 
   const role = profile.role as Role
   return {
@@ -139,11 +140,17 @@ export function pesanZod(error: z.ZodError): string {
   return path.length ? `${path.join('.')}: ${message}` : `Data tidak valid: ${message}`
 }
 
+/** Pesan RAISE EXCEPTION buatan kita aman ditampilkan; pesan bawaan PostgreSQL (nama tabel, constraint) tidak. */
+export function pesanDb({ code, message }: DbError, cadangan: string): string {
+  return (code === 'P0001' || code === '23514') && !/violates|constraint/i.test(message) ? message : cadangan
+}
+
 /** Ubah error query menjadi respons: tanpa kode berarti DB tidak terjangkau. */
 export function dbErrorResponse(error: DbError, pesan: string) {
   console.error('[db]', error.code, error.message)
   if (!error.code) return layananOffline()
   if (error.code === '42501') return tolak('Anda tidak punya akses untuk tindakan ini', 403)
-  if (error.code === '23514') return tolak(`${pesan}: ${error.message}`, 409)
+  if (error.code === '23514') return tolak(`${pesan}: ${pesanDb(error, 'data tidak sesuai aturan')}`, 409)
+  if (error.code === 'P0001') return tolak(pesanDb(error, pesan), 400)
   return tolak(pesan, 500)
 }
