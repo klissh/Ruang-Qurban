@@ -13,6 +13,7 @@ import { JENIS_PILIHAN } from '@/types'
 
 export const dynamic = 'force-dynamic'
 
+const PESAN_KAMBING = 'Pendaftaran kambing hanya untuk 1 nama pengqurban (1 ekor per formulir).'
 type Konteks = { params: Promise<{ slug: string }> }
 const tolak = (error: string, status: number) => NextResponse.json({ error }, { status })
 
@@ -54,7 +55,7 @@ const schema = z.object({
 })
   .refine((d) => d.metode_ambil !== 'DIANTAR' || (d.alamat_lengkap?.length ?? 0) >= 5, { path: ['alamat_lengkap'], message: 'Alamat minimal 5 karakter bila daging diantar' })
   .refine((d) => d.daftar_pengqurban.length <= MAKS_NAMA[d.jenis_pilihan], {
-    path: ['daftar_pengqurban'], error: (i) => `Maksimal ${MAKS_NAMA[(i.input as { jenis_pilihan: keyof typeof MAKS_NAMA }).jenis_pilihan]} nama untuk pilihan ini`,
+    path: ['daftar_pengqurban'], error: (i) => (i.input as { jenis_pilihan: string }).jenis_pilihan === 'KAMBING' ? PESAN_KAMBING : 'Maksimal 7 nama untuk pilihan ini',
   })
 
 // GET: info pendaftaran satu masjid untuk halaman publik
@@ -79,7 +80,7 @@ export async function POST(request: NextRequest, { params }: Konteks) {
   if (form.get('situs_web')) return tolak('Formulir tidak dapat diproses', 400)
 
   const isian = schema.safeParse(Object.fromEntries([...form].filter(([, v]) => typeof v === 'string')))
-  if (!isian.success) return tolak(pesanZod(isian.error), 400)
+  if (!isian.success) return tolak(isian.error.issues[0].message === PESAN_KAMBING ? PESAN_KAMBING : pesanZod(isian.error), 400)
 
   const { daftar_pengqurban: orang, sudah_transfer, ...data } = isian.data
   const nama = orang.map((o) => o.atas_nama)

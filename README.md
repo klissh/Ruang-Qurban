@@ -24,7 +24,7 @@ The landing page has a one-click demo. It signs the visitor in as an anonymous S
 
 | Area | What it does |
 | --- | --- |
-| Registration | Public form at `/daftar/[slug]` for one person or a group: up to 7 names for a cow, up to 5 goats. Families can upload a transfer receipt or register first and pay later. The treasurer approves or rejects each entry, and an approved group always stays together on one cow. |
+| Registration | Public form at `/daftar/[slug]` for one person or a group: up to 7 names for a cow, one name for a goat. Families can upload a transfer receipt or register first and pay later. The treasurer approves or rejects each entry, and an approved group always stays together on one cow. |
 | Registration settings | Each mosque turns packages on or off and sets its own prices, bank account, meat portions, schedule, and up to 3 WhatsApp contacts. A shared cow is priced per person. An entrusted animal is a flat fee per animal, however many names it carries. |
 | Special requests | Families pick from the mosque's own list (legs, tail, boneless) for each name, never free text. Each part has a quota per animal. Requests over the quota wait in a first-come queue, and the committee can fill them with spare parts from other shared cows, never from entrusted ones. |
 | Payments | Amount due, amount paid, status, and who verified it. Unpaid balances are not hidden by someone else's overpayment. |
@@ -82,11 +82,12 @@ Decisions worth reading in the code:
 | `015_penomoran_dan_kuota_permintaan` | Reuse of the lowest free animal number, request catalog, per-animal quotas and the surplus queue |
 | `016_porsi_per_paket` | Meat share shown for each package |
 | `017_unified_tracking_code_dan_keamanan` | One code for the receipt and tracking, cryptographic code generator, and the lockout for code guessing |
+| `018_penyatuan_kode_lacak_penuh` | Every approval keeps the receipt code as the animal code, also for an empty cow that already exists |
 
 ### Tracking security
 
 - New codes look like `XXXX-XXXX-XXXX`: 12 characters from a 30-character alphabet, drawn from a cryptographic generator (about 59 bits). Older `XXXX-XXXX` and `DFT-XXXX-XXXX` codes keep working.
-- An animal that belongs to a single registration uses the code from its receipt. A shared cow has its own code, so one family never sees another family's code.
+- An animal takes the code from the receipt of its first registration. Families who join that cow later keep their own code, which opens the same cow. The tracking answer never contains the animal's stored code, so one family never sees another family's code.
 - 15 wrong codes in 10 minutes lock an IP address out for 15 minutes. The counter lives in Postgres and stores only a keyed hash of the address.
 - Every unknown code gets the same answer. Responses carry no phone number, address, payment, rejection reason, QR token, or internal id, and are never cached or indexed.
 

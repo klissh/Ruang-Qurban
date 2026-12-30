@@ -123,16 +123,22 @@ export async function PATCH(request: NextRequest) {
   if (status_baru === 'SEDANG_DISEMBELIH' || status_baru === 'SELESAI') {
     const { data: jamaahList } = await supabase
       .from('jamaah')
-      .select('nama_lengkap, no_hp')
+      .select('id, nama_lengkap, no_hp')
       .eq('id_hewan', id_hewan)
       .is('deleted_at', null)
 
-    if (jamaahList) {
+    if (jamaahList?.length) {
+      // Kode sapi patungan milik keluarga pertama, jadi tiap keluarga dikirimi kodenya sendiri.
+      // Service role: petugas status tidak berizin membaca pendaftaran
+      const { data: daftar, error: daftarError } = await createServiceClient().from('pendaftaran_masuk')
+        .select('kode_pendaftaran, id_jamaah_hasil_list').eq('id_workspace', workspaceId).overlaps('id_jamaah_hasil_list', jamaahList.map((j) => j.id))
+      const kodeLacak = (id: string) => daftar?.find((d) => d.id_jamaah_hasil_list.includes(id))?.kode_pendaftaran ?? hewan.kode_publik
       // after(): Vercel menunggu pengiriman selesai walau respons sudah dikirim
-      after(() => notifikasiJamaahHewan({
-        jamaahList: jamaahList as { nama_lengkap: string; no_hp: string | null }[],
+      // Pencarian kode gagal: lebih baik tidak mengirim daripada mengirim kode keluarga lain
+      if (daftarError) console.error('[pendaftaran_masuk] WA status tidak dikirim', daftarError.code, daftarError.message)
+      else after(() => notifikasiJamaahHewan({
+        jamaahList: jamaahList.map((j) => ({ nama_lengkap: j.nama_lengkap, no_hp: j.no_hp, kodeLacak: kodeLacak(j.id) })),
         kodeResi: hewan.kode_resi,
-        kodePublik: hewan.kode_publik,
         status: status_baru,
         namaWorkspace: access.workspace.nama,
         baseUrl: process.env.NEXT_PUBLIC_BASE_URL ?? request.nextUrl.origin,

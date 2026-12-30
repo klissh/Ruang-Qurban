@@ -221,7 +221,7 @@ function ModalSetujui({ d, pengaturan, slot, onClose, onSelesai }: {
         {statusBayar === 'LUNAS' && total !== null && (nominal ?? 0) < total && <TombolSesuai onClick={() => setNominal(total)} />}
         <label htmlFor="kirim-wa" className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-semibold text-body">
           <input id="kirim-wa" type="checkbox" checked={kirimWa} onChange={(e) => setKirimWa(e.target.checked)} className="h-5 w-5 flex-shrink-0 accent-(--primary-solid)" />
-          Kirim WhatsApp konfirmasi berisi kode tracking
+          Kirim WhatsApp konfirmasi berisi kode lacak
         </label>
       </div>
     </Modal>

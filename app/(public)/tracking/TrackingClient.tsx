@@ -423,17 +423,16 @@ export default function TrackingClient() {
 
             {result.dari_kode_pendaftaran && (
               <section aria-label="Hasil pendaftaran" className="mx-auto w-full max-w-[560px] rounded-2xl border border-primary-line bg-primary-soft p-4 text-base text-primary-text">
-                <p className="font-bold">Alhamdulillah, pendaftaran Anda sudah disetujui.</p>
-                <p className="mt-1 text-sm">Kode lacak Anda <span className="whitespace-nowrap font-mono font-bold">{result.dari_kode_pendaftaran}</span>{result.kode_publik !== result.dari_kode_pendaftaran && <>. Kode hewan <span className="whitespace-nowrap font-mono font-bold">{result.kode_publik}</span></>}.</p>
+                <p className="font-bold">Alhamdulillah, pendaftaran Anda sudah disetujui — terdaftar di <span className="whitespace-nowrap">{daftarHewan.map((h) => h.kode_resi).join(', ')}</span>.</p>
                 {daftarHewan.length > 1 && (
                   <div role="group" aria-label="Pilih hewan yang dilihat" className="mt-3">
                     <p className="text-sm font-semibold">Ada {daftarHewan.length} ekor. Ketuk untuk melihat masing-masing:</p>
                     <div className="mt-2 grid gap-2 sm:grid-cols-2">
                       {daftarHewan.map((h, i) => (
-                        <button key={h.kode_publik} type="button" aria-pressed={pilihan === i} onClick={() => setPilihan(i)}
+                        <button key={h.kode_resi} type="button" aria-pressed={pilihan === i} onClick={() => setPilihan(i)}
                           className={`min-h-12 cursor-pointer rounded-xl border px-3 py-2 text-left text-sm ${pilihan === i ? 'border-(--primary-solid) bg-primary-solid text-white' : 'border-line-strong bg-surface text-body'}`}>
                           <span className="block break-words font-bold">{h.jamaah.map((j) => j.nama_lengkap).join(', ') || h.kode_resi}</span>
-                          <span className="font-mono">{h.kode_publik}</span> · {STATUS_CONFIG[h.status].labelShort}
+                          <span className="font-mono">{h.kode_resi}</span> · {STATUS_CONFIG[h.status].labelShort}
                         </button>
                       ))}
                     </div>
@@ -446,7 +445,7 @@ export default function TrackingClient() {
             <div style={{ ...G.card, padding: 24, maxWidth: 560, margin: '0 auto', width: '100%' }}>
               <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
                 <div>
-                  <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.8px', margin: 0 }}>Kode Hewan</p>
+                  <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.8px', margin: 0 }}>Nomor Hewan</p>
                   <p style={{ fontFamily: 'ui-monospace,monospace', fontWeight: 800, fontSize: 26, color: 'var(--heading)', margin: '6px 0 8px', letterSpacing: '-0.5px' }}>
                     {result.kode_resi}
                   </p>

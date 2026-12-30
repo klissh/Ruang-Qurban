@@ -54,7 +54,7 @@ export function galatTransfer(nominal: number | null, total: number | null): str
 }
 
 /** Nama terbanyak dalam satu pendaftaran. Kambing: satu nama satu ekor. */
-export const MAKS_NAMA: Record<JenisPilihan, number> = { SAPI_A: 7, SAPI_B: 7, KAMBING: 5 }
+export const MAKS_NAMA: Record<JenisPilihan, number> = { SAPI_A: 7, SAPI_B: 7, KAMBING: 1 }
 
 type Harga = Pick<PengaturanDaftar, 'harga_sapi_a' | 'harga_sapi_b' | 'harga_kambing'>
 export const hargaPilihan = (p: Harga, jenis: JenisPilihan): number | null =>

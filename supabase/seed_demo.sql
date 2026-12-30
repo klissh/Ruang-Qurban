@@ -1,7 +1,7 @@
 -- ============================================================
 -- DATA CONTOH: Masjid Al-Ikhlas (Demo)
 -- ============================================================
--- Jalankan setelah migrasi 017. Boleh dijalankan ulang kapan saja untuk mengembalikan demo ke awal.
+-- Jalankan setelah migrasi 018. Boleh dijalankan ulang kapan saja untuk mengembalikan demo ke awal.
 -- Seluruh nama, alamat, dan nomor di sini karangan. Awalan 0800-0000 dipakai supaya tidak menghubungi siapa pun.
 -- Hanya workspace demo yang disentuh; data masjid lain tidak pernah dibaca maupun diubah.
 -- ============================================================

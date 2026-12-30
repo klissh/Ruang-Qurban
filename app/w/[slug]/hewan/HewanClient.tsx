@@ -108,7 +108,7 @@ interface Props {
   hewanList: Hewan[]
   jamaahList: Jamaah[]
   permintaan: Record<string, PermintaanTampil[]>
-  kodePendaftar: Record<string, string> // id jamaah ke kode di Tanda Terimanya
+  kodePendaftar: Record<string, string> // id jamaah ke kode di Tanda Terimanya, hanya untuk pencarian
   jumlahCadangan: number
   aturan: AturanPermintaan
   workspaceId: string
@@ -547,6 +547,10 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
                 {terbuka && (
                   <div id={`jamaah-${h.id}`} className="rounded-b-2xl border-t border-line bg-surface-2 p-3">
                     <div className="mb-3 flex flex-wrap gap-2">
+                      <button type="button" onClick={() => copyKode(h.kode_publik)} className={`${TOMBOL.sekunder} px-3`}>
+                        <Copy size={16} aria-hidden /><span className="sr-only">Salin kode lacak</span>
+                        <span className="font-mono">{h.kode_publik}</span>
+                      </button>
                       {bisaUbah && jList.length < maks && (
                         <button type="button" className={`${TOMBOL.sekunder} px-3`}
                           onClick={() => { setSelectedHewan(h); setTambahKeHewanForm(EMPTY_JAMAAH); setModal('tambahKeHewan') }}>
@@ -559,10 +563,6 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
                           <ArrowRightLeft size={16} aria-hidden /> Tukar Nomor
                         </button>
                       )}
-                      <button type="button" onClick={() => copyKode(h.kode_publik)} className={`${TOMBOL.sekunder} px-3`}>
-                        <Copy size={16} aria-hidden /><span className="sr-only">Salin kode lacak</span>
-                        <span className="font-mono">{h.kode_publik}</span>
-                      </button>
                       {bisaUbah && (
                         <button type="button" onClick={() => { setSelectedHewan(h); setModal('hapusHewan') }} className={`${TOMBOL.bahayaLembut} px-3 sm:ml-auto`}>
                           <Trash2 size={16} aria-hidden /> Hapus Hewan
@@ -581,11 +581,6 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
                             {j.no_hp && <p className="mt-1 flex items-center gap-1.5 text-xs text-muted"><Phone size={12} aria-hidden className="flex-shrink-0" /> {j.no_hp}</p>}
                             {j.alamat_lengkap && <p className="mt-0.5 flex items-start gap-1.5 text-xs text-muted"><MapPin size={12} aria-hidden className="mt-0.5 flex-shrink-0" /> <span className="line-clamp-2">{j.alamat_lengkap}</span></p>}
                             {j.metode_ambil !== 'DIANTAR' && <p className="mt-1 text-xs font-semibold text-primary-text">{METODE_AMBIL[j.metode_ambil].label}</p>}
-                            {kodePendaftar[j.id] && kodePendaftar[j.id] !== h.kode_publik && (
-                              <button type="button" onClick={() => copyKode(kodePendaftar[j.id])} className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-left text-xs text-muted">
-                                <Copy size={12} aria-hidden className="flex-shrink-0" /> <span><span className="sr-only">Salin </span>Kode pendaftar <span className="whitespace-nowrap font-mono font-semibold text-body">{kodePendaftar[j.id]}</span></span>
-                              </button>
-                            )}
                             <LencanaPermintaan daftar={permintaan[j.id]} />
                             {j.catatan_khusus && <p className="mt-1 break-words text-xs font-semibold text-(--proses)">Catatan: {j.catatan_khusus}</p>}
                           </div>

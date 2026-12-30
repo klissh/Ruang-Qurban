@@ -12,7 +12,7 @@ import type { HewanLacak, JenisHewan, StatusDaftar } from '@/types'
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
-const KOLOM_HEWAN = 'id, kode_publik, kode_resi, jenis_hewan, status, url_dokumentasi, id_workspace, periode_id'
+const KOLOM_HEWAN = 'id, kode_resi, jenis_hewan, status, url_dokumentasi, id_workspace, periode_id'
 interface BarisHewan extends Omit<HewanLacak, 'jamaah'> { id: string; jenis_hewan: JenisHewan; id_workspace: string; periode_id: string }
 
 export async function GET(request: NextRequest) {
@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/** null = kode tidak ada. No. HP, alamat, pembayaran, dan alasan penolakan tidak pernah ikut dibaca di sini. */
+/** null = kode tidak ada. Kode hewan tidak dikembalikan, karena di sapi patungan itu kode keluarga lain. No. HP, alamat, pembayaran, dan alasan penolakan tidak pernah ikut dibaca di sini. */
 async function cari(kode: string) {
   // Service role digunakan di sini secara intentional: endpoint ini publik (tidak ada
   // sesi user) dan anon sengaja tidak punya akses tabel apa pun.
@@ -138,7 +138,7 @@ async function susunTracking(hewan: BarisHewan[]) {
   }
 
   const semua: HewanLacak[] = hewan.map((h) => ({
-    kode_publik: h.kode_publik, kode_resi: h.kode_resi, status: h.status, url_dokumentasi: h.url_dokumentasi,
+    kode_resi: h.kode_resi, status: h.status, url_dokumentasi: h.url_dokumentasi,
     jamaah: jamaah.flatMap(({ id_hewan, ...j }) => id_hewan === h.id ? [j] : []),
   }))
   return { semua, utama: { ...semua[0], jenis_hewan, nama_workspace: workspace?.nama ?? '', workspace_stats: workspaceStats } }

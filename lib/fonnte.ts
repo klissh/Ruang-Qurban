@@ -134,16 +134,15 @@ Semoga ibadah qurban Anda diterima oleh Allah SWT.`
 // ============================================================
 
 export async function notifikasiJamaahHewan(params: {
-  jamaahList: Array<{ nama_lengkap: string; no_hp: string | null }>
+  jamaahList: Array<{ nama_lengkap: string; no_hp: string | null; kodeLacak: string }>
   kodeResi: string
-  kodePublik: string
   status: 'SEDANG_DISEMBELIH' | 'SELESAI'
   namaWorkspace: string
   baseUrl: string
   adaDokumentasi: boolean
   demo: boolean
 }) {
-  const { jamaahList, kodeResi, kodePublik, status, namaWorkspace, baseUrl, adaDokumentasi, demo } = params
+  const { jamaahList, kodeResi, status, namaWorkspace, baseUrl, adaDokumentasi, demo } = params
 
   const results: Array<{ jamaah: string; success: boolean; [key: string]: unknown }> = []
 
@@ -151,8 +150,8 @@ export async function notifikasiJamaahHewan(params: {
     if (!jamaah.no_hp) continue
 
     const message = status === 'SEDANG_DISEMBELIH'
-      ? buildPesanDisembelih({ namaJamaah: jamaah.nama_lengkap, kodeResi, namaWorkspace, kodePublik, baseUrl })
-      : buildPesanSelesai({ namaJamaah: jamaah.nama_lengkap, kodeResi, namaWorkspace, kodePublik, baseUrl, adaDokumentasi })
+      ? buildPesanDisembelih({ namaJamaah: jamaah.nama_lengkap, kodeResi, namaWorkspace, kodePublik: jamaah.kodeLacak, baseUrl })
+      : buildPesanSelesai({ namaJamaah: jamaah.nama_lengkap, kodeResi, namaWorkspace, kodePublik: jamaah.kodeLacak, baseUrl, adaDokumentasi })
 
     const result = await sendWhatsApp({
       target: jamaah.no_hp,

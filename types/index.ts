@@ -186,7 +186,7 @@ export interface InfoDaftar extends PengaturanDaftar {
 }
 
 /** Satu hewan di halaman tracking publik. Tidak memuat no. HP, alamat, pembayaran, dan id internal. */
-export interface HewanLacak extends Pick<Hewan, 'kode_publik' | 'kode_resi' | 'status'> {
+export interface HewanLacak extends Pick<Hewan, 'kode_resi' | 'status'> {
   url_dokumentasi: string | null
   jamaah: (Pick<Jamaah, 'nama_lengkap' | 'atas_nama' | 'kode_jamaah'> & {
     status_antar: StatusAntar; diantar_oleh: string | null; keterangan_gagal: string | null

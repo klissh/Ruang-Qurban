@@ -2,10 +2,10 @@
 
 import { useEffect, useRef } from 'react'
 import Link from 'next/link'
-import { CheckCircle2, Copy, MessageCircle, Search } from 'lucide-react'
+import { CheckCircle2, Copy, Hourglass, MessageCircle, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { salin } from '@/components/ui/kontrol'
-import { KARTU, LENCANA, TOMBOL } from '@/components/ui/gaya'
+import { KARTU, TOMBOL } from '@/components/ui/gaya'
 import { tautanWa } from '@/lib/lapangan'
 import { isiNyata, jatahDaging, nomorRekening, rupiah } from '@/lib/pendaftaran'
 import type { Pengajuan } from '@/lib/permintaan'
@@ -56,17 +56,24 @@ export function KartuRekening({ info }: { info: InfoDaftar }) {
   )
 }
 
-/** Permintaan satu orang dengan status jujurnya. Pilihan tanpa kuota tidak perlu mengantre, jadi tanpa status. */
+/** Permintaan satu orang sebagai tag kecil. Arti tag Antre dijelaskan sekali oleh KeteranganAntre. */
 export function DaftarPengajuan({ nama, isi }: { nama: string; isi: Pengajuan[] }) {
   if (isi.length === 0) return null
   return (
-    <ul aria-label={`Permintaan ${nama}`} className="mt-1 flex flex-wrap gap-1.5">
+    <ul aria-label={`Permintaan ${nama}`} className="mt-1 flex flex-wrap gap-1">
       {isi.map((p) => (
-        <li key={p.kode} className={`${LENCANA} max-w-full whitespace-normal! ${p.tunggu ? 'border-(--proses-line) bg-(--proses-soft) text-(--proses)' : 'border-primary-line bg-primary-soft text-primary-text'}`}>
-          {p.label}{p.berkuota && (p.tunggu ? ': Daftar Tunggu · belum tentu dapat' : ': Pengajuan')}
+        <li key={p.kode} className={`inline-flex max-w-full items-center gap-1 break-words rounded-md border px-1.5 py-0.5 text-xs font-semibold ${p.tunggu ? 'border-(--proses-line) bg-(--proses-soft) text-(--proses)' : 'border-primary-line bg-primary-soft text-primary-text'}`}>
+          {p.tunggu && <Hourglass size={12} aria-hidden className="flex-shrink-0" />}{p.label}{p.tunggu && ' (Antre)'}
         </li>
       ))}
     </ul>
+  )
+}
+
+export function KeteranganAntre({ permintaan }: { permintaan: Pengajuan[][] }) {
+  if (!permintaan.flat().some((p) => p.tunggu)) return null
+  return (
+    <p className="mt-2 text-sm text-body">Tanda <Hourglass size={14} aria-hidden className="inline align-[-2px] text-(--proses)" /> Antre berarti melebihi jatah 1 sapi — masuk Daftar Tunggu dan belum tentu dapat bila stok masjid habis.</p>
   )
 }
 
@@ -111,6 +118,7 @@ Total tagihan: ${biaya}`
               </li>
             ))}
           </ol></dd>
+          <dd><KeteranganAntre permintaan={hasil.permintaan} /></dd>
           {hasil.permintaan.flat().some((p) => p.berkuota) && <dd className="mt-2 text-sm text-muted">Permintaan bagian adalah pengajuan, bukan jaminan pasti dapat. Pembagiannya mengikuti urutan persetujuan panitia.</dd>}
         </div>
       </dl>
