@@ -17,6 +17,8 @@ const kelompokSchema = z.object({
     nama_lengkap:   z.string().trim().max(255),
     no_hp:          z.string().trim().max(20, 'No. HP maksimal 20 karakter').nullish(),
     alamat_lengkap: z.string().trim().max(1000).nullish(),
+    metode_ambil:   z.enum(['DIANTAR', 'AMBIL_SENDIRI', 'DISEDEKAHKAN']).optional(),
+    catatan_khusus: z.string().trim().max(500, 'Permintaan khusus maksimal 500 karakter').nullish(),
   })).max(7, 'Maksimal 7 orang per sapi'),
 }).refine((k) => k.tipe !== 'KAMBING' || k.jamaahList.length <= 1, 'Kambing hanya untuk 1 orang')
 
@@ -146,6 +148,8 @@ export async function POST(request: NextRequest) {
         nama_lengkap:   j.nama_lengkap,
         no_hp:          j.no_hp || null,
         alamat_lengkap: j.alamat_lengkap || null,
+        metode_ambil:   j.metode_ambil ?? 'DIANTAR',
+        catatan_khusus: j.catatan_khusus || null,
       }))
 
     const baseTime = Date.now()
@@ -165,8 +169,10 @@ export async function POST(request: NextRequest) {
     }
 
     if (jamaahFailed) {
-      await supabase.from('jamaah').delete().eq('id_hewan', hewan.id)
-      await supabase.from('hewan').delete().eq('id', hewan.id)
+      // Hapus permanen hanya untuk Super Admin (RLS), jadi kelompok yang batal dihapus biasa
+      const deleted_at = new Date().toISOString()
+      await supabase.from('jamaah').update({ deleted_at }).eq('id_hewan', hewan.id)
+      await supabase.from('hewan').update({ deleted_at }).eq('id', hewan.id)
       errors.push(`${kode_resi} dibatalkan — semua data kelompok ini dihapus`)
       continue
     }

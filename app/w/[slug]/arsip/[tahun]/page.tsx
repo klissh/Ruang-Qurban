@@ -47,12 +47,10 @@ export default async function ArsipDetailPage({ params }: Props) {
       .range(dari, sampai)),
     fetchAllRows((dari, sampai) => supabase
       .from('jamaah')
-      .select('id, id_hewan, nama_lengkap, atas_nama, no_hp, alamat_lengkap, kode_jamaah')
+      .select('id, id_hewan, nama_lengkap, atas_nama, no_hp, alamat_lengkap, kode_jamaah, metode_ambil, catatan_khusus')
       .eq('id_workspace', workspaceId)
       .eq('periode_id', periode.id)
       .is('deleted_at', null)
-      // Satu kelompok disimpan bersamaan, jadi created_at-nya sama: kode_jamaah menjaga urutannya
-      .order('created_at')
       .order('kode_jamaah')
       .order('id')
       .range(dari, sampai)),

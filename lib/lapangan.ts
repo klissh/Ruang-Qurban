@@ -1,4 +1,4 @@
-import type { JenisHewan, StatusHewan } from '@/types'
+import type { JenisHewan, StatusHewan, StatusPenerimaan } from '@/types'
 
 // Aturan kerja lapangan yang dipakai lebih dari satu halaman. Tanpa impor runtime supaya bisa diuji langsung:
 // node --test lib/lapangan.test.mjs
@@ -26,6 +26,23 @@ export type FilterJenis = 'SEMUA' | 'SAPI-A' | 'SAPI-B' | 'KAMBING'
 
 export const cocokJenis = (h: { kode_resi: string; jenis_hewan: JenisHewan }, f: FilterJenis) =>
   f === 'SEMUA' || (f === 'KAMBING' ? h.jenis_hewan === 'KAMBING' : h.kode_resi.startsWith(f))
+
+export type FilterPenerimaan = 'SEMUA' | 'BELUM_TIBA' | 'PERLU_KONFIRMASI' | 'SALAH_ALAMAT' | 'TANPA_NAMETAG'
+interface DataPenerimaan { status: StatusHewan; status_penerimaan: StatusPenerimaan; nametag_terpasang: boolean }
+
+/** Check-in hanya untuk hewan yang belum masuk antrean sembelih. */
+export const bisaCheckIn = (s: StatusHewan) => s === 'TERDAFTAR' || s === 'SAMPAI_MASJID'
+
+export function cocokPenerimaan(h: DataPenerimaan, f: FilterPenerimaan): boolean {
+  if (f === 'SEMUA') return true
+  if (f === 'TANPA_NAMETAG') return bisaCheckIn(h.status) && h.status_penerimaan === 'TERVERIFIKASI' && !h.nametag_terpasang
+  // Hewan lama yang sudah lewat tahap ini tidak pernah di-check-in, jadi tidak ditagih
+  return h.status_penerimaan === f && (f !== 'BELUM_TIBA' || bisaCheckIn(h.status))
+}
+
+/** Nomor yang tercetak di label ("SAPI-A01-3" → 3), bukan urutan di layar: nomor bisa berlubang setelah ada yang dihapus. */
+export const nomorJamaah = (j: { kode_jamaah: string | null }, indeks: number): number =>
+  Number(j.kode_jamaah?.match(/^SAPI-.+-(\d+)$/)?.[1] ?? indeks + 1)
 
 /** Nomor HP Indonesia dalam bentuk 62xxx, dari tulisan apa pun (0812-…, +62 812…, 812…). */
 export function normalisasiHp(noHp: string): string {

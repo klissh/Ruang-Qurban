@@ -6,6 +6,7 @@ import Modal from '@/components/ui/Modal'
 import { INPUT, LABEL, TOMBOL } from '@/components/ui/gaya'
 import { Download } from 'lucide-react'
 import type { Hewan, Jamaah } from '@/types'
+import { nomorJamaah } from '@/lib/lapangan'
 
 interface KelompokData { hewan: Hewan; jamaah: Jamaah[] }
 interface Props { data: KelompokData[]; onClose: () => void; onBack?: () => void }
@@ -130,7 +131,7 @@ function SapiSheet({ hewan, jamaah, orientation }: {
               borderBottom: B, borderLeft: B, borderRight: B,
               display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <span style={{ fontFamily: 'Arial', fontWeight: 900,
-                fontSize: ptToPx(SAPI_FONT_NO), color: '#000' }}>{i + 1}</span>
+                fontSize: ptToPx(SAPI_FONT_NO), color: '#000' }}>{nomorJamaah(j, i)}</span>
             </div>
             <div style={{ flex: 1, height: rh, boxSizing: 'border-box',
               borderBottom: B, borderRight: B,
@@ -278,7 +279,7 @@ export default function PenyembelihanModal({ data, onClose, onBack }: Props) {
           pdf.rect(mx + nw, ry, cw - nw, rh)
 
           pdf.setFontSize(SAPI_FONT_NO)
-          textVCenter(pdf, String(i + 1), mx + nw / 2, ry, rh, SAPI_FONT_NO, { align: 'center' })
+          textVCenter(pdf, String(nomorJamaah(j, i)), mx + nw / 2, ry, rh, SAPI_FONT_NO, { align: 'center' })
 
           const cleanName = sanitizeName(j.nama_lengkap)
           const maxW = cw - nw - SAPI_NAME_PAD_L - SAPI_NAME_PAD_R

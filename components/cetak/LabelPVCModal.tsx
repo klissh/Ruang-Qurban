@@ -8,6 +8,8 @@ import { Printer, Download} from 'lucide-react'
 import type { Jamaah, Hewan } from '@/types'
 import { escapeHtml } from '@/lib/utils'
 import { muatTeks, PESAN_POPUP_DIBLOKIR } from '@/lib/cetak'
+import { nomorJamaah } from '@/lib/lapangan'
+import { METODE_AMBIL } from '@/lib/statusLabels'
 
 interface LabelData { hewan: Hewan; jamaah: Jamaah[] }
 interface LabelItem { hewan: Hewan; jamaah: Jamaah; nomorUrut: number }
@@ -29,6 +31,14 @@ const PAPER_SIZES = {
   Letter: { w: 215.9, h: 279.4, label: 'Letter (216 × 279 mm)' },
 } as const
 type PaperKey = keyof typeof PAPER_SIZES
+
+/** Alamat di layar dan di jendela print: huruf mengecil hanya bila tidak muat di sisa ruang label. */
+function muatkanAlamat(p: HTMLElement | null) {
+  if (!p?.parentElement) return
+  p.style.fontSize = ''
+  let huruf = parseFloat(p.ownerDocument.defaultView!.getComputedStyle(p).fontSize)
+  while (huruf > 8.5 && p.offsetHeight > p.parentElement.clientHeight) p.style.fontSize = `${huruf -= 0.5}px`
+}
 
 // ─── Label Card — putih bersih, teks mengisi ruang ───────────────────────────
 function LabelCard({ hewan, jamaah, nomorUrut, lw, lh }: {
@@ -66,19 +76,24 @@ function LabelCard({ hewan, jamaah, nomorUrut, lw, lh }: {
 
       {/* Alamat — flex-1, center vertikal agar alamat pendek tidak numpuk di atas */}
       <div className="px-[6px] pt-[2px] flex-1 overflow-hidden flex items-center">
-        <p className="text-[13.5px] leading-[1.4] text-gray-700 break-words whitespace-normal">
+        <p ref={muatkanAlamat} className="text-[13.5px] leading-[1.4] text-gray-700 break-words whitespace-normal">
           {jamaah.alamat_lengkap ?? '—'}
         </p>
       </div>
 
-      {/* Telepon — selalu di bawah */}
-      {jamaah.no_hp && (
-        <div className="px-[6px] py-[3px] border-t border-gray-300 flex-shrink-0">
-          <p className="text-[14px] font-bold text-gray-900 leading-none">
-            Telp. {jamaah.no_hp}
-          </p>
+      {jamaah.catatan_khusus && (
+        <div className="px-[6px] py-[2px] border-t border-gray-300 flex-shrink-0">
+          <p className="line-clamp-2 text-[11.5px] font-bold leading-[1.25] text-gray-900 break-words">Catatan: {jamaah.catatan_khusus}</p>
         </div>
       )}
+
+      {/* Telepon + metode ambil — selalu di bawah */}
+      <div className="flex items-center justify-between gap-2 px-[6px] py-[3px] border-t border-gray-300 flex-shrink-0">
+        <p className="text-[14px] font-bold text-gray-900 leading-none">{jamaah.no_hp && `Telp. ${jamaah.no_hp}`}</p>
+        <span className="whitespace-nowrap border border-gray-800 px-[4px] py-[2px] text-[10px] font-extrabold leading-none text-black">
+          {METODE_AMBIL[jamaah.metode_ambil].cetak}
+        </span>
+      </div>
     </div>
   )
 }
@@ -93,12 +108,12 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
 
   // 1 label per jamaah (flatMap)
   // Kambing: nomor urut = angka dari kode_resi (KMB-014 -> 14)
-  // Sapi: nomor urut = posisi jamaah dalam kelompok sapinya (1-7)
+  // Sapi: nomor urut = nomor di kode_jamaah (SAPI-A01-3 -> 3), tetap sama walau ada jamaah lain yang dihapus
   const labels: LabelItem[] = data.flatMap(({ hewan, jamaah }) =>
     jamaah.map((j, idx) => ({
       hewan,
       jamaah: j,
-      nomorUrut: hewan.jenis_hewan === 'SAPI' ? idx + 1 : extractKodeNumber(hewan.kode_resi),
+      nomorUrut: hewan.jenis_hewan === 'SAPI' ? nomorJamaah(j, idx) : extractKodeNumber(hewan.kode_resi),
     }))
   )
 
@@ -136,14 +151,19 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
           ${jamaah.atas_nama ? `<p style="font-size:10.5px;color:#6b7280;margin:2px 0 0;line-height:1.25">a/n ${escapeHtml(jamaah.atas_nama)}</p>` : ''}
         </div>
         <div style="padding:2px 6px;flex:1;overflow:hidden;display:flex;align-items:center">
-          <p style="font-size:13px;line-height:1.4;margin:0;color:#374151;word-break:break-word;white-space:normal">${escapeHtml(jamaah.alamat_lengkap ?? '—')}</p>
+          <p class="alamat" style="line-height:1.4;margin:0;color:#374151;word-break:break-word;white-space:normal">${escapeHtml(jamaah.alamat_lengkap ?? '—')}</p>
         </div>
-        ${jamaah.no_hp ? `<div style="padding:3px 6px;border-top:1px solid #d1d5db;flex-shrink:0"><p style="font-size:13.5px;font-weight:700;color:#111;margin:0;line-height:1.25">Telp. ${escapeHtml(jamaah.no_hp)}</p></div>` : ''}
+        ${jamaah.catatan_khusus ? `<div style="padding:2px 6px;border-top:1px solid #d1d5db;flex-shrink:0"><p style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:11.5px;font-weight:700;color:#111;margin:0;line-height:1.25;word-break:break-word">Catatan: ${escapeHtml(jamaah.catatan_khusus)}</p></div>` : ''}
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 6px;border-top:1px solid #d1d5db;flex-shrink:0">
+          <p style="font-size:13.5px;font-weight:700;color:#111;margin:0;line-height:1.25">${jamaah.no_hp ? `Telp. ${escapeHtml(jamaah.no_hp)}` : ''}</p>
+          <span style="white-space:nowrap;border:1px solid #1f2937;padding:2px 4px;font-size:10px;font-weight:800;line-height:1;color:#000">${METODE_AMBIL[jamaah.metode_ambil].cetak}</span>
+        </div>
       </div>`).join('')
 
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
       @page { size:${paperW}mm ${paperH}mm; margin:${marginMm}mm }
       body { margin:0 }
+      .alamat { font-size:13px }
       .grid { display:grid; grid-template-columns:repeat(${cols},${lw}mm); gap:${gapMm}mm }
     </style></head><body><div class="grid">${labelHTMLs}</div></body></html>`
   }
@@ -153,7 +173,10 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
     if (!win) { toast.error(PESAN_POPUP_DIBLOKIR, { duration: 8000 }); return }
     win.document.write(buildPrintHTML())
     win.document.close()
-    win.onload = () => win.print()
+    win.onload = () => {
+      win.document.querySelectorAll<HTMLElement>('.alamat').forEach(muatkanAlamat)
+      win.print()
+    }
   }
 
   // ── PDF (jsPDF) ───────────────────────────────────────────────────────────
@@ -213,9 +236,11 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
         //     tidak numpuk di atas dengan sisa ruang kosong di bawah).
         //     Font alamat otomatis mengecil bertahap HANYA jika ruang benar-
         //     benar tidak cukup, supaya alamat/telepon tidak pernah terpotong. ──
-        const hpH = jamaah.no_hp ? 6 : 0
+        // Baris bawah (telepon + metode ambil) selalu ada; catatan khusus tepat di atasnya
+        const hpH = 6
+        const CATATAN_H = 8
         const addrAreaTop = curY
-        const addrAreaBottom = y + lh - hpH - (jamaah.no_hp ? 1.5 : 2.5)
+        const addrAreaBottom = y + lh - hpH - 1.5 - (jamaah.catatan_khusus ? CATATAN_H : 0)
         const addrAreaHeight = Math.max(4, addrAreaBottom - addrAreaTop)
         const addrText = jamaah.alamat_lengkap ?? '—'
 
@@ -227,11 +252,26 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
           pdf.text(line, x + 2.5, addrY); addrY += alamat.tinggiBaris
         })
 
-        // ── Telepon ───────────────────────────────────────────────────────
+        // ── Catatan khusus ────────────────────────────────────────────────
+        const hpY = y + lh - 1.8
+        pdf.setDrawColor(200); pdf.line(x, hpY - 4.2, x + lw, hpY - 4.2)
+        if (jamaah.catatan_khusus) {
+          const batas = hpY - 4.2 - CATATAN_H
+          pdf.line(x, batas, x + lw, batas)
+          pdf.setFont('helvetica', 'bold'); pdf.setTextColor(0)
+          const catatan = muatTeks(pdf, `Catatan: ${jamaah.catatan_khusus}`, { lebar: lw - 5, tinggi: CATATAN_H - 0.8, maks: 9.5, min: 7.5, spasi: 0.4 })
+          catatan.baris.forEach((line, i) => pdf.text(line, x + 2.5, batas + catatan.huruf * 0.346 + 0.3 + i * catatan.tinggiBaris))
+        }
+
+        // ── Telepon + metode ambil ────────────────────────────────────────
+        pdf.setFont('helvetica', 'bold'); pdf.setTextColor(0)
+        const metode = METODE_AMBIL[jamaah.metode_ambil].cetak
+        pdf.setFontSize(8)
+        const lebarMetode = pdf.getTextWidth(metode) + 2.4
+        pdf.setDrawColor(31, 41, 55); pdf.rect(x + lw - 2 - lebarMetode, hpY - 3.2, lebarMetode, 3.9)
+        pdf.text(metode, x + lw - 2 - lebarMetode / 2, hpY - 0.25, { align: 'center' })
         if (jamaah.no_hp) {
-          const hpY = y + lh - 1.5
-          pdf.setDrawColor(200); pdf.line(x, hpY - 4, x + lw, hpY - 4)
-          pdf.setFont('helvetica', 'bold'); pdf.setFontSize(11.5); pdf.setTextColor(0)
+          pdf.setFontSize(11.5)
           pdf.text(`Telp. ${jamaah.no_hp}`, x + 2.5, hpY)
         }
         pdf.setDrawColor(0)

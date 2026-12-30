@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { pesanError } from '@/lib/errors'
+import { nomorJamaah } from '@/lib/lapangan'
 import { ArrowLeft, ChevronDown, Lock, MapPin, Phone } from 'lucide-react'
 import { cocokJenis, type FilterJenis } from '@/lib/lapangan'
 import Modal from '@/components/ui/Modal'
@@ -116,7 +117,7 @@ export default function ArsipDetailClient({ periode, hewanList, jamaahList, user
                 <ol id={`arsip-${h.id}`} className="space-y-2.5 border-t border-line px-4 py-3">
                   {jList.map((j, idx) => (
                     <li key={j.id}>
-                      <p className="text-sm font-semibold text-heading">{idx + 1}. {j.nama_lengkap}</p>
+                      <p className="text-sm font-semibold text-heading">{nomorJamaah(j, idx)}. {j.nama_lengkap}</p>
                       {j.atas_nama && <p className="text-xs text-muted">a.n. {j.atas_nama}</p>}
                       {j.no_hp && <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted"><Phone size={12} aria-hidden /> {j.no_hp}</p>}
                       {j.alamat_lengkap && <p className="mt-0.5 flex items-start gap-1.5 text-xs text-muted"><MapPin size={12} aria-hidden className="mt-0.5 flex-shrink-0" /> {j.alamat_lengkap}</p>}

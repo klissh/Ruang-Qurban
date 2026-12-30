@@ -3,20 +3,21 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { ArrowRight, Pencil, Video } from 'lucide-react'
+import { ArrowRight, ClipboardCheck, Pencil, Video } from 'lucide-react'
 import { STATUS_ORDER } from '@/types'
 import { STATUS_CONFIG } from '@/lib/statusLabels'
-import type { StatusHewan, JenisHewan } from '@/types'
+import type { StatusHewan, JenisHewan, Penerimaan } from '@/types'
 import { isValidGDriveUrl, convertGDriveToPreview } from '@/lib/utils'
-import { cocokJenis, statusBerikutnya, statusMundur, type FilterJenis } from '@/lib/lapangan'
+import { cocokJenis, cocokPenerimaan, statusBerikutnya, statusMundur, type FilterJenis, type FilterPenerimaan } from '@/lib/lapangan'
 import { pesanError } from '@/lib/errors'
 import { useWorkspace } from '@/context/WorkspaceContext'
 import Modal from '@/components/ui/Modal'
 import Strip from '@/components/ui/Strip'
 import { BarisChip, BilahMassal, Centang, Isian, KotakCari, Paginasi, PilihJenis } from '@/components/ui/kontrol'
 import { JUDUL, KARTU, LENCANA, TOMBOL } from '@/components/ui/gaya'
+import { bolehCheckIn, CheckInModal, LencanaPenerimaan, PilihPenerimaan } from '@/components/dashboard/CheckIn'
 
-interface HewanItem {
+interface HewanItem extends Penerimaan {
   id: string
   kode_resi: string
   jenis_hewan: JenisHewan
@@ -63,12 +64,15 @@ function PeringatanMundur({ sekarang, baru }: { sekarang: StatusHewan[]; baru: S
 
 export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) {
   const router = useRouter()
-  const bisaUbah = useWorkspace().permissions.status === 'full'
+  const { permissions } = useWorkspace()
+  const bisaUbah = permissions.status === 'full'
   const [list, setList] = useState<HewanItem[]>(hewanList)
   const [modal, setModal] = useState<{ hewan: HewanItem; statusBaru: StatusHewan; urlDok: string } | null>(null)
   const [loading, setLoading] = useState(false)
   const [jenis, setJenis] = useState<FilterJenis>('SEMUA')
   const [tahap, setTahap] = useState<'SEMUA' | StatusHewan>('SEMUA')
+  const [tiba, setTiba] = useState<FilterPenerimaan>('SEMUA')
+  const [checkIn, setCheckIn] = useState<HewanItem | null>(null)
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [perPage, setPerPage] = useState(20)
@@ -88,13 +92,14 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
 
   const cari = search.toLowerCase().trim()
   // Angka di tiap baris filter mengikuti baris lainnya, jadi sama dengan jumlah kartu yang akan muncul
-  const cocokCari = list.filter((h) => h.kode_resi.toLowerCase().includes(cari))
+  const cocokKode = list.filter((h) => h.kode_resi.toLowerCase().includes(cari))
+  const cocokCari = cocokKode.filter((h) => cocokPenerimaan(h, tiba))
   const sejenis = cocokCari.filter((h) => cocokJenis(h, jenis))
   const setahap = cocokCari.filter((h) => tahap === 'SEMUA' || h.status === tahap)
   const filtered = sejenis.filter((h) => tahap === 'SEMUA' || h.status === tahap)
 
   // Reset ke halaman 1 saat search / filter berubah
-  const kunciFilter = `${jenis}|${tahap}|${search}`
+  const kunciFilter = `${jenis}|${tahap}|${tiba}|${search}`
   const [kunciLama, setKunciLama] = useState(kunciFilter)
   if (kunciLama !== kunciFilter) {
     setKunciLama(kunciFilter)
@@ -231,6 +236,8 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
         })),
       ]} />
 
+      <PilihPenerimaan daftar={cocokKode} nilai={tiba} onPilih={setTiba} />
+
       {bisaUbah && filtered.length > 0 && (
         <div className="-my-1 flex items-center pl-1 text-sm font-medium text-body">
           <Centang label="Pilih semua hasil filter" checked={allFilteredSelected} sebagian={filtered.some((h) => selected.has(h.id))} onChange={toggleSelectAllFiltered} />
@@ -260,14 +267,22 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
                 {h.url_dokumentasi && <Video size={16} role="img" aria-label="Ada dokumentasi" className="mx-2 flex-shrink-0 text-primary-text" />}
                 <span className={`${LENCANA} mr-1`} style={{ background: sg.bg, color: sg.color, borderColor: sg.border }}>{sg.labelShort}</span>
               </div>
+              <div className="px-2 pt-0.5 empty:hidden"><LencanaPenerimaan hewan={h} /></div>
               {bisaUbah && (
                 <div className="mt-1.5 flex gap-2">
-                  {berikut && (
+                  {/* Hewan yang baru datang diperiksa dulu; menaikkan tanpa check-in tetap bisa lewat tombol pensil */}
+                  {bolehCheckIn(permissions, h.status) && (
+                    <button type="button" onClick={() => setCheckIn(h)} aria-label={`Check-in tiba ${h.kode_resi}`}
+                      className={h.status === 'TERDAFTAR' ? `${TOMBOL.utama} flex-1 whitespace-nowrap px-1` : `${TOMBOL.sekunder} order-1 px-3`}>
+                      <ClipboardCheck size={16} aria-hidden />{h.status === 'TERDAFTAR' && 'Check-In Tiba'}
+                    </button>
+                  )}
+                  {berikut && h.status !== 'TERDAFTAR' && (
                     <button type="button" disabled={maju !== null} onClick={() => handleLanjut(h, berikut)} className={`${TOMBOL.utama} flex-1 gap-1 whitespace-nowrap px-1`}>
                       {maju === h.id ? 'Menyimpan...' : <>Lanjut ke {STATUS_CONFIG[berikut].labelShort} <ArrowRight size={16} aria-hidden /></>}
                     </button>
                   )}
-                  <button type="button" className={`${TOMBOL.sekunder} px-3 ${berikut ? '' : 'flex-1'}`}
+                  <button type="button" className={`${TOMBOL.sekunder} order-2 px-3 ${berikut ? '' : 'flex-1'}`}
                     aria-label={`Ubah status atau dokumentasi ${h.kode_resi}`}
                     onClick={() => setModal({ hewan: h, statusBaru: h.status, urlDok: h.url_dokumentasi ?? '' })}>
                     <Pencil size={16} aria-hidden />{!berikut && 'Ubah / Dokumentasi'}
@@ -283,6 +298,10 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
         onHalaman={setPage} onPerHalaman={(n) => { setPerPage(n); setPage(1) }} />
 
       <BilahMassal jumlah={selected.size} satuan="hewan" onBatal={() => setSelected(new Set())} onUbah={openBulkModal} />
+
+      {checkIn && (
+        <CheckInModal hewan={checkIn} onClose={() => setCheckIn(null)} onSimpan={(baru) => setList((p) => p.map((h) => h.id === baru.id ? baru : h))} />
+      )}
 
       {modal && (
         <Modal judul={modal.hewan.kode_resi} keterangan="Ubah status dan dokumentasi" onClose={() => setModal(null)}

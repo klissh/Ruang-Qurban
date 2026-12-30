@@ -11,6 +11,7 @@ import {
 import Modal from '@/components/ui/Modal'
 import { TOMBOL } from '@/components/ui/gaya'
 import { detectAndParse } from '@/lib/importParser'
+import { METODE_AMBIL } from '@/lib/statusLabels'
 import type { ParseResult } from '@/lib/importParser'
 
 interface Props {
@@ -78,18 +79,20 @@ function downloadTemplate() {
     'Nama Peng-Qurban TIPE B (Penitipan Sapi)',
     'Nama Peng-Qurban TIPE C (Penitipan Kambing)',
     'Notes',
+    'Metode Ambil',
+    'Permintaan Khusus',
   ]
 
   const rows = [
     // SAPI-A individu biasa
-    ['2026-01-01 08:00:00', 'Pendaftar A', 'Jl. Contoh No. 1 RT.01/01, Kel. Contoh, Kec. Contoh', '081100000001', '', 'Nama Peng-Qurban A bin Contoh', '', '', ''],
+    ['2026-01-01 08:00:00', 'Pendaftar A', 'Jl. Contoh No. 1 RT.01/01, Kel. Contoh, Kec. Contoh', '081100000001', '', 'Nama Peng-Qurban A bin Contoh', '', '', '', 'Diantar', 'Minta 1 kaki & buntut'],
     ['2026-01-02 09:00:00', 'Pendaftar B', 'Jl. Contoh No. 2 RT.02/01, Kel. Contoh, Kec. Contoh', '081100000002', '', 'Nama Peng-Qurban B binti Contoh', '', '', ''],
     // SAPI-A multi-nama dalam 1 sel (format angka inline)
     ['2026-01-03 10:00:00', 'Pendaftar C', 'Jl. Contoh No. 3 RT.03/01, Kel. Contoh, Kec. Contoh', '081100000003', '', '1) Nama Peng-Qurban C bin Contoh 2) Nama Peng-Qurban D binti Contoh', '', '', ''],
     // SAPI-B penitipan (7 nama dalam 1 sel, pisah Enter)
     ['2026-01-04 11:00:00', 'Pendaftar D', 'Jl. Contoh No. 4 RT.04/01, Kel. Contoh, Kec. Contoh', '081100000004', '', '', SAPI_B_NAMES, '', ''],
     // KAMBING
-    ['2026-01-05 12:00:00', 'Pendaftar E', 'Jl. Contoh No. 5 RT.05/01, Kel. Contoh, Kec. Contoh', '081100000005', '', '', '', 'Nama Peng-Qurban E bin Contoh', ''],
+    ['2026-01-05 12:00:00', 'Pendaftar E', 'Jl. Contoh No. 5 RT.05/01, Kel. Contoh, Kec. Contoh', '081100000005', '', '', '', 'Nama Peng-Qurban E bin Contoh', '', 'Ambil Sendiri', ''],
     ['2026-01-06 13:00:00', 'Pendaftar F', 'Jl. Contoh No. 6 RT.06/01, Kel. Contoh, Kec. Contoh', '081100000006', '', '', '', 'Nama Peng-Qurban F binti Contoh', ''],
   ]
 
@@ -105,6 +108,8 @@ function downloadTemplate() {
     { wch: 40 }, // TIPE B
     { wch: 36 }, // TIPE C
     { wch: 14 }, // Notes
+    { wch: 16 }, // Metode Ambil (opsional): Diantar / Ambil Sendiri / Disedekahkan
+    { wch: 30 }, // Permintaan Khusus (opsional)
   ]
 
   if (ws['G5']) ws['G5'].s = { alignment: { wrapText: true } }
@@ -327,6 +332,11 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
                                 <span className="break-words font-semibold text-body">{j.nama_lengkap}</span>
                                 <span className={j.no_hp ? 'text-muted' : 'font-semibold text-gagal'}>{j.no_hp || 'Tanpa HP'}</span>
                                 <span className={`break-words ${j.alamat_lengkap ? 'text-muted' : 'font-semibold text-gagal'}`}>{j.alamat_lengkap || 'Tanpa alamat'}</span>
+                                {(j.catatan_khusus || (j.metode_ambil && j.metode_ambil !== 'DIANTAR')) && (
+                                  <span className="break-words font-semibold text-(--proses) sm:col-span-3">
+                                    {[j.metode_ambil && METODE_AMBIL[j.metode_ambil].label, j.catatan_khusus].filter(Boolean).join(' · ')}
+                                  </span>
+                                )}
                               </li>
                             ))}
                           </ul>

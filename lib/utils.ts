@@ -51,6 +51,10 @@ export function convertGDriveToPreview(url: string): string | null {
   }
 }
 
+/** ID berkas dari link Google Drive asli, atau null. Hanya ID ini yang boleh masuk ke <iframe>. */
+export const idGoogleDrive = (url: string): string | null =>
+  url.match(/^https:\/\/drive\.google\.com\/(?:file\/d\/|(?:open|uc)\?(?:[^#]*&)?id=)([\w-]{10,})/)?.[1] ?? null
+
 /**
  * Format tanggal Indonesia
  */

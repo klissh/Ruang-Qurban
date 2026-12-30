@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { STATUS_ORDER } from '@/types'
 import { STATUS_CONFIG, STATUS_ANTAR_CONFIG } from '@/lib/statusLabels'
 import type { StatusHewan, JenisHewan, StatusAntar } from '@/types'
+import { idGoogleDrive } from '@/lib/utils'
 import { Moon, Search, Beef, PawPrint, Check, Video, AlertCircle, Loader2, Truck, Clock, Download, Users, Maximize2, Minimize2 } from 'lucide-react'
 
 interface TrackingData {
@@ -516,11 +517,18 @@ function TrackingPageContent() {
 
             {/* Dokumentasi video */}
             {result.url_dokumentasi && (() => {
-              const driveFileId = result.url_dokumentasi.match(/\/file\/d\/([a-zA-Z0-9_-]+)/)?.[1]
+              const driveFileId = idGoogleDrive(result.url_dokumentasi)
+              // Selain berkas Drive (misalnya album Google Photos) hanya jadi tautan, tidak pernah masuk iframe
+              if (!driveFileId) {
+                return /^https:\/\/(drive\.google\.com|photos\.app\.goo\.gl|photos\.google\.com)\//.test(result.url_dokumentasi) && (
+                  <a href={result.url_dokumentasi} target="_blank" rel="noopener noreferrer"
+                    style={{ ...G.card, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 48, color: 'var(--primary-text)', fontSize: 14, fontWeight: 700, textDecoration: 'none' }}>
+                    <Video size={16} aria-hidden /> Lihat Dokumentasi
+                  </a>
+                )
+              }
               // Gunakan /preview agar Google Drive embed tanpa Chrome UI — lebih bersih & fullscreen supported
-              const embedUrl = driveFileId
-                ? `https://drive.google.com/file/d/${driveFileId}/preview`
-                : result.url_dokumentasi
+              const embedUrl = `https://drive.google.com/file/d/${driveFileId}/preview`
               return (
                 <div style={{ ...G.card }} className="p-3 sm:p-6">
                   {/* Header: judul kecil kiri + tombol Download pojok kanan */}
@@ -528,8 +536,7 @@ function TrackingPageContent() {
                     <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--body)', display: 'flex', alignItems: 'center', gap: 5, textTransform: 'uppercase', letterSpacing: '0.6px' }}>
                       <Video size={11} color="var(--primary-text)" /> Dokumentasi
                     </span>
-                    {driveFileId && (
-                      <a
+                    <a
                         href={`https://drive.google.com/file/d/${driveFileId}/view`}
                         target="_blank"
                         rel="noopener noreferrer"
@@ -541,7 +548,6 @@ function TrackingPageContent() {
                       >
                         <Download size={11} /> Download
                       </a>
-                    )}
                   </div>
                   {/* Video: mobile = 3/2 (cukup untuk controls), desktop = 16/9 */}
                   <div

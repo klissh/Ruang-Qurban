@@ -22,6 +22,12 @@ export type StatusAntar =
   | 'SUDAH_DIANTAR'
   | 'GAGAL_DIANTAR'
 
+export type MetodeAmbil = 'DIANTAR' | 'AMBIL_SENDIRI' | 'DISEDEKAHKAN'
+
+export type SumberHewan = 'PEDAGANG' | 'BAWA_SENDIRI'
+
+export type StatusPenerimaan = 'BELUM_TIBA' | 'TERVERIFIKASI' | 'PERLU_KONFIRMASI' | 'SALAH_ALAMAT'
+
 export interface Kurir {
   id: string
   nama: string
@@ -70,6 +76,18 @@ export interface Hewan {
   status: StatusHewan
 }
 
+/** Catatan check-in saat hewan tiba di masjid */
+export interface Penerimaan {
+  sumber_hewan: SumberHewan | null
+  status_penerimaan: StatusPenerimaan
+  nama_pengirim: string | null
+  no_hp_pengirim: string | null
+  ciri_fisik: string | null
+  nametag_terpasang: boolean
+  waktu_tiba: string | null
+  diterima_oleh: string | null
+}
+
 export interface Jamaah {
   id: string
   id_hewan: string | null
@@ -77,7 +95,9 @@ export interface Jamaah {
   atas_nama: string | null   // nama keluarga jika mewakili
   no_hp: string | null
   alamat_lengkap: string | null
-  kode_jamaah: string | null   // kode resi per-orang, auto-generate via trigger DB
+  kode_jamaah: string | null   // SAPI-A01-3; diisi trigger DB dan tidak bergeser selama di hewan yang sama
+  metode_ambil: MetodeAmbil
+  catatan_khusus: string | null   // permintaan bagian, mis. "1 kaki & buntut"
 }
 
 export interface StatusLog {
@@ -87,6 +107,19 @@ export interface StatusLog {
   nama_user: string | null
   status_lama: StatusHewan | null
   status_baru: StatusHewan
+  created_at: string
+}
+
+export interface PengantaranLog {
+  id: string
+  id_jamaah: string
+  id_workspace: string
+  id_user: string | null
+  nama_user: string | null
+  status_lama: StatusAntar | null
+  status_baru: StatusAntar
+  kurir: string | null
+  keterangan: string | null
   created_at: string
 }
 
@@ -159,6 +192,8 @@ export interface JamaahFormData {
   atas_nama?: string
   no_hp?: string
   alamat_lengkap?: string
+  metode_ambil?: MetodeAmbil
+  catatan_khusus?: string
 }
 
 export interface HewanFormData {

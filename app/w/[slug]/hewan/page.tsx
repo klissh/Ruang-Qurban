@@ -17,7 +17,7 @@ export default async function HewanPage() {
   const [hewanRes, jamaahRes] = await Promise.all([
     fetchAllRows((dari, sampai) => supabase
       .from('hewan')
-      .select('id, kode_resi, kode_publik, jenis_hewan, status')
+      .select('id, kode_resi, kode_publik, jenis_hewan, status, sumber_hewan, status_penerimaan, nama_pengirim, no_hp_pengirim, ciri_fisik, nametag_terpasang, waktu_tiba, diterima_oleh')
       .eq('id_workspace', wid)
       .eq('periode_id', periode.id)
       .is('deleted_at', null)
@@ -26,12 +26,10 @@ export default async function HewanPage() {
       .range(dari, sampai)),
     fetchAllRows((dari, sampai) => supabase
       .from('jamaah')
-      .select('id, id_hewan, nama_lengkap, atas_nama, no_hp, alamat_lengkap, kode_jamaah')
+      .select('id, id_hewan, nama_lengkap, atas_nama, no_hp, alamat_lengkap, kode_jamaah, metode_ambil, catatan_khusus')
       .eq('id_workspace', wid)
       .eq('periode_id', periode.id)
       .is('deleted_at', null)
-      // Satu kelompok disimpan bersamaan, jadi created_at-nya sama: kode_jamaah menjaga urutannya
-      .order('created_at')
       .order('kode_jamaah')
       .order('id')
       .range(dari, sampai)),

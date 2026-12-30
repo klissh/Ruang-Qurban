@@ -5,22 +5,25 @@ import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
-  ArrowRightLeft, ChevronDown, Copy, FileSpreadsheet, MapPin, MoreHorizontal, Pencil, Phone, Plus, Printer, Trash2, Upload,
+  ArrowRightLeft, ChevronDown, ClipboardCheck, Copy, FileSpreadsheet, MapPin, MoreHorizontal, Pencil, Phone, Plus, Printer, Trash2, Upload,
 } from 'lucide-react'
 import { STATUS_ORDER } from '@/types'
-import { STATUS_CONFIG } from '@/lib/statusLabels'
-import type { StatusHewan, JenisHewan, Hewan, Jamaah, JamaahFormData, Role } from '@/types'
+import { METODE_AMBIL, STATUS_CONFIG } from '@/lib/statusLabels'
+import type { StatusHewan, JenisHewan, Hewan as HewanDasar, Jamaah, JamaahFormData, MetodeAmbil, Penerimaan, Role } from '@/types'
 import { generateKodeResi, getMaxJamaah } from '@/lib/utils'
-import { cocokJenis, type FilterJenis } from '@/lib/lapangan'
+import { cocokJenis, cocokPenerimaan, nomorJamaah, type FilterJenis, type FilterPenerimaan } from '@/lib/lapangan'
 import { pesanError } from '@/lib/errors'
 import { useWorkspace } from '@/context/WorkspaceContext'
 import Modal from '@/components/ui/Modal'
 import Strip from '@/components/ui/Strip'
 import { CustomSelect } from '@/components/ui/CustomSelect'
 import { AreaTeks, Isian, KotakCari, Paginasi, PilihJenis, salin } from '@/components/ui/kontrol'
-import { JUDUL, KARTU, LENCANA, TOMBOL, TOMBOL_IKON } from '@/components/ui/gaya'
+import { JUDUL, KARTU, LABEL, LENCANA, TOMBOL, TOMBOL_IKON } from '@/components/ui/gaya'
 import CetakPickerModal from '@/components/cetak/CetakPickerModal'
 import ModalPortal from '@/components/ui/ModalPortal'
+import { bolehCheckIn, CheckInModal, LencanaPenerimaan, PilihPenerimaan } from '@/components/dashboard/CheckIn'
+
+type Hewan = HewanDasar & Penerimaan
 
 function MemuatModal() {
   return (
@@ -38,7 +41,7 @@ const MarbotModal = dynamic(() => import('@/components/cetak/MarbotModal'), { ss
 const PenyembelihanModal = dynamic(() => import('@/components/cetak/PenyembelihanModal'), { ssr: false, loading: MemuatModal })
 const ImportModal = dynamic(() => import('@/components/import/ImportModal'), { ssr: false, loading: MemuatModal })
 
-const EMPTY_JAMAAH: JamaahFormData = { nama_lengkap: '', atas_nama: '', no_hp: '', alamat_lengkap: '' }
+const EMPTY_JAMAAH: JamaahFormData = { nama_lengkap: '', atas_nama: '', no_hp: '', alamat_lengkap: '', metode_ambil: 'DIANTAR', catatan_khusus: '' }
 const PILIHAN_STATUS = [
   { value: 'SEMUA', label: 'Semua Status' },
   ...STATUS_ORDER.map((s) => ({ value: s, label: STATUS_CONFIG[s].labelShort })),
@@ -51,7 +54,7 @@ const PILIHAN_KELOMPOK = [
 
 type ModalType =
   | 'tambah' | 'editJamaah' | 'hapusJamaah' | 'hapusHewan' | 'pindahJamaah' | 'tambahKeHewan' | 'tukarKambing'
-  | 'cetakPicker' | 'label' | 'marbot' | 'penyembelihan' | 'import' | 'hapusSemua' | null
+  | 'checkIn' | 'cetakPicker' | 'label' | 'marbot' | 'penyembelihan' | 'import' | 'hapusSemua' | null
 
 function FormJamaah({ nilai, onUbah }: { nilai: JamaahFormData; onUbah: (kolom: keyof JamaahFormData, v: string) => void }) {
   return (
@@ -60,6 +63,20 @@ function FormJamaah({ nilai, onUbah }: { nilai: JamaahFormData; onUbah: (kolom: 
       <Isian label="Atas Nama / Keluarga (opsional)" value={nilai.atas_nama ?? ''} onChange={(e) => onUbah('atas_nama', e.target.value)} />
       <Isian label="No. HP untuk WhatsApp" type="tel" value={nilai.no_hp ?? ''} onChange={(e) => onUbah('no_hp', e.target.value)} placeholder="08xxxxxxxxxx" />
       <AreaTeks label="Alamat Lengkap" value={nilai.alamat_lengkap ?? ''} onChange={(e) => onUbah('alamat_lengkap', e.target.value)} />
+      <div role="group" aria-label="Metode ambil">
+        <p className={LABEL}>Metode Ambil</p>
+        <div className="flex gap-1.5">
+          {(Object.keys(METODE_AMBIL) as MetodeAmbil[]).map((m) => (
+            <button key={m} type="button" aria-pressed={nilai.metode_ambil === m} onClick={() => onUbah('metode_ambil', m)}
+              className={`min-h-11 flex-auto cursor-pointer rounded-xl border px-1.5 text-xs font-semibold ${nilai.metode_ambil === m
+                ? 'border-primary-line bg-primary-soft text-primary-text' : 'border-line-strong bg-surface text-body hover:bg-surface-2'}`}>
+              {METODE_AMBIL[m].label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <Isian label="Permintaan Khusus (opsional)" maxLength={500} placeholder="Minta 1 kaki & buntut" value={nilai.catatan_khusus ?? ''}
+        onChange={(e) => onUbah('catatan_khusus', e.target.value)} />
     </div>
   )
 }
@@ -94,13 +111,15 @@ interface Props {
 
 export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWorkspace, periode, userRole }: Props) {
   const router = useRouter()
-  const bisaUbah = useWorkspace().permissions.data_hewan === 'full'
+  const { permissions } = useWorkspace()
+  const bisaUbah = permissions.data_hewan === 'full'
   const [hewan, setHewan] = useState<Hewan[]>(hewanList)
   const [jamaah, setJamaah] = useState<Jamaah[]>(jamaahList)
   const [modal, setModal] = useState<ModalType>(null)
   const [search, setSearch] = useState('')
   const [filterTipe, setFilterTipe] = useState<FilterJenis>('SEMUA')
   const [filterStatus, setFilterStatus] = useState<'SEMUA' | StatusHewan>('SEMUA')
+  const [filterTiba, setFilterTiba] = useState<FilterPenerimaan>('SEMUA')
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [page, setPage] = useState(1)
@@ -114,7 +133,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
     setJamaah(jamaahList)
   }
   // Reset ke halaman 1 saat search / filter berubah
-  const kunciFilter = `${filterTipe}|${filterStatus}|${search}`
+  const kunciFilter = `${filterTipe}|${filterStatus}|${filterTiba}|${search}`
   const [kunciLama, setKunciLama] = useState(kunciFilter)
   if (kunciLama !== kunciFilter) {
     setKunciLama(kunciFilter)
@@ -148,6 +167,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
   const filtered = hewan.filter((h) =>
     cocokJenis(h, filterTipe)
     && (filterStatus === 'SEMUA' || h.status === filterStatus)
+    && cocokPenerimaan(h, filterTiba)
     && (!q
       || h.kode_resi.toLowerCase().includes(q)
       || h.kode_publik.toLowerCase().includes(q)
@@ -246,7 +266,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
       if (!res.ok) throw new Error(data.error)
       setJamaah((p) => p.filter((j) => j.id !== selectedJamaah.id))
       toast.success(`${selectedJamaah.nama_lengkap} dihapus dari daftar`)
-      router.refresh() // nomor jamaah lain ikut bergeser
+      router.refresh()
       setModal(null); setSelectedJamaah(null)
     } catch (e) {
       toast.error(pesanError(e, 'Gagal menghapus jamaah'))
@@ -290,7 +310,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
       if (!res.ok) throw new Error(data.error)
       setJamaah((p) => p.map((j) => j.id === data.jamaah.id ? data.jamaah : j))
       toast.success(`${selectedJamaah.nama_lengkap} dipindah ke ${data.kode_resi_baru}`)
-      router.refresh() // nomor jamaah lain ikut bergeser
+      router.refresh()
       setModal(null); setSelectedJamaah(null); setSelectedHewan(null); setPindahTargetId('')
     } catch (e) {
       toast.error(pesanError(e, 'Gagal memindahkan jamaah'))
@@ -450,11 +470,12 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
           </div>
           <PilihJenis nilai={filterTipe} onPilih={setFilterTipe} jumlah={(f) => hewan.filter((h) => cocokJenis(h, f)).length} />
         </div>
+        <PilihPenerimaan daftar={hewan} nilai={filterTiba} onPilih={setFilterTiba} />
 
         {filtered.length === 0 && (
           <div className={`${KARTU} px-4 py-10 text-center`}>
             <p className="text-sm text-muted">Tidak ada hewan yang cocok dengan pencarian atau filter ini.</p>
-            <button type="button" onClick={() => { setSearch(''); setFilterTipe('SEMUA'); setFilterStatus('SEMUA') }} className={`${TOMBOL.sekunder} mt-3`}>
+            <button type="button" onClick={() => { setSearch(''); setFilterTipe('SEMUA'); setFilterStatus('SEMUA'); setFilterTiba('SEMUA') }} className={`${TOMBOL.sekunder} mt-3`}>
               Hapus Filter
             </button>
           </div>
@@ -487,6 +508,14 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                     {bisaUbah ? 'Kelola' : 'Lihat'} Jamaah<span className="sr-only"> {h.kode_resi}</span>
                     <ChevronDown size={16} aria-hidden className={`transition-transform ${terbuka ? 'rotate-180' : ''}`} />
                   </button>
+                  {bolehCheckIn(permissions, h.status) && (
+                    <button type="button" className={`${h.status === 'TERDAFTAR' ? TOMBOL.utama : TOMBOL.sekunder} px-3`}
+                      onClick={() => { setSelectedHewan(h); setModal('checkIn') }}>
+                      <ClipboardCheck size={16} aria-hidden /> {h.status === 'TERDAFTAR' ? <span>Check-In<span className="max-sm:sr-only"> Tiba</span></span> : <span className="sr-only">Ubah check-in</span>}
+                      <span className="sr-only">{h.kode_resi}</span>
+                    </button>
+                  )}
+                  <div className="basis-full pb-1 pr-2 empty:hidden"><LencanaPenerimaan hewan={h} /></div>
                 </div>
 
                 {terbuka && (
@@ -519,17 +548,19 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                       {jList.map((j, i) => (
                         <li key={j.id} className="flex items-start gap-2 rounded-xl border border-line bg-surface py-1.5 pl-3 pr-1">
                           <div className="min-w-0 flex-1 py-1.5">
-                            <p className="text-sm font-semibold text-heading">{i + 1}. {j.nama_lengkap}</p>
+                            <p className="text-sm font-semibold text-heading">{nomorJamaah(j, i)}. {j.nama_lengkap}</p>
                             {j.atas_nama && <p className="text-xs text-muted">a.n. {j.atas_nama}</p>}
                             {j.no_hp && <p className="mt-1 flex items-center gap-1.5 text-xs text-muted"><Phone size={12} aria-hidden className="flex-shrink-0" /> {j.no_hp}</p>}
                             {j.alamat_lengkap && <p className="mt-0.5 flex items-start gap-1.5 text-xs text-muted"><MapPin size={12} aria-hidden className="mt-0.5 flex-shrink-0" /> <span className="line-clamp-2">{j.alamat_lengkap}</span></p>}
+                            {j.metode_ambil !== 'DIANTAR' && <p className="mt-1 text-xs font-semibold text-primary-text">{METODE_AMBIL[j.metode_ambil].label}</p>}
+                            {j.catatan_khusus && <p className="mt-1 break-words text-xs font-semibold text-(--proses)">Permintaan: {j.catatan_khusus}</p>}
                           </div>
                           {bisaUbah && (
                             <div className="flex">
                               <button type="button" aria-label={`Edit ${j.nama_lengkap}`} className={TOMBOL_IKON} onClick={() => {
                                 setSelectedJamaah(j)
                                 setSelectedHewan(h)
-                                setEditForm({ nama_lengkap: j.nama_lengkap, atas_nama: j.atas_nama ?? '', no_hp: j.no_hp ?? '', alamat_lengkap: j.alamat_lengkap ?? '' })
+                                setEditForm({ nama_lengkap: j.nama_lengkap, atas_nama: j.atas_nama ?? '', no_hp: j.no_hp ?? '', alamat_lengkap: j.alamat_lengkap ?? '', metode_ambil: j.metode_ambil, catatan_khusus: j.catatan_khusus ?? '' })
                                 setModal('editJamaah')
                               }}><Pencil size={16} aria-hidden /></button>
                               {sapi && (
@@ -603,6 +634,10 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
             )}
           </div>
         </Modal>
+      )}
+
+      {modal === 'checkIn' && selectedHewan && (
+        <CheckInModal hewan={selectedHewan} onClose={tutup} onSimpan={(baru) => setHewan((p) => p.map((h) => h.id === baru.id ? baru : h))} />
       )}
 
       {modal === 'editJamaah' && selectedJamaah && (

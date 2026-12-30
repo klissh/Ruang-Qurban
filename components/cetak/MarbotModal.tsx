@@ -8,6 +8,7 @@ import { Printer, Download} from 'lucide-react'
 import type { Hewan, Jamaah } from '@/types'
 import { escapeHtml, tahunHijriah } from '@/lib/utils'
 import { PESAN_POPUP_DIBLOKIR } from '@/lib/cetak'
+import { nomorJamaah } from '@/lib/lapangan'
 
 interface KelompokData { hewan: Hewan; jamaah: Jamaah[] }
 interface Props { data: KelompokData[]; namaWorkspace: string; onClose: () => void; onBack?: () => void }
@@ -78,7 +79,7 @@ export default function MarbotModal({ data, namaWorkspace, onClose, onBack }: Pr
     <tbody>
       {list.map((j, i) => (
         <tr key={j.id}>
-          <td style={{ border: '1px solid #9ca3af', padding: '3px 5px', textAlign: 'center', color: '#1f2937' }}>{i + 1}</td>
+          <td style={{ border: '1px solid #9ca3af', padding: '3px 5px', textAlign: 'center', color: '#1f2937' }}>{list === kambingJamaah ? i + 1 : nomorJamaah(j, i)}</td>
           <td style={{ border: '1px solid #9ca3af', padding: '3px 5px', color: '#1f2937' }}>
             {j.nama_lengkap}
             {j.atas_nama && <span style={{ display: 'block', fontSize: 8, color: '#6b7280' }}>({j.atas_nama})</span>}
@@ -112,7 +113,7 @@ export default function MarbotModal({ data, namaWorkspace, onClose, onBack }: Pr
     function renderSapi(k: KelompokData) {
       const rows = k.jamaah.map((j, i) => `
         <tr>
-          <td style="border:1px solid #999;padding:4px 5px;font-size:10px;width:28px;text-align:center">${i + 1}</td>
+          <td style="border:1px solid #999;padding:4px 5px;font-size:10px;width:28px;text-align:center">${nomorJamaah(j, i)}</td>
           <td style="border:1px solid #999;padding:4px 5px;font-size:10px">
             ${escapeHtml(j.nama_lengkap)}${j.atas_nama ? `<br><span style="font-size:9px;color:#555">(${escapeHtml(j.atas_nama)})</span>` : ''}
           </td>
@@ -330,7 +331,7 @@ export default function MarbotModal({ data, namaWorkspace, onClose, onBack }: Pr
           drawTableHeaderRow(x, y)
           y += tblHeaderH
           rows.forEach((r, i) => {
-            drawDataRow(x, y, i + 1, r.lines, r.h)
+            drawDataRow(x, y, nomorJamaah(k.jamaah[i], i), r.lines, r.h)
             y += r.h
           })
           advance(totalH)

@@ -7,6 +7,7 @@
 // ============================================================
 
 import { normalisasiHp } from '@/lib/lapangan'
+import type { MetodeAmbil } from '@/types'
 
 export type ImportTipe = 'SAPI-A' | 'SAPI-B' | 'KAMBING'
 
@@ -14,6 +15,8 @@ export interface ImportedJamaah {
   nama_lengkap: string
   no_hp?: string
   alamat_lengkap?: string
+  metode_ambil?: MetodeAmbil
+  catatan_khusus?: string
 }
 
 export interface ImportedKelompok {
@@ -137,6 +140,9 @@ const POLA_TIPE_A    = /^nama peng ?q?urban tipe a\b/
 const POLA_TIPE_B    = /^nama peng ?q?urban tipe b\b/
 const POLA_TIPE_C    = /^nama peng ?q?urban tipe c\b/
 const POLA_TIPE      = /^tipe( hewan)?$/
+// Opsional, dan harus persis: pertanyaan formulir yang kebetulan diawali "Catatan" tidak ikut terbaca
+const POLA_CATATAN   = /^(catatan( khusus| tambahan| permintaan)?|permintaan( khusus| bagian)?)$/
+const POLA_METODE    = /^(metode|cara) (ambil|pengambilan)( daging)?$/
 
 type Baris = Record<string, unknown>
 
@@ -173,6 +179,27 @@ function bacaHp(row: Baris, kolom: string[], rowNum: number, peringatan: string[
   const { hp, masalah } = rapikanHp(isi(row, kolom))
   if (masalah) peringatan.push(`Baris ${rowNum}: ${masalah}`)
   return hp
+}
+
+// ─── Metode ambil & permintaan khusus (kolom opsional) ────────────────────
+/** Data tambahan untuk tiap nama di satu baris. Tanpa kedua kolom itu hasilnya kosong, sama seperti berkas lama. */
+function bacaTambahan(row: Baris, kolom: { metode: string[]; catatan: string[] }, rowNum: number, jumlahNama: number, peringatan: string[]) {
+  const tulisan = isi(row, kolom.metode)
+  const metode: MetodeAmbil | undefined =
+    /sedekah|sodaqoh|infa[qk]/i.test(tulisan) ? 'DISEDEKAHKAN' :
+    /ambil/i.test(tulisan) ? 'AMBIL_SENDIRI' :
+    /antar|kirim/i.test(tulisan) ? 'DIANTAR' : undefined
+  if (tulisan && !metode && !/^[-.]+$/.test(tulisan)) peringatan.push(`Baris ${rowNum}: metode ambil "${tulisan}" tidak dikenali, dianggap Diantar Kurir`)
+
+  const mentah = isi(row, kolom.catatan)
+  const catatan = /^[-.]*$/.test(mentah) ? '' : mentah.slice(0, 500)
+  if (mentah.length > 500) peringatan.push(`Baris ${rowNum}: permintaan khusus dipotong menjadi 500 karakter`)
+  if (catatan && jumlahNama > 1) peringatan.push(`Baris ${rowNum}: permintaan khusus dipasang pada nama pertama saja, pindahkan lewat Data Hewan bila perlu`)
+  return (indeks: number) => ({
+    ...(metode && { metode_ambil: metode }),
+    // Satu permintaan untuk satu baris: kepala sapi yang sama tidak boleh tercetak di tujuh label
+    ...(catatan && indeks === 0 && { catatan_khusus: catatan }),
+  })
 }
 
 // ─── Duplikat ─────────────────────────────────────────────────────────────
@@ -267,6 +294,7 @@ function parseGForms(rows: Baris[]): ParseResult {
   const kolomA = cariKolom(rows, POLA_TIPE_A)
   const [kolomB] = cariKolom(rows, POLA_TIPE_B)
   const [kolomC] = cariKolom(rows, POLA_TIPE_C)
+  const kolomTambahan  = { metode: cariKolom(rows, POLA_METODE), catatan: cariKolom(rows, POLA_CATATAN) }
 
   rows.forEach((row, i) => {
     const rowNum = i + 2
@@ -285,20 +313,23 @@ function parseGForms(rows: Baris[]): ParseResult {
 
     if (!hasA && !hasB && !hasC) { skippedRows++; return }
     const noHp = bacaHp(row, kolomHp, rowNum, peringatan)
+    const namaA = hasA ? splitTipeACell(rawA) : []
+    const namaB = hasB ? splitMultilineNama(rawB).slice(0, 7) : []
+    const tambahan = bacaTambahan(row, kolomTambahan, rowNum, namaA.length + namaB.length + (hasC ? 1 : 0), peringatan)
 
     // ── TIPE A: split sel (multi-nama), masuk pool datar ─────────────────
     if (hasA) {
-      const names = splitTipeACell(rawA)
-      if (names.length === 0) {
+      if (namaA.length === 0) {
         skippedRows++
       } else {
-        for (const nama of names) {
+        namaA.forEach((nama, n) => {
           sapiAPool.push({
             nama_lengkap:   nama,
             no_hp:          noHp   || undefined,
             alamat_lengkap: alamat || undefined,
+            ...tambahan(n),
           })
-        }
+        })
       }
     }
 
@@ -316,10 +347,11 @@ function parseGForms(rows: Baris[]): ParseResult {
         pendaftarNama,
         pendaftarHp:    noHp,
         pendaftarAlamat: alamat,
-        jamaahList: names.slice(0, 7).map((n) => ({
+        jamaahList: names.slice(0, 7).map((n, i) => ({
           nama_lengkap:   n,
           no_hp:          noHp   || undefined,
           alamat_lengkap: alamat || undefined,
+          ...tambahan(namaA.length + i),
         })),
       })
     }
@@ -337,6 +369,7 @@ function parseGForms(rows: Baris[]): ParseResult {
           nama_lengkap:   namaC,
           no_hp:          noHp   || undefined,
           alamat_lengkap: alamat || undefined,
+          ...tambahan(namaA.length + namaB.length),
         }],
       })
     }
@@ -378,6 +411,7 @@ function parseSimple(rows: Baris[]): ParseResult {
   const kolomHp        = cariKolom(rows, POLA_HP)
   const kolomAlamat    = cariKolom(rows, POLA_ALAMAT)
   const kolomPendaftar = cariKolom(rows, POLA_PENDAFTAR)
+  const kolomTambahan  = { metode: cariKolom(rows, POLA_METODE), catatan: cariKolom(rows, POLA_CATATAN) }
 
   rows.forEach((row, i) => {
     const rowNum = i + 2
@@ -401,6 +435,7 @@ function parseSimple(rows: Baris[]): ParseResult {
     }
 
     const hp = bacaHp(row, kolomHp, rowNum, peringatan)
+    const tambahan = bacaTambahan(row, kolomTambahan, rowNum, tipe === 'SAPI-B' ? splitMultilineNama(namaRaw).length : 1, peringatan)
 
     if (tipe === 'SAPI-A') {
       const nama = cleanNama(namaRaw)
@@ -428,6 +463,7 @@ function parseSimple(rows: Baris[]): ParseResult {
           nama_lengkap:   nama,
           no_hp:          hp     || undefined,
           alamat_lengkap: alamat || undefined,
+          ...tambahan(0),
         })
       }
 
@@ -442,10 +478,11 @@ function parseSimple(rows: Baris[]): ParseResult {
         pendaftarNama:   pendaftar,
         pendaftarHp:     hp,
         pendaftarAlamat: alamat,
-        jamaahList: names.slice(0, 7).map((n) => ({
+        jamaahList: names.slice(0, 7).map((n, i) => ({
           nama_lengkap:   n,
           no_hp:          hp     || undefined,
           alamat_lengkap: alamat || undefined,
+          ...tambahan(i),
         })),
       })
 
@@ -457,7 +494,7 @@ function parseSimple(rows: Baris[]): ParseResult {
         pendaftarNama:   pendaftar || nama,
         pendaftarHp:     hp,
         pendaftarAlamat: alamat,
-        jamaahList: [{ nama_lengkap: nama, no_hp: hp || undefined, alamat_lengkap: alamat || undefined }],
+        jamaahList: [{ nama_lengkap: nama, no_hp: hp || undefined, alamat_lengkap: alamat || undefined, ...tambahan(0) }],
       })
     }
   })

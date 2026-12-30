@@ -12,7 +12,7 @@ export default async function StatusPage() {
 
   const hewan = dataOrThrow(await fetchAllRows((dari, sampai) => supabase
     .from('hewan')
-    .select('id, kode_resi, jenis_hewan, status, url_dokumentasi')
+    .select('id, kode_resi, jenis_hewan, status, url_dokumentasi, sumber_hewan, status_penerimaan, nama_pengirim, no_hp_pengirim, ciri_fisik, nametag_terpasang, waktu_tiba, diterima_oleh')
     .eq('id_workspace', workspaceId)
     .eq('periode_id', periodeAktif.id)
     .is('deleted_at', null)

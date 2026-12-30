@@ -2,6 +2,7 @@ import { after, NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { dbErrorResponse, layananOffline, parseBody, requireApiAccess } from '@/lib/access'
 import { notifikasiJamaahHewan } from '@/lib/fonnte'
+import { createServiceClient } from '@/lib/supabase/server'
 import { STATUS_ORDER } from '@/types'
 
 const statusSchema = z.object({
@@ -90,7 +91,7 @@ export async function PATCH(request: NextRequest) {
   // Kosongkan catatan gagal antar supaya tidak "hidup lagi" saat hewan kembali SELESAI.
   // Disaring per status: pengantaran yang tercatat tepat setelah pemeriksaan di atas tidak ikut terhapus.
   if (mundurDariSelesai) {
-    const { error: resetError } = await supabase
+    const { data: direset, error: resetError } = await supabase
       .from('jamaah')
       .update({
         status_antar: 'BELUM_DIANTAR',
@@ -101,7 +102,16 @@ export async function PATCH(request: NextRequest) {
       .eq('id_hewan', id_hewan)
       .eq('status_antar', 'GAGAL_DIANTAR')
       .is('deleted_at', null)
+      .select('id')
     if (resetError) return dbErrorResponse(resetError, 'Status berubah, tetapi data pengantaran gagal direset')
+    if (direset.length) {
+      // Service role: petugas status tidak berizin menulis riwayat pengantaran, tetapi reset ini tetap harus tercatat
+      const { error: riwayatError } = await createServiceClient().from('pengantaran_log').insert(direset.map((j) => ({
+        id_jamaah: j.id, id_workspace: workspaceId, id_user: access.userId, nama_user: access.namaUser,
+        status_lama: 'GAGAL_DIANTAR', status_baru: 'BELUM_DIANTAR', keterangan: `Status ${hewan.kode_resi} dimundurkan`,
+      })))
+      if (riwayatError) console.error('[pengantaran_log]', riwayatError.code, riwayatError.message)
+    }
   }
 
   // Kirim notifikasi WhatsApp jika status SEDANG_DISEMBELIH atau SELESAI

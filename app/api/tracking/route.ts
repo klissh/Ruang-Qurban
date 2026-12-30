@@ -58,7 +58,6 @@ async function cariResi(raw: string) {
       .select('id, nama_lengkap, atas_nama, kode_jamaah, status_antar, diantar_oleh, keterangan_gagal')
       .eq('id_hewan', hewan.id)
       .is('deleted_at', null)
-      .order('created_at', { ascending: true })
       .order('kode_jamaah'),
     supabase
       .from('workspaces')

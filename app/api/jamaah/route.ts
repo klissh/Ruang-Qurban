@@ -9,6 +9,8 @@ const jamaahSchema = z.object({
   atas_nama:      z.string().trim().max(255).nullish(),
   no_hp:          z.string().trim().max(20, 'No. HP maksimal 20 karakter').nullish(),
   alamat_lengkap: z.string().trim().max(1000).nullish(),
+  metode_ambil:   z.enum(['DIANTAR', 'AMBIL_SENDIRI', 'DISEDEKAHKAN']).optional(),
+  catatan_khusus: z.string().trim().max(500, 'Permintaan khusus maksimal 500 karakter').nullish(),
 })
 // Baris form yang namanya kosong diabaikan
 const daftarSchema = z.array(jamaahSchema)
@@ -39,16 +41,20 @@ const isiJamaah = (j: JamaahInput) => ({
   atas_nama: j.atas_nama || null,
   no_hp: j.no_hp || null,
   alamat_lengkap: j.alamat_lengkap || null,
+  // Tidak dikirim (undefined) berarti jangan disentuh saat mengedit
+  metode_ambil: j.metode_ambil,
+  catatan_khusus: j.catatan_khusus === undefined ? undefined : j.catatan_khusus || null,
 })
 
 function barisJamaah(list: JamaahInput[], id_hewan: string, id_workspace: string, periode_id: string) {
   const sekarang = Date.now()
   return list.map((j, i) => ({
     ...isiJamaah(j),
+    metode_ambil: j.metode_ambil ?? 'DIANTAR',
     id_workspace,
     periode_id,
     id_hewan,
-    // Nomor urut dihitung dari created_at, jadi tiap baris butuh waktu berbeda
+    // Urutan isian formulir tetap terbaca dari created_at
     created_at: new Date(sekarang + i).toISOString(),
   }))
 }
@@ -143,7 +149,8 @@ export async function POST(request: NextRequest) {
     .insert(barisJamaah(jamaah, hewan.id, workspaceId, periodeId))
 
   if (jamaahError) {
-    await supabase.from('hewan').delete().eq('id', hewan.id)
+    // Hapus permanen hanya untuk Super Admin (RLS), jadi hewan yang batal dihapus biasa
+    await supabase.from('hewan').update({ deleted_at: new Date().toISOString() }).eq('id', hewan.id)
     return dbErrorResponse(jamaahError, 'Gagal menyimpan data jamaah')
   }
 
