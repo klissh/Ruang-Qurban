@@ -1,6 +1,8 @@
 import 'server-only'
 import { normalisasiHp } from '@/lib/lapangan'
 import { rupiah } from '@/lib/pendaftaran'
+import { BAYAR_CONFIG } from '@/lib/statusLabels'
+import type { StatusBayar } from '@/types'
 
 // ============================================================
 // Fonnte WhatsApp API Integration
@@ -96,27 +98,31 @@ Panitia Qurban *${params.namaWorkspace}* 🙏`
 }
 
 export function buildPesanDisetujui(params: {
-  namaJamaah: string
-  kodeResi: string
-  kodeJamaah: string | null
+  namaPendaftar: string
+  jamaah: { nama: string; kode_jamaah: string | null; kode_resi: string; kode_publik: string }[]
   namaWorkspace: string
-  kodePublik: string
   baseUrl: string
-  lunas: boolean
+  statusBayar: StatusBayar
   terbayar: number
 }): string {
+  // Satu pesan untuk satu rombongan, dikelompokkan per hewan
+  const perHewan = [...new Set(params.jamaah.map((j) => j.kode_resi))].map((kode) => {
+    const isi = params.jamaah.filter((j) => j.kode_resi === kode)
+    return `*${kode}* · kode tracking *${isi[0].kode_publik}*
+${isi.map((j) => `- ${j.nama}${j.kode_jamaah && j.kode_jamaah !== kode ? ` (${j.kode_jamaah})` : ''}`).join('\n')}
+${params.baseUrl}/tracking?kode=${isi[0].kode_publik}`
+  })
   return `Assalamu'alaikum Warahmatullahi Wabarakatuh
 
-Yth. Bapak/Ibu *${params.namaJamaah}*,
+Yth. Bapak/Ibu *${params.namaPendaftar}*,
 
 Alhamdulillah, pendaftaran qurban Anda di *${params.namaWorkspace}* sudah *disetujui*.
 
-Nomor hewan: *${params.kodeResi}*${params.kodeJamaah && params.kodeJamaah !== params.kodeResi ? `\nNomor jamaah: *${params.kodeJamaah}*` : ''}
-Pembayaran diterima: *${rupiah(params.terbayar)}* (${params.lunas ? 'Lunas' : 'DP'})
-Kode tracking: *${params.kodePublik}*
+Pembayaran: *${BAYAR_CONFIG[params.statusBayar].label}*${params.terbayar > 0 ? ` (${rupiah(params.terbayar)})` : ''}
 
-Pantau status qurban Anda di:
-${params.baseUrl}/tracking?kode=${params.kodePublik}
+Pantau status hewan qurban lewat tautan berikut:
+
+${perHewan.join('\n\n')}
 
 Semoga ibadah qurban Anda diterima oleh Allah SWT.`
 }

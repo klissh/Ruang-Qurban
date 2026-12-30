@@ -121,18 +121,31 @@ export type StatusPendaftaran = 'MENUNGGU' | 'DISETUJUI' | 'DITOLAK'
 /** Pengaturan pendaftaran online milik masjid. Harga null = belum diatur. */
 export interface PengaturanDaftar {
   pendaftaran_dibuka: boolean
-  harga_sapi_a: number | null
-  harga_sapi_b: number | null
-  harga_kambing: number | null
-  info_rekening: string | null
+  sapi_a_aktif: boolean
+  sapi_b_aktif: boolean
+  kambing_aktif: boolean
+  kambing_is_penitipan: boolean    // false = kambing disediakan masjid
+  harga_sapi_a: number | null      // per orang (1/7 sapi)
+  harga_sapi_b: number | null      // flat per ekor, berapa pun jumlah namanya
+  harga_kambing: number | null     // per ekor
+  nama_bank: string | null
+  kode_bank: string | null
+  no_rekening: string | null
+  atas_nama_rekening: string | null
+  info_rekening: string | null     // teks bebas lama, dipakai bila rekening terstruktur kosong
+  info_pelaksanaan: string | null
+  info_porsi: string | null
   catatan_pendaftaran: string | null
+  cp_panitia: KontakPanitia[]      // maks. 3
 }
+
+export interface KontakPanitia { nama: string; no_hp: string; peran?: string }
 
 /** Jawaban GET /api/daftar/[slug]: satu-satunya data masjid yang boleh dilihat publik */
 export interface InfoDaftar extends PengaturanDaftar {
   nama: string
   slug: string
-  periode_aktif: boolean
+  periode_aktif: { nama_event: string; tahun: number } | null
 }
 
 export interface PendaftaranMasuk {
@@ -140,11 +153,17 @@ export interface PendaftaranMasuk {
   kode_pendaftaran: string
   jenis_pilihan: JenisPilihan
   nama_lengkap: string
-  atas_nama: string | null
+  atas_nama: string | null         // ringkasan: "nama1 (+3 lainnya)"
+  daftar_pengqurban: { atas_nama: string }[]
+  jumlah_slot: number
   no_hp: string
   alamat_lengkap: string | null
   metode_ambil: MetodeAmbil
   catatan_khusus: string | null
+  sumber_hewan: SumberHewan | null
+  nama_pengirim: string | null
+  no_hp_pengirim: string | null
+  sudah_transfer: boolean
   nominal_transfer: number
   bukti_bayar_path: string | null
   status: StatusPendaftaran

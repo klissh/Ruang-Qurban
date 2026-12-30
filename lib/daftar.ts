@@ -2,8 +2,9 @@ import 'server-only'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { type Access, dataOrThrow, dbErrorResponse } from '@/lib/access'
+import { hpUntukTautan } from '@/lib/lapangan'
 import { createServiceClient } from '@/lib/supabase/server'
-import type { InfoDaftar } from '@/types'
+import type { InfoDaftar, KontakPanitia } from '@/types'
 
 /** Private bucket: tidak ada policy untuk anon maupun authenticated, hanya service_role di server. */
 export const BUCKET_BUKTI = 'bukti-transfer'
@@ -11,21 +12,33 @@ export const BUCKET_BUKTI = 'bukti-transfer'
 // Batas kolom INTEGER di database
 export const rupiahSchema = z.number().int('Nominal harus rupiah utuh').min(0, 'Nominal tidak boleh negatif').max(2_000_000_000, 'Nominal terlalu besar')
 
+/** Kolom workspaces untuk pengaturan pendaftaran (tipe PengaturanDaftar). */
+export const KOLOM_PENGATURAN =
+  'pendaftaran_dibuka, sapi_a_aktif, sapi_b_aktif, kambing_aktif, kambing_is_penitipan, harga_sapi_a, harga_sapi_b, harga_kambing, nama_bank, kode_bank, no_rekening, atas_nama_rekening, info_rekening, info_pelaksanaan, info_porsi, catatan_pendaftaran, cp_panitia'
+
 /** Info pendaftaran masjid untuk publik; null bila slug tidak ada. Id hanya untuk dipakai di server. */
 export async function bacaInfoDaftar(slug: string): Promise<{ info: InfoDaftar; workspaceId: string; periodeId: string | null } | null> {
   // Service role: pengunjung tidak punya sesi dan anon tidak punya akses tabel apa pun
   const supabase = createServiceClient()
   const ws = dataOrThrow(await supabase
     .from('workspaces')
-    .select('id, nama, slug, pendaftaran_dibuka, harga_sapi_a, harga_sapi_b, harga_kambing, info_rekening, catatan_pendaftaran')
+    .select(`id, nama, slug, ${KOLOM_PENGATURAN}`)
     .eq('slug', slug)
     .is('deleted_at', null)
     .maybeSingle())
   if (!ws) return null
   const periode = dataOrThrow(await supabase
-    .from('periode_qurban').select('id').eq('id_workspace', ws.id).eq('status', 'aktif').maybeSingle())
+    .from('periode_qurban').select('id, nama_event, tahun').eq('id_workspace', ws.id).eq('status', 'aktif').maybeSingle())
   const { id, ...publik } = ws
-  return { info: { ...publik, periode_aktif: !!periode }, workspaceId: id, periodeId: periode?.id ?? null }
+  // Nomor siap untuk wa.me; yang tidak valid tidak ditampilkan supaya tidak ada tautan putus
+  const cp_panitia = (publik.cp_panitia as KontakPanitia[]).flatMap((k) => {
+    const no_hp = hpUntukTautan(k.no_hp)
+    return no_hp ? [{ ...k, no_hp }] : []
+  })
+  return {
+    info: { ...publik, cp_panitia, periode_aktif: periode && { nama_event: periode.nama_event, tahun: periode.tahun } },
+    workspaceId: id, periodeId: periode?.id ?? null,
+  }
 }
 
 /** Antrean berisi data pribadi dan pembayaran, jadi mode lihat saja tidak cukup. Di demo isinya data contoh. */
@@ -33,7 +46,7 @@ export const bolehLihatPendaftaran = ({ permissions, workspace }: Access) => per
 
 /** Kolom antrean yang ditampilkan di dashboard. */
 export const KOLOM_PENDAFTARAN =
-  'id, kode_pendaftaran, jenis_pilihan, nama_lengkap, atas_nama, no_hp, alamat_lengkap, metode_ambil, catatan_khusus, nominal_transfer, bukti_bayar_path, status, alasan_tolak, diproses_nama, diproses_pada, created_at'
+  'id, kode_pendaftaran, jenis_pilihan, nama_lengkap, atas_nama, daftar_pengqurban, jumlah_slot, no_hp, alamat_lengkap, metode_ambil, catatan_khusus, sumber_hewan, nama_pengirim, no_hp_pengirim, sudah_transfer, nominal_transfer, bukti_bayar_path, status, alasan_tolak, diproses_nama, diproses_pada, created_at'
 
 /** Jawaban saat tidak ada baris MENUNGGU yang terubah: milik masjid lain (404) atau sudah diproses (409). */
 export async function gagalDiproses({ supabase, workspaceId }: Access, id: string) {

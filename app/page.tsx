@@ -38,9 +38,9 @@ export default async function RootPage() {
           <p className="mt-3 max-w-xl text-pretty text-sm text-body sm:text-base lg:mt-5 lg:text-lg">
             Ruang Qurban membantu panitia masjid mencatat pendaftaran, penyembelihan, dan pengantaran qurban tanpa kertas yang tercecer.
           </p>
-          <div className="mt-5 grid gap-2.5 sm:grid-cols-[auto_auto] sm:justify-start lg:mt-8">
+          <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-start lg:mt-8">
             <TombolDemo label={access ? 'Lanjutkan Demo Dashboard' : 'Coba Demo Dashboard (1-Klik)'} />
-            <Link href="/tracking" className={`${TOMBOL.sekunder} min-h-13 px-5 text-base`}>Lacak Hewan Qurban</Link>
+            <Link href="/tracking" className={`${TOMBOL.sekunder} min-h-13 whitespace-nowrap px-5 text-base`}>Lacak Hewan Qurban</Link>
           </div>
           <p className="mt-1.5 text-sm text-muted">
             Pengurus masjid?{' '}

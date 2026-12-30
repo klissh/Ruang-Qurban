@@ -5,18 +5,19 @@ import { gagalDiproses, rupiahSchema } from '@/lib/daftar'
 import { buildPesanDisetujui, sendWhatsApp } from '@/lib/fonnte'
 
 const schema = z.object({
-  id_hewan: z.uuid().nullable(), // null = buat hewan baru
-  status_bayar: z.enum(['LUNAS', 'DP']),
-  nominal_terbayar: rupiahSchema.min(1, 'Isi nominal yang diterima'),
+  mode_penempatan: z.enum(['BARU', 'EKSISTING']),
+  id_hewan_target: z.uuid().nullish(), // hanya untuk EKSISTING
+  status_bayar: z.enum(['LUNAS', 'DP', 'BELUM_BAYAR']),
+  nominal_terbayar: rupiahSchema, // uang seluruh rombongan; aturan nominalnya di setujui_pendaftaran()
   kirim_wa: z.boolean(),
-})
+}).refine((b) => b.mode_penempatan === 'BARU' || b.id_hewan_target, { path: ['id_hewan_target'], message: 'Pilih hewan tujuan' })
 
 interface Hasil {
-  id_jamaah: string; kode_jamaah: string | null; nama_lengkap: string; no_hp: string
-  id_hewan: string; kode_resi: string; kode_publik: string
+  nama_lengkap: string; no_hp: string // pendaftar
+  jamaah: { nama: string; kode_jamaah: string | null; kode_resi: string; kode_publik: string }[]
 }
 
-// POST: setujui pendaftaran, tempatkan jamaah, dan catat pembayarannya dalam satu transaksi
+// POST: setujui pendaftaran, tempatkan seluruh rombongan, dan catat pembayarannya dalam satu transaksi
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { access, response } = await requireApiAccess('data_hewan')
   if (response) return response
@@ -26,32 +27,31 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (invalid) return invalid
 
   const { data, error } = await access.supabase.rpc('setujui_pendaftaran', {
-    p_id: id, p_id_hewan: body.id_hewan, p_status_bayar: body.status_bayar, p_terbayar: body.nominal_terbayar,
+    p_id: id, p_id_hewan: body.mode_penempatan === 'EKSISTING' ? body.id_hewan_target : null, p_status_bayar: body.status_bayar, p_terbayar: body.nominal_terbayar,
   })
   if (error?.code === '23505')
     return NextResponse.json({ error: 'Nomor hewan baru saja dipakai panitia lain. Coba setujui lagi.' }, { status: 409 })
   if (error) return dbErrorResponse(error, 'Pendaftaran belum disetujui')
   if (!data) return gagalDiproses(access, id)
 
-  const jamaah = data as Hasil
+  const hasil = data as Hasil
   const kirim = body.kirim_wa && !!process.env.FONNTE_TOKEN && !access.workspace.is_demo
   if (kirim) {
     after(() => sendWhatsApp({
-      target: jamaah.no_hp,
+      target: hasil.no_hp,
       demo: access.workspace.is_demo,
       message: buildPesanDisetujui({
-        namaJamaah: jamaah.nama_lengkap,
-        kodeResi: jamaah.kode_resi,
-        kodeJamaah: jamaah.kode_jamaah,
-        kodePublik: jamaah.kode_publik,
+        namaPendaftar: hasil.nama_lengkap,
+        jamaah: hasil.jamaah,
         namaWorkspace: access.workspace.nama,
         baseUrl: process.env.NEXT_PUBLIC_BASE_URL ?? request.nextUrl.origin,
-        lunas: body.status_bayar === 'LUNAS',
+        statusBayar: body.status_bayar,
         terbayar: body.nominal_terbayar,
       }),
     }))
   }
   return NextResponse.json({
-    kode_resi: jamaah.kode_resi, kode_jamaah: jamaah.kode_jamaah, kode_publik: jamaah.kode_publik, wa_dikirim: kirim,
+    jamaah: hasil.jamaah.map(({ nama, kode_jamaah, kode_resi, kode_publik }) => ({ nama, kode_jamaah, kode_resi, kode_publik })),
+    wa_dikirim: kirim,
   })
 }

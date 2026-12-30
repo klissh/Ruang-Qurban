@@ -1,7 +1,7 @@
 -- ============================================================
 -- DATA CONTOH: Masjid Al-Ikhlas (Demo)
 -- ============================================================
--- Jalankan setelah migrasi 013. Boleh dijalankan ulang kapan saja untuk mengembalikan demo ke awal.
+-- Jalankan setelah migrasi 014. Boleh dijalankan ulang kapan saja untuk mengembalikan demo ke awal.
 -- Seluruh nama, alamat, dan nomor di sini karangan. Awalan 0800-0000 dipakai supaya tidak menghubungi siapa pun.
 -- Hanya workspace demo yang disentuh; data masjid lain tidak pernah dibaca maupun diubah.
 -- ============================================================
@@ -51,9 +51,15 @@ BEGIN
   INSERT INTO workspaces (nama, slug, is_demo) VALUES ('Masjid Al-Ikhlas (Demo)', 'demo', true)
   ON CONFLICT (slug) DO UPDATE SET nama = EXCLUDED.nama, deleted_at = NULL
   RETURNING id INTO v_ws;
-  UPDATE workspaces SET harga_sapi_a = 3500000, harga_sapi_b = 3000000, harga_kambing = 3200000,
-    info_rekening = 'Bank Contoh 000-000-0000 a.n. Panitia Qurban (contoh, jangan ditransfer)',
-    catatan_pendaftaran = 'Data ini hanya contoh.'
+  UPDATE workspaces SET sapi_a_aktif = true, sapi_b_aktif = true, kambing_aktif = true, kambing_is_penitipan = true,
+    harga_sapi_a = 3500000, harga_sapi_b = 1000000, harga_kambing = 100000,
+    nama_bank = 'Bank Contoh', kode_bank = '000', no_rekening = '0000000000',
+    atas_nama_rekening = 'Panitia Qurban (contoh, jangan ditransfer)', info_rekening = NULL,
+    info_pelaksanaan = '10 Dzulhijjah, mulai pukul 07.00 di halaman masjid (contoh).',
+    info_porsi = 'Tiap pengqurban menerima 2 kg daging dan 5 paket untuk dibagikan. Sisanya dibagikan ke warga sekitar masjid (contoh).',
+    catatan_pendaftaran = 'Data ini hanya contoh.',
+    cp_panitia = '[{"nama": "Pak Ridwan", "no_hp": "0800-0000-9001", "peran": "Ketua panitia"},
+                   {"nama": "Bu Aminah", "no_hp": "0800-0000-9002", "peran": "Bendahara"}]'
     WHERE id = v_ws;
 
   DELETE FROM pendaftaran_masuk WHERE id_workspace = v_ws;
@@ -104,7 +110,7 @@ BEGIN
     v_tahap := array_position(c_urutan, h.status);
     -- Tiap tahap berjarak 20 menit dan tahap terakhir baru saja terjadi
     v_mulai := now() - make_interval(mins => 20 * v_tahap + v_no % 15) - CASE WHEN h.arsip THEN INTERVAL '1 year' ELSE INTERVAL '0' END;
-    v_harga := CASE WHEN h.kode LIKE 'SAPI-A%' THEN 3500000 WHEN h.kode LIKE 'SAPI-B%' THEN 3000000 ELSE 3200000 END;
+    v_harga := CASE WHEN h.kode LIKE 'SAPI-A%' THEN 3500000 WHEN h.kode LIKE 'SAPI-B%' THEN 1000000 ELSE 100000 END;
 
     INSERT INTO hewan (id_workspace, periode_id, kode_resi, kode_publik, jenis_hewan, status, created_at,
                        sumber_hewan, status_penerimaan, nama_pengirim, no_hp_pengirim, ciri_fisik, nametag_terpasang, waktu_tiba,
@@ -132,8 +138,12 @@ BEGIN
 
     FOR k IN 1..h.orang LOOP
       v_metode := CASE WHEN v_no % 11 = 9 THEN 'DISEDEKAHKAN' WHEN v_no % 6 = 4 THEN 'AMBIL_SENDIRI' ELSE 'DIANTAR' END;
-      v_bayar  := CASE WHEN h.arsip OR h.status = 'SELESAI' THEN 'LUNAS' WHEN v_tahap <= 2 AND k % 2 = 1 THEN 'BELUM_BAYAR'
-                       WHEN v_no % 7 = 3 THEN 'DP' ELSE 'LUNAS' END;
+      IF k > 1 AND h.kode LIKE 'SAPI-B%' THEN
+        v_harga := 0;  -- biaya titip sapi flat per ekor: dicatat di nama pertama, status bayarnya ikut nama pertama
+      ELSE
+        v_bayar := CASE WHEN h.arsip OR h.status = 'SELESAI' THEN 'LUNAS' WHEN v_tahap <= 2 AND k % 2 = 1 THEN 'BELUM_BAYAR'
+                        WHEN v_no % 7 = 3 THEN 'DP' ELSE 'LUNAS' END;
+      END IF;
       v_antar  := CASE WHEN h.arsip THEN 'SUDAH_DIANTAR' WHEN h.status <> 'SELESAI' THEN 'BELUM_DIANTAR'
                        ELSE c_antar[CASE WHEN h.kode LIKE 'KMB%' THEN right(h.kode, 1)::INT ELSE k END] END;
       -- Yang diambil sendiri tidak pernah sedang atau gagal diantar
@@ -151,7 +161,7 @@ BEGIN
               '0800-0000-' || lpad((v_no + 1)::TEXT, 4, '0'),
               format('Jl. %s No. %s, RT 0%s/RW 0%s (alamat contoh)', c_jalan[v_no % 7 + 1], v_no + 3, v_no % 5 + 1, v_no % 3 + 1),
               v_metode, CASE WHEN v_no % 5 = 2 THEN c_catatan[v_no / 5 % 5 + 1] END,
-              v_harga, CASE v_bayar WHEN 'LUNAS' THEN v_harga WHEN 'DP' THEN 1500000 ELSE 0 END, v_bayar,
+              v_harga, CASE v_bayar WHEN 'LUNAS' THEN v_harga WHEN 'DP' THEN v_harga / 2 ELSE 0 END, v_bayar,
               CASE WHEN v_bayar <> 'BELUM_BAYAR' THEN 'Bu Aminah' END,
               CASE WHEN v_bayar <> 'BELUM_BAYAR' THEN v_mulai - INTERVAL '10 days' END,
               v_metode <> 'DISEDEKAHKAN' AND (v_tahap = 10 OR (v_tahap = 9 AND k <= 4)),
@@ -172,13 +182,24 @@ BEGIN
   END LOOP;
 
   -- Tanpa foto bukti: demo tidak menyimpan berkas apa pun di storage
-  INSERT INTO pendaftaran_masuk (id_workspace, periode_id, kode_pendaftaran, jenis_pilihan, nama_lengkap, atas_nama, no_hp,
-                                 alamat_lengkap, metode_ambil, catatan_khusus, nominal_transfer, created_at)
-  VALUES
-    (v_ws, v_aktif, 'REG-DEMO-0001', 'SAPI_A', 'Hamzah Nugroho', 'Keluarga Nugroho', '0800-0000-0201',
-     'Jl. Melati No. 88, RT 02/RW 01 (alamat contoh)', 'DIANTAR', 'Minta 1 kaki', 3500000, now() - INTERVAL '3 hours'),
-    (v_ws, v_aktif, 'REG-DEMO-0002', 'KAMBING', 'Aminah Puspita', NULL, '0800-0000-0202',
-     NULL, 'AMBIL_SENDIRI', NULL, 1000000, now() - INTERVAL '40 minutes');
+  INSERT INTO pendaftaran_masuk (id_workspace, periode_id, kode_pendaftaran, jenis_pilihan, nama_lengkap, atas_nama, daftar_pengqurban,
+                                 jumlah_slot, no_hp, alamat_lengkap, metode_ambil, catatan_khusus, sumber_hewan, nama_pengirim,
+                                 no_hp_pengirim, sudah_transfer, nominal_transfer, created_at)
+  SELECT v_ws, v_aktif, x.kode, x.jenis, x.pendaftar, x.nama[1] || CASE WHEN cardinality(x.nama) > 1 THEN format(' (+%s lainnya)', cardinality(x.nama) - 1) ELSE '' END,
+         (SELECT jsonb_agg(jsonb_build_object('atas_nama', n) ORDER BY i) FROM unnest(x.nama) WITH ORDINALITY u(n, i)),
+         cardinality(x.nama), x.hp, x.alamat, x.metode, x.catatan, x.sumber, x.pengirim, x.hp_pengirim, x.transfer > 0, x.transfer,
+         now() - make_interval(mins => x.menit)
+  FROM (VALUES
+    ('REG-DEMO-0001', 'SAPI_A', 'Hamzah Nugroho', ARRAY['Hamzah Nugroho'], '0800-0000-0201',
+     'Jl. Melati No. 88, RT 02/RW 01 (alamat contoh)', 'DIANTAR', 'Minta 1 kaki', NULL, NULL, NULL, 3500000, 300),
+    ('REG-DEMO-0002', 'KAMBING', 'Aminah Puspita', ARRAY['Aminah Puspita'], '0800-0000-0202',
+     NULL, 'AMBIL_SENDIRI', NULL, 'BAWA_SENDIRI', NULL, NULL, 100000, 180),
+    ('REG-DEMO-0003', 'SAPI_A', 'Fauzan Hakim', ARRAY['Fauzan Hakim', 'Mira Hakim', 'Rafi Hakim', 'Nadia Hakim'], '0800-0000-0203',
+     'Jl. Kenanga No. 17, RT 03/RW 02 (alamat contoh)', 'DIANTAR', 'Kaki, Tanpa Tulang', NULL, NULL, NULL, 14000000, 95),
+    ('REG-DEMO-0004', 'SAPI_B', 'Lukman Harahap', ARRAY['Lukman Harahap', 'Yuni Harahap', 'Ilham Harahap', 'Tiara Harahap',
+     'Galih Harahap', 'Putri Harahap', 'Damar Harahap'], '0800-0000-0204',
+     'Jl. Anggrek No. 5, RT 01/RW 03 (alamat contoh)', 'DIANTAR', NULL, 'PEDAGANG', 'Kandang Contoh Jaya', '0800-0000-9900', 0, 40)
+  ) x(kode, jenis, pendaftar, nama, hp, alamat, metode, catatan, sumber, pengirim, hp_pengirim, transfer, menit);
 END $$;
 
 COMMIT;

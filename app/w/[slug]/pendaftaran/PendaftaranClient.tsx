@@ -3,19 +3,19 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Check, ImageIcon, MapPin, Phone, X } from 'lucide-react'
+import { Check, ImageIcon, MapPin, Phone, Truck, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useWorkspace } from '@/context/WorkspaceContext'
 import Modal from '@/components/ui/Modal'
 import { AreaTeks, BarisChip, IsianRupiah, PilihSatu } from '@/components/ui/kontrol'
 import { JUDUL, KARTU, LENCANA, TOMBOL } from '@/components/ui/gaya'
 import { pesanError } from '@/lib/errors'
-import { AWALAN_RESI, hargaPilihan, rupiah } from '@/lib/pendaftaran'
-import { METODE_AMBIL, PILIHAN_LABEL } from '@/lib/statusLabels'
+import { labelRombongan, rincianTagihan, rupiah, totalTagihan } from '@/lib/pendaftaran'
+import { METODE_AMBIL } from '@/lib/statusLabels'
 import { formatTanggal } from '@/lib/utils'
-import type { PendaftaranMasuk, PengaturanDaftar, StatusPendaftaran } from '@/types'
+import type { PendaftaranMasuk, PengaturanDaftar, StatusBayar, StatusPendaftaran } from '@/types'
 
-interface SlotHewan { id: string; kode_resi: string; terisi: number; maks: number }
+interface SlotHewan { id: string; kode_resi: string; sisa: number }
 
 const TAB: { key: StatusPendaftaran; label: string }[] = [
   { key: 'MENUNGGU', label: 'Menunggu' }, { key: 'DISETUJUI', label: 'Disetujui' }, { key: 'DITOLAK', label: 'Ditolak' },
@@ -73,34 +73,49 @@ export default function PendaftaranClient({ menunggu, slotHewan, pengaturan, isS
         : daftar.length === 0 ? <p className={`${KARTU} px-4 py-10 text-center text-sm text-muted`}>{KOSONG[tab]}</p>
         : (
           <ul className="grid gap-3 lg:grid-cols-2">
-            {daftar.map((d) => <KartuPendaftaran key={d.id} d={d} bisaUbah={permissions.data_hewan === 'full'} onBuka={(jenis) => setModal({ jenis, data: d })} />)}
+            {daftar.map((d) => <KartuPendaftaran key={d.id} d={d} pengaturan={pengaturan} bisaUbah={permissions.data_hewan === 'full'} onBuka={(jenis) => setModal({ jenis, data: d })} />)}
           </ul>
         )}
 
       {modal?.jenis === 'bukti' && <ModalBukti d={modal.data} onClose={tutup} />}
       {modal?.jenis === 'tolak' && <ModalTolak d={modal.data} onClose={tutup} onSelesai={selesai} />}
       {modal?.jenis === 'setujui' && (
-        <ModalSetujui d={modal.data} harga={hargaPilihan(pengaturan, modal.data.jenis_pilihan)} onClose={tutup} onSelesai={selesai}
-          slot={slotHewan.filter((h) => h.kode_resi.startsWith(AWALAN_RESI[modal.data.jenis_pilihan]))} />
+        <ModalSetujui d={modal.data} pengaturan={pengaturan} onClose={tutup} onSelesai={selesai}
+          slot={modal.data.jenis_pilihan === 'SAPI_A' ? slotHewan.filter((h) => h.sisa >= modal.data.jumlah_slot) : []} />
       )}
     </div>
   )
 }
 
-function KartuPendaftaran({ d, bisaUbah, onBuka }: { d: PendaftaranMasuk; bisaUbah: boolean; onBuka: (jenis: 'bukti' | 'setujui' | 'tolak') => void }) {
+function KartuPendaftaran({ d, pengaturan, bisaUbah, onBuka }: {
+  d: PendaftaranMasuk; pengaturan: PengaturanDaftar; bisaUbah: boolean; onBuka: (jenis: 'bukti' | 'setujui' | 'tolak') => void
+}) {
+  const transfer = d.bukti_bayar_path ? 'Ada Bukti'
+    : d.sudah_transfer ? 'Transfer Tanpa Foto' // foto dihapus saat ditolak, atau data lama
+    : totalTagihan(pengaturan, d.jenis_pilihan, d.jumlah_slot) === 0 ? 'Tanpa Biaya' : 'Belum Transfer'
   return (
     <li className={`${KARTU} flex flex-col gap-3 p-4`}>
       <div className="flex-1 space-y-1 text-sm">
         <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
           <h2 className="min-w-0 break-words text-base font-bold text-heading">{d.nama_lengkap}</h2>
-          <span className={`${LENCANA} border-primary-line bg-primary-soft text-primary-text`}>{PILIHAN_LABEL[d.jenis_pilihan]}</span>
+          <span className="flex flex-wrap gap-1.5">
+            <span className={`${LENCANA} border-primary-line bg-primary-soft text-primary-text`}>{labelRombongan(d.jenis_pilihan, d.jumlah_slot, pengaturan.kambing_is_penitipan)}</span>
+            <span className={`${LENCANA} ${transfer === 'Belum Transfer' ? 'border-(--proses-line) bg-(--proses-soft) text-(--proses)' : 'border-line-strong bg-surface text-body'}`}>{transfer}</span>
+          </span>
         </div>
-        {d.atas_nama && <p className="text-muted">a.n. {d.atas_nama}</p>}
         <p className="text-xs text-muted"><span className="font-mono">{d.kode_pendaftaran}</span> · {formatTanggal(d.created_at)}</p>
-        <p className="text-body">Mengaku transfer: <strong className="text-heading">{d.nominal_transfer > 0 ? rupiah(d.nominal_transfer) : 'belum membayar'}</strong></p>
+        <p className="text-body">Pengqurban:</p>
+        <ol className="list-decimal pl-5 font-semibold text-heading">
+          {d.daftar_pengqurban.map((p, i) => <li key={i} className="break-words">{p.atas_nama}</li>)}
+        </ol>
+        {d.sudah_transfer && <p className="text-body">Mengaku transfer: <strong className="text-heading">{rupiah(d.nominal_transfer)}</strong></p>}
         <p className="flex items-center gap-1.5 text-body"><Phone size={14} aria-hidden className="flex-shrink-0 text-muted" /> {d.no_hp}</p>
         <p className="flex items-start gap-1.5 text-body"><MapPin size={14} aria-hidden className="mt-0.5 flex-shrink-0 text-muted" />
           <span className="min-w-0 break-words">{METODE_AMBIL[d.metode_ambil].label}{d.alamat_lengkap && `, ${d.alamat_lengkap}`}</span></p>
+        {d.sumber_hewan && (
+          <p className="flex items-start gap-1.5 text-body"><Truck size={14} aria-hidden className="mt-0.5 flex-shrink-0 text-muted" />
+            <span className="min-w-0 break-words">{d.sumber_hewan === 'PEDAGANG' ? 'Dikirim pedagang' : 'Hewan dibawa sendiri'}{[d.nama_pengirim, d.no_hp_pengirim].filter(Boolean).map((t) => `, ${t}`)}</span></p>
+        )}
         {d.catatan_khusus && <p className="break-words font-semibold text-(--proses)">Permintaan: {d.catatan_khusus}</p>}
         {d.status !== 'MENUNGGU' && (
           <p className="text-muted">{d.status === 'DISETUJUI' ? 'Disetujui' : 'Ditolak'} oleh {d.diproses_nama ?? '-'}{d.diproses_pada && `, ${formatTanggal(d.diproses_pada)}`}</p>
@@ -108,9 +123,7 @@ function KartuPendaftaran({ d, bisaUbah, onBuka }: { d: PendaftaranMasuk; bisaUb
         {d.alasan_tolak && <p className="break-words font-semibold text-gagal">Alasan: {d.alasan_tolak}</p>}
       </div>
       <div className="flex flex-wrap gap-2">
-        {d.bukti_bayar_path
-          ? <button type="button" onClick={() => onBuka('bukti')} className={`${TOMBOL.sekunder} flex-auto px-3`}><ImageIcon size={16} aria-hidden /> Lihat Bukti Transfer</button>
-          : <p className="flex min-h-11 flex-auto items-center text-sm text-muted">Tanpa bukti transfer</p>}
+        {d.bukti_bayar_path && <button type="button" onClick={() => onBuka('bukti')} className={`${TOMBOL.sekunder} flex-auto px-3`}><ImageIcon size={16} aria-hidden /> Lihat Bukti Transfer</button>}
         {bisaUbah && d.status === 'MENUNGGU' && <>
           <button type="button" onClick={() => onBuka('tolak')} className={`${TOMBOL.bahayaLembut} px-3`}><X size={16} aria-hidden /> Tolak<span className="sr-only"> {d.nama_lengkap}</span></button>
           <button type="button" onClick={() => onBuka('setujui')} className={`${TOMBOL.utama} flex-auto px-3`}><Check size={16} aria-hidden /> Setujui &amp; Tempatkan<span className="sr-only"> {d.nama_lengkap}</span></button>
@@ -146,25 +159,29 @@ function ModalBukti({ d, onClose }: { d: PendaftaranMasuk; onClose: () => void }
   )
 }
 
-function ModalSetujui({ d, harga, slot, onClose, onSelesai }: {
-  d: PendaftaranMasuk; harga: number | null; slot: SlotHewan[]; onClose: () => void; onSelesai: () => void
+function ModalSetujui({ d, pengaturan, slot, onClose, onSelesai }: {
+  d: PendaftaranMasuk; pengaturan: PengaturanDaftar; slot: SlotHewan[]; onClose: () => void; onSelesai: () => void
 }) {
   const [tujuan, setTujuan] = useState(slot[0]?.id ?? '')
   const [nominal, setNominal] = useState<number | null>(d.nominal_transfer || null)
-  const [pilihan, setPilihan] = useState<'LUNAS' | 'DP' | null>(null)
-  const [kirimWa, setKirimWa] = useState(true)
+  const [pilihan, setPilihan] = useState<StatusBayar | null>(null)
+  const [kirimWa, setKirimWa] = useState(false)
   const [menyimpan, setMenyimpan] = useState(false)
   // Saran dari nominal, sampai bendahara memilih sendiri
-  const statusBayar = pilihan ?? (harga !== null && (nominal ?? 0) >= harga ? 'LUNAS' : 'DP')
+  const total = totalTagihan(pengaturan, d.jenis_pilihan, d.jumlah_slot)
+  const statusBayar = pilihan ?? (total === 0 ? 'LUNAS' : !d.sudah_transfer ? 'BELUM_BAYAR' : total !== null && (nominal ?? 0) >= total ? 'LUNAS' : 'DP')
+  const perluNominal = statusBayar === 'DP' || (statusBayar === 'LUNAS' && total !== 0)
 
   async function setujui() {
-    if (!nominal) { toast.error('Isi nominal yang benar-benar diterima'); return }
+    if (perluNominal && !nominal) { toast.error('Isi nominal yang benar-benar diterima'); return }
     setMenyimpan(true)
     try {
       const hasil = await kirimAksi(`/api/pendaftaran/${d.id}/setujui`, {
-        id_hewan: tujuan || null, status_bayar: statusBayar, nominal_terbayar: nominal, kirim_wa: kirimWa,
+        mode_penempatan: tujuan ? 'EKSISTING' : 'BARU', id_hewan_target: tujuan || null,
+        status_bayar: statusBayar, nominal_terbayar: perluNominal ? nominal : 0, kirim_wa: kirimWa,
       })
-      toast.success(`${d.nama_lengkap} masuk ke ${hasil.kode_resi}. Kode tracking ${hasil.kode_publik}`, { duration: 8000 })
+      const kode = [...new Set(hasil.jamaah.map((j: { kode_resi: string }) => j.kode_resi))].join(', ')
+      toast.success(`${d.nama_lengkap}: ${d.jumlah_slot} nama masuk ke ${kode}`, { duration: 8000 })
       if (kirimWa && !hasil.wa_dikirim) toast.warning('WhatsApp belum aktif di server, jadi konfirmasi tidak terkirim.')
       onSelesai()
     } catch (e) {
@@ -174,16 +191,20 @@ function ModalSetujui({ d, harga, slot, onClose, onSelesai }: {
   }
 
   return (
-    <Modal kunci judul="Setujui & Tempatkan" keterangan={`${d.nama_lengkap} · ${PILIHAN_LABEL[d.jenis_pilihan]}`} onClose={onClose}
+    <Modal kunci judul="Setujui & Tempatkan" keterangan={`${d.nama_lengkap} · ${labelRombongan(d.jenis_pilihan, d.jumlah_slot, pengaturan.kambing_is_penitipan)}`} onClose={onClose}
       kaki={<>
         <button type="button" onClick={onClose} className={TOMBOL.sekunder}>Batal</button>
         <button type="button" onClick={setujui} disabled={menyimpan} className={TOMBOL.utama}>{menyimpan ? 'Menyimpan...' : 'Setujui'}</button>
       </>}>
       <div className="space-y-4">
-        <fieldset>
-          <legend className="mb-1.5 text-sm font-semibold text-body">Tempatkan di</legend>
+        {d.jenis_pilihan !== 'SAPI_A' ? (
+          <p className="rounded-xl border border-primary-line bg-primary-soft px-3.5 py-3 text-sm font-bold text-primary-text">
+            {d.jenis_pilihan === 'SAPI_B' ? 'Otomatis Buat 1 Sapi Tipe B Baru (Penitipan)' : `Otomatis Buat ${d.jumlah_slot} Ekor Kambing Baru`}
+          </p>
+        ) : <fieldset>
+          <legend className="mb-1.5 text-sm font-semibold text-body">Tempatkan {d.jumlah_slot} orang di</legend>
           <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
-            {[...slot.map((h) => ({ id: h.id, nama: h.kode_resi, info: `${h.terisi}/${h.maks} terisi` })), { id: '', nama: 'Hewan baru', info: 'nomor otomatis' }].map((h) => (
+            {[...slot.map((h) => ({ id: h.id, nama: h.kode_resi, info: `sisa ${h.sisa} slot` })), { id: '', nama: 'Buat 1 Sapi Tipe A Baru', info: 'nomor otomatis' }].map((h) => (
               <label key={h.id} htmlFor={`tujuan-${h.id}`}
                 className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-line-strong bg-surface px-3.5 text-sm text-body has-checked:border-primary-line has-checked:bg-primary-soft has-checked:text-primary-text">
                 <input id={`tujuan-${h.id}`} type="radio" name="tujuan" checked={tujuan === h.id} onChange={() => setTujuan(h.id)} className="h-5 w-5 flex-shrink-0 accent-(--primary-solid)" />
@@ -191,16 +212,17 @@ function ModalSetujui({ d, harga, slot, onClose, onSelesai }: {
               </label>
             ))}
           </div>
-        </fieldset>
-        <p className="text-sm text-body">Tagihan: <strong className="text-heading">{harga === null ? 'harga belum diatur' : rupiah(harga)}</strong></p>
-        <IsianRupiah label="Uang yang Diterima (Rp)" nilai={nominal} onUbah={setNominal} petunjuk="Sesuaikan dengan mutasi rekening." />
-        <PilihSatu label="Status Bayar" nilai={statusBayar} onPilih={setPilihan} pilihan={[{ key: 'LUNAS', label: 'Lunas' }, { key: 'DP', label: 'DP' }]} />
-        {statusBayar === 'LUNAS' && harga !== null && nominal !== null && nominal < harga && (
-          <p className="text-sm font-semibold text-(--proses)">Nominal masih kurang {rupiah(harga - nominal)} dari tagihan.</p>
+        </fieldset>}
+        <p className="text-sm text-body">Tagihan: <strong className="text-heading">{total === null ? 'harga belum diatur' : rincianTagihan(pengaturan, d.jenis_pilihan, d.jumlah_slot)}</strong></p>
+        <PilihSatu label="Status Bayar" nilai={statusBayar} onPilih={setPilihan}
+          pilihan={[{ key: 'LUNAS', label: 'Lunas' }, { key: 'DP', label: 'DP' }, { key: 'BELUM_BAYAR', label: 'Belum Bayar' }]} />
+        {perluNominal && <IsianRupiah label="Uang yang Diterima untuk Seluruh Nama (Rp)" nilai={nominal} onUbah={setNominal} petunjuk="Sesuaikan dengan mutasi rekening." />}
+        {statusBayar === 'LUNAS' && total !== null && nominal !== null && nominal < total && (
+          <p className="text-sm font-semibold text-(--proses)">Nominal masih kurang {rupiah(total - nominal)} dari tagihan.</p>
         )}
         <label htmlFor="kirim-wa" className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-semibold text-body">
           <input id="kirim-wa" type="checkbox" checked={kirimWa} onChange={(e) => setKirimWa(e.target.checked)} className="h-5 w-5 flex-shrink-0 accent-(--primary-solid)" />
-          Kirim konfirmasi dan kode tracking lewat WhatsApp
+          Kirim WhatsApp konfirmasi berisi kode tracking
         </label>
       </div>
     </Modal>

@@ -5,7 +5,7 @@ import { dbErrorResponse, layananOffline, pesanZod } from '@/lib/access'
 import { BUCKET_BUKTI, bacaInfoDaftar, rupiahSchema } from '@/lib/daftar'
 import { LayananOfflineError } from '@/lib/errors'
 import { rapikanHp } from '@/lib/importParser'
-import { jenisGambar, MAKS_BUKTI, MIME_BUKTI } from '@/lib/pendaftaran'
+import { jenisGambar, MAKS_BUKTI, MAKS_NAMA, MIME_BUKTI, paketAktif, ringkasNama, totalTagihan } from '@/lib/pendaftaran'
 import { createServiceClient } from '@/lib/supabase/server'
 import { JENIS_PILIHAN } from '@/types'
 
@@ -15,21 +15,39 @@ type Konteks = { params: Promise<{ slug: string }> }
 const tolak = (error: string, status: number) => NextResponse.json({ error }, { status })
 
 const teksOpsional = (maks: number) => z.string().trim().max(maks, `Maksimal ${maks} karakter`).optional().transform((t) => t || null)
+const hp = (contoh: string) => (teks: string, ctx: z.RefinementCtx) => {
+  const { hp, masalah } = rapikanHp(teks)
+  if (hp && !masalah) return hp
+  ctx.addIssue({ code: 'custom', message: `${contoh} tidak valid, contoh: 081234567890` })
+  return z.NEVER
+}
+// Formulir multipart hanya mengenal teks: daftar nama dikirim sebagai JSON
+const daftarNama = z.string().max(8000).transform((teks, ctx): unknown => {
+  try { return JSON.parse(teks) } catch {
+    ctx.addIssue({ code: 'custom', message: 'Daftar nama tidak terbaca' })
+    return z.NEVER
+  }
+}).pipe(z.array(z.string().trim().min(1, 'Nama pengqurban wajib diisi').max(150, 'Nama pengqurban maksimal 150 karakter')).min(1, 'Isi minimal satu nama pengqurban'))
+
 const schema = z.object({
   jenis_pilihan: z.enum(JENIS_PILIHAN, 'Pilih jenis hewan'),
   nama_lengkap: z.string().trim().min(3, 'Minimal 3 huruf').max(255),
-  atas_nama: teksOpsional(255),
-  no_hp: z.string().transform((teks, ctx) => {
-    const { hp, masalah } = rapikanHp(teks)
-    if (hp && !masalah) return hp
-    ctx.addIssue({ code: 'custom', message: 'Nomor WhatsApp tidak valid, contoh: 081234567890' })
-    return z.NEVER
-  }),
+  daftar_pengqurban: daftarNama,
+  no_hp: z.string().transform(hp('Nomor WhatsApp')),
   alamat_lengkap: teksOpsional(1000),
   metode_ambil: z.enum(['DIANTAR', 'AMBIL_SENDIRI', 'DISEDEKAHKAN']),
   catatan_khusus: teksOpsional(500),
-  nominal_transfer: z.string().regex(/^\d{0,10}$/, 'Isi dengan angka').transform(Number).pipe(rupiahSchema),
-}).refine((d) => d.metode_ambil !== 'DIANTAR' || d.alamat_lengkap, { path: ['alamat_lengkap'], message: 'Wajib diisi bila daging diantar' })
+  sumber_hewan: z.enum(['PEDAGANG', 'BAWA_SENDIRI']).or(z.literal('')).optional().transform((v) => v || null),
+  nama_pengirim: teksOpsional(255),
+  no_hp_pengirim: z.string().trim().optional().transform((t, ctx) => t ? hp('Nomor HP pengirim')(t, ctx) : null),
+  sudah_transfer: z.enum(['true', 'false']).transform((v) => v === 'true'),
+  nominal_transfer: z.string().regex(/^\d{0,10}$/, 'Isi dengan angka').default('').transform(Number).pipe(rupiahSchema),
+  akad_disetujui: z.literal('true', 'Centang akad lebih dulu').transform(() => true),
+})
+  .refine((d) => d.metode_ambil !== 'DIANTAR' || (d.alamat_lengkap?.length ?? 0) >= 5, { path: ['alamat_lengkap'], message: 'Alamat minimal 5 karakter bila daging diantar' })
+  .refine((d) => d.daftar_pengqurban.length <= MAKS_NAMA[d.jenis_pilihan], {
+    path: ['daftar_pengqurban'], error: (i) => `Maksimal ${MAKS_NAMA[(i.input as { jenis_pilihan: keyof typeof MAKS_NAMA }).jenis_pilihan]} nama untuk pilihan ini`,
+  })
 
 // Tanpa huruf dan angka yang mirip (0/O, 1/I/L)
 const HURUF = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
@@ -59,9 +77,10 @@ export async function POST(request: NextRequest, { params }: Konteks) {
   const isian = schema.safeParse(Object.fromEntries([...form].filter(([, v]) => typeof v === 'string')))
   if (!isian.success) return tolak(pesanZod(isian.error), 400)
 
+  const { daftar_pengqurban: nama, sudah_transfer, ...data } = isian.data
   const berkas = form.get('bukti')
-  const foto = berkas instanceof File && berkas.size > 0 ? berkas : null
-  if (!foto && isian.data.nominal_transfer > 0) return tolak('Sertakan foto bukti transfer', 400)
+  const foto = sudah_transfer && berkas instanceof File && berkas.size > 0 ? berkas : null
+  if (sudah_transfer && (!foto || !data.nominal_transfer)) return tolak('Isi nominal dan sertakan foto bukti transfer, atau pilih transfer nanti', 400)
   let isiFoto: Uint8Array | null = null
   let mime: ReturnType<typeof jenisGambar> = null
   if (foto) {
@@ -80,6 +99,8 @@ export async function POST(request: NextRequest, { params }: Konteks) {
   }
   if (!hasil) return tolak('Masjid tidak ditemukan', 404)
   if (!hasil.info.pendaftaran_dibuka || !hasil.periodeId) return tolak('Pendaftaran online sedang ditutup', 403)
+  if (!paketAktif(hasil.info, data.jenis_pilihan)) return tolak('Pilihan hewan ini sedang tidak dibuka panitia', 400)
+  const titipan = data.jenis_pilihan === 'SAPI_B' || (data.jenis_pilihan === 'KAMBING' && hasil.info.kambing_is_penitipan)
 
   const supabase = createServiceClient()
   let path: string | null = null
@@ -92,10 +113,16 @@ export async function POST(request: NextRequest, { params }: Konteks) {
     }
   }
 
-  const { data, error } = await supabase
+  const { data: baris, error } = await supabase
     .from('pendaftaran_masuk')
     .insert({
-      ...isian.data,
+      ...data,
+      ...(!titipan && { sumber_hewan: null, nama_pengirim: null, no_hp_pengirim: null }),
+      atas_nama: ringkasNama(nama),
+      daftar_pengqurban: nama.map((atas_nama) => ({ atas_nama })),
+      jumlah_slot: nama.length,
+      sudah_transfer,
+      nominal_transfer: sudah_transfer ? data.nominal_transfer : 0,
       id_workspace: hasil.workspaceId,
       periode_id: hasil.periodeId,
       kode_pendaftaran: `DFT-${acak(4)}-${acak(4)}`,
@@ -108,5 +135,12 @@ export async function POST(request: NextRequest, { params }: Konteks) {
     if (path) await supabase.storage.from(BUCKET_BUKTI).remove([path])
     return dbErrorResponse(error, 'Pendaftaran gagal disimpan')
   }
-  return NextResponse.json({ kode_pendaftaran: data.kode_pendaftaran }, { status: 201 })
+  return NextResponse.json({
+    kode_pendaftaran: baris.kode_pendaftaran,
+    total_tagihan: totalTagihan(hasil.info, data.jenis_pilihan, nama.length), // null = harga belum diatur
+    jumlah_slot: nama.length,
+    jenis_pilihan: data.jenis_pilihan,
+    daftar_pengqurban: nama,
+    sudah_transfer,
+  }, { status: 201 })
 }

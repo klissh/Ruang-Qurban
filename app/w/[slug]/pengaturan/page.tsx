@@ -1,4 +1,5 @@
 import { dataOrThrow, requirePageAccess } from '@/lib/access'
+import { KOLOM_PENGATURAN } from '@/lib/daftar'
 import PengaturanClient from './PengaturanClient'
 import type { Kurir, PengaturanDaftar } from '@/types'
 
@@ -19,7 +20,7 @@ export default async function PengaturanPage({ searchParams }: { searchParams: P
       .order('nama'),
     supabase
       .from('workspaces')
-      .select('pendaftaran_dibuka, harga_sapi_a, harga_sapi_b, harga_kambing, info_rekening, catatan_pendaftaran')
+      .select(KOLOM_PENGATURAN)
       .eq('id', workspaceId)
       .single(),
   ])

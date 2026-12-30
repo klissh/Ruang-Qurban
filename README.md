@@ -24,7 +24,8 @@ The landing page has a one-click demo. It signs the visitor in as an anonymous S
 
 | Area | What it does |
 | --- | --- |
-| Registration | Public form at `/daftar/[slug]` with an optional transfer receipt. Photos are compressed in the browser and stored in a private bucket. The treasurer approves or rejects each entry before it becomes a participant. |
+| Registration | Public form at `/daftar/[slug]` for one person or a group: up to 7 names for a cow, up to 5 goats. Families can upload a transfer receipt or register first and pay later. The treasurer approves or rejects each entry, and an approved group always stays together on one cow. |
+| Registration settings | Each mosque turns packages on or off and sets its own prices, bank account, meat portions, schedule, and up to 3 WhatsApp contacts. A shared cow is priced per person. An entrusted animal is a flat fee per animal, however many names it carries. |
 | Payments | Amount due, amount paid, status, and who verified it. Unpaid balances are not hidden by someone else's overpayment. |
 | Animal check-in | Confirms each arriving animal, flags wrong deliveries, and records whether the name tag is attached. |
 | Slaughter stations | 10 stages from *Registered* to *Ready for distribution*, a checklist of animal parts, and a QR scanner that opens the right animal or bag. |
@@ -54,9 +55,10 @@ Decisions worth reading in the code:
 
 - **Tenant isolation lives in the database.** Every table has Row Level Security, so a missing filter in the app does not expose another mosque. The app checks the same permissions again in [`lib/access.ts`](lib/access.ts) to give clear errors.
 - **Multi-step changes are database functions.** Approving a registration, swapping goats, and archiving a year each run in a single transaction.
+- **Group payments add up exactly.** The flat fee of an entrusted cow is recorded once, on the first name. Other payments are split evenly and the remainder goes to the first name, so the report never counts the same money twice.
 - **The service role stays on the server.** It is used only where there is no committee session, or where a signed-in user must not have direct access, such as receipt photos.
 - **Demo writes are blocked by restrictive policies.** They apply even if someone loosens the demo role by mistake.
-- **Uploads are identified by their content.** The server reads the first bytes instead of trusting the file name, so SVG and HTML files are refused.
+- **Uploads are identified by their content.** Receipt photos are compressed in the browser and stored in a private bucket. The server reads the first bytes instead of trusting the file name, so SVG and HTML files are refused.
 - **Heavy libraries load on demand.** The QR scanner, the QR generator, and the printing tools are not part of the first page load.
 
 ### Database migrations
@@ -75,6 +77,7 @@ Decisions worth reading in the code:
 | `011_station_dan_qr` | Part checklist, packing, QR tokens |
 | `012_pendaftaran_dan_bayar` | Public registration queue and payments |
 | `013_demo_workspace` | Read-only demo workspace for anonymous visitors |
+| `014_pendaftaran_rombongan` | Group registration, flat fees, packages, bank account and committee contacts |
 
 ## Run it locally
 

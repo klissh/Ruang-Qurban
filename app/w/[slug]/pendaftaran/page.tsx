@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 import { dataOrThrow, getCachedActivePeriode, requirePageAccess } from '@/lib/access'
-import { bolehLihatPendaftaran, KOLOM_PENDAFTARAN } from '@/lib/daftar'
+import { bolehLihatPendaftaran, KOLOM_PENDAFTARAN, KOLOM_PENGATURAN } from '@/lib/daftar'
 import { fetchAllRows } from '@/lib/fetchAllRows'
 import { FASE_SEMBELIH } from '@/lib/lapangan'
 import { getMaxJamaah } from '@/lib/utils'
@@ -26,12 +26,13 @@ export default async function PendaftaranPage() {
       .order('created_at')
       .order('id')
       .range(dari, sampai)),
-    // Hanya hewan yang belum masuk proses sembelih yang boleh menerima jamaah baru
+    // Hanya sapi patungan yang belum masuk proses sembelih yang boleh menerima rombongan baru
     fetchAllRows((dari, sampai) => supabase
       .from('hewan')
-      .select('id, kode_resi, jenis_hewan')
+      .select('id, kode_resi')
       .eq('id_workspace', workspaceId)
       .eq('periode_id', periode.id)
+      .like('kode_resi', 'SAPI-A%')
       .in('status', FASE_SEMBELIH[0].status)
       .is('deleted_at', null)
       .order('kode_resi')
@@ -47,15 +48,15 @@ export default async function PendaftaranPage() {
       .range(dari, sampai)),
     supabase
       .from('workspaces')
-      .select('pendaftaran_dibuka, harga_sapi_a, harga_sapi_b, harga_kambing, info_rekening, catatan_pendaftaran')
+      .select(KOLOM_PENGATURAN)
       .eq('id', workspaceId)
       .single(),
   ])
   const terisi = new Map<string, number>()
   for (const { id_hewan } of dataOrThrow(jamaahRes) ?? []) terisi.set(id_hewan, (terisi.get(id_hewan) ?? 0) + 1)
   const slotHewan = (dataOrThrow(hewanRes) ?? [])
-    .map((h) => ({ id: h.id as string, kode_resi: h.kode_resi as string, terisi: terisi.get(h.id) ?? 0, maks: getMaxJamaah(h.jenis_hewan) }))
-    .filter((h) => h.terisi < h.maks)
+    .map((h) => ({ id: h.id as string, kode_resi: h.kode_resi as string, sisa: getMaxJamaah('SAPI') - (terisi.get(h.id) ?? 0) }))
+    .filter((h) => h.sisa > 0)
 
   return (
     <PendaftaranClient

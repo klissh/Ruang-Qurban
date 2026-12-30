@@ -35,7 +35,7 @@ export function IsianRupiah({ label, nilai, onUbah, name, ...props }: {
 
 /** Beberapa pilihan sejajar, satu yang aktif. */
 export function PilihSatu<T extends string>({ label, pilihan, nilai, onPilih }: {
-  label: string; pilihan: { key: T; label: string }[]; nilai: T; onPilih: (v: T) => void
+  label: string; pilihan: { key: T; label: string }[]; nilai: T | null; onPilih: (v: T) => void
 }) {
   return (
     <div role="group" aria-label={label}>
@@ -53,12 +53,13 @@ export function PilihSatu<T extends string>({ label, pilihan, nilai, onPilih }: 
   )
 }
 
-export function AreaTeks({ label, ...props }: { label: string } & React.ComponentProps<'textarea'>) {
+export function AreaTeks({ label, petunjuk, ...props }: { label: string; petunjuk?: string } & React.ComponentProps<'textarea'>) {
   const id = useId()
   return (
     <div>
       <label htmlFor={id} className={LABEL}>{label}</label>
-      <textarea id={id} rows={2} {...props} className={`${INPUT} resize-none`} />
+      <textarea id={id} rows={2} aria-describedby={petunjuk ? `${id}-p` : undefined} {...props} className={`${INPUT} resize-none`} />
+      {petunjuk && <p id={`${id}-p`} className="mt-1 text-xs text-muted">{petunjuk}</p>}
     </div>
   )
 }
