@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { dbErrorResponse, layananOffline, parseBody, requireApiAccess } from '@/lib/access'
 import { notifikasiJamaahHewan } from '@/lib/fonnte'
 import { createServiceClient } from '@/lib/supabase/server'
+import { statusMundur } from '@/lib/lapangan'
 import { STATUS_ORDER } from '@/types'
 
 const statusSchema = z.object({
@@ -62,6 +63,10 @@ export async function PATCH(request: NextRequest) {
 
   const updateData: Record<string, string | null> = { status: status_baru }
   if (url_dokumentasi !== undefined) updateData.url_dokumentasi = url_dokumentasi || null
+  if (status_baru !== hewan.status) {
+    if (status_baru === 'DIPANGGIL') updateData.dipanggil_pada = new Date().toISOString()
+    else if (statusMundur('DIPANGGIL', status_baru)) updateData.dipanggil_pada = null
+  }
 
   const { data: updated, error: updateError } = await supabase
     .from('hewan')

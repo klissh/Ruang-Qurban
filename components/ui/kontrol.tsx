@@ -1,7 +1,7 @@
 'use client'
 
 import { useId } from 'react'
-import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ScanLine, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Nada } from '@/lib/statusLabels'
 import type { FilterJenis } from '@/lib/lapangan'
@@ -148,6 +148,18 @@ export function BilahMassal({ jumlah, satuan, onBatal, onUbah }: {
         <button type="button" onClick={onBatal} className={`${TOMBOL.sekunder} px-3`}>Batal</button>
         <button type="button" onClick={onUbah} className={`${TOMBOL.utama} px-3`}>Ubah Status</button>
       </div>
+    </ModalPortal>
+  )
+}
+
+/** Tombol mengambang di jangkauan jempol, di atas navigasi bawah HP. */
+export function TombolScan({ onClick }: { onClick: () => void }) {
+  return (
+    <ModalPortal>
+      <button type="button" onClick={onClick}
+        className={`${TOMBOL.utama} fixed bottom-[calc(var(--nav-bawah)+1rem)] right-4 z-30 min-h-14 rounded-full px-5 text-base shadow-(--shadow-modal) lg:bottom-6 lg:right-8`}>
+        <ScanLine size={20} aria-hidden /> Scan QR
+      </button>
     </ModalPortal>
   )
 }

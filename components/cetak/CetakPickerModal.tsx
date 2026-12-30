@@ -1,9 +1,9 @@
 'use client'
 
-import { Tag, List, FileText } from 'lucide-react'
+import { Tag, Tags, List, FileText } from 'lucide-react'
 import Modal from '@/components/ui/Modal'
 
-type CetakType = 'label' | 'marbot' | 'penyembelihan'
+type CetakType = 'label' | 'tag' | 'marbot' | 'penyembelihan'
 
 interface Props {
   onPilih: (type: CetakType) => void
@@ -16,6 +16,12 @@ const OPTIONS = [
     icon: <Tag size={24} />,
     label: 'Label PVC',
     desc: 'Label untuk kantong daging (85.6 × 53.98 mm)',
+  },
+  {
+    type: 'tag' as CetakType,
+    icon: <Tags size={24} />,
+    label: 'Tag Kalung & Bagian Hewan',
+    desc: 'PVC / kabel tis: 1 tag kalung dan 4 tag bagian per hewan, dengan QR',
   },
   {
     type: 'marbot' as CetakType,

@@ -16,8 +16,8 @@ import type { Hewan, Jamaah, Periode, Role } from '@/types'
 
 interface Props {
   periode: Periode
-  hewanList: Hewan[]
-  jamaahList: Jamaah[]
+  hewanList: Omit<Hewan, 'qr_token'>[]
+  jamaahList: Omit<Jamaah, 'qr_token'>[]
   userRole: Role
   adaPeriodeAktifLain: boolean
   slug: string

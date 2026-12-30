@@ -1,21 +1,28 @@
 'use client'
 
 import { useState } from 'react'
+import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { ArrowRight, ClipboardCheck, Pencil, Video } from 'lucide-react'
+import { ArrowRight, ClipboardCheck, ListChecks, Megaphone, Pencil, ScrollText, Video } from 'lucide-react'
 import { STATUS_ORDER } from '@/types'
 import { STATUS_CONFIG } from '@/lib/statusLabels'
-import type { StatusHewan, JenisHewan, Penerimaan } from '@/types'
+import type { BagianHewan, HewanStation, StatusHewan, JenisHewan, Penerimaan } from '@/types'
 import { isValidGDriveUrl, convertGDriveToPreview } from '@/lib/utils'
-import { cocokJenis, cocokPenerimaan, statusBerikutnya, statusMundur, type FilterJenis, type FilterPenerimaan } from '@/lib/lapangan'
+import { cocokJenis, cocokPenerimaan, FASE_SEMBELIH, statusBerikutnya, statusMundur, type FilterJenis, type FilterPenerimaan } from '@/lib/lapangan'
+import { cariQr } from '@/lib/cariQr'
 import { pesanError } from '@/lib/errors'
 import { useWorkspace } from '@/context/WorkspaceContext'
+import MemuatModal from '@/components/ui/MemuatModal'
 import Modal from '@/components/ui/Modal'
 import Strip from '@/components/ui/Strip'
-import { BarisChip, BilahMassal, Centang, Isian, KotakCari, Paginasi, PilihJenis } from '@/components/ui/kontrol'
+import { BarisChip, BilahMassal, Centang, Isian, KotakCari, Paginasi, PilihJenis, TombolScan } from '@/components/ui/kontrol'
 import { JUDUL, KARTU, LENCANA, TOMBOL } from '@/components/ui/gaya'
 import { bolehCheckIn, CheckInModal, LencanaPenerimaan, PilihPenerimaan } from '@/components/dashboard/CheckIn'
+
+// Diunduh saat dibuka: kamera, pembaca QR, dan layar station tidak menambah JS awal halaman
+const StationModal = dynamic(() => import('@/components/station/StationModal'), { ssr: false, loading: MemuatModal })
+const ScanProgres = dynamic(() => import('@/components/scan/ScanProgres'), { ssr: false, loading: MemuatModal })
 
 interface HewanItem extends Penerimaan {
   id: string
@@ -23,26 +30,36 @@ interface HewanItem extends Penerimaan {
   jenis_hewan: JenisHewan
   status: StatusHewan
   url_dokumentasi: string | null
+  bagian_terverifikasi: Record<BagianHewan, boolean>
+  dipanggil_pada: string | null
 }
 
+const STATION: StatusHewan[] = ['DIPANGGIL', 'PENGULITAN', 'PENCACAHAN', 'PACKING']
 const JEDA_SENTUH_GANDA = 700
 
 function PilihTahap({ nilai, sekarang, onPilih }: { nilai: StatusHewan; sekarang?: StatusHewan; onPilih: (s: StatusHewan) => void }) {
   return (
     <>
-      <div role="group" aria-label="Tahap" className="grid grid-cols-2 gap-2">
-        {STATUS_ORDER.map((s) => {
-          const { labelShort, color, bg, border } = STATUS_CONFIG[s]
-          const aktif = nilai === s
-          return (
-            <button key={s} type="button" aria-pressed={aktif} onClick={() => onPilih(s)}
-              style={aktif ? { background: bg, borderColor: border, color } : undefined}
-              className={`min-h-11 cursor-pointer rounded-xl border px-3 py-2 text-left text-sm font-semibold ${aktif ? '' : 'border-line-strong bg-surface text-body hover:bg-surface-2'}`}>
-              {labelShort}
-              {sekarang === s && <span className="block text-xs font-normal">Status saat ini</span>}
-            </button>
-          )
-        })}
+      <div className="space-y-3">
+        {FASE_SEMBELIH.map(({ nama, status }) => (
+          <div key={nama} role="group" aria-label={nama}>
+            <p aria-hidden className="mb-1.5 text-xs font-bold text-muted">{nama}</p>
+            <div className="grid grid-cols-2 gap-2">
+              {status.map((s) => {
+                const { labelShort, color, bg, border } = STATUS_CONFIG[s]
+                const aktif = nilai === s
+                return (
+                  <button key={s} type="button" aria-pressed={aktif} onClick={() => onPilih(s)}
+                    style={aktif ? { background: bg, borderColor: border, color } : undefined}
+                    className={`min-h-11 cursor-pointer rounded-xl border px-3 py-2 text-left text-sm font-semibold ${aktif ? '' : 'border-line-strong bg-surface text-body hover:bg-surface-2'}`}>
+                    {labelShort}
+                    {sekarang === s && <span className="block text-xs font-normal">Status saat ini</span>}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        ))}
       </div>
       {nilai !== sekarang && (nilai === 'SEDANG_DISEMBELIH' || nilai === 'SELESAI') && (
         <p className="mt-3 text-xs text-muted">Bila statusnya berubah, jamaah yang punya nomor HP dikirimi pesan WhatsApp.</p>
@@ -62,7 +79,7 @@ function PeringatanMundur({ sekarang, baru }: { sekarang: StatusHewan[]; baru: S
   )
 }
 
-export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) {
+export default function StatusClient({ hewanList, kantong }: { hewanList: HewanItem[]; kantong: Record<string, { terlabel: number; total: number }> }) {
   const router = useRouter()
   const { permissions } = useWorkspace()
   const bisaUbah = permissions.status === 'full'
@@ -82,6 +99,9 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
   // Hewan yang sedang dimajukan. Selama terisi semua tombol Lanjut terkunci: setelah satu kartu
   // berpindah tahap, kartu lain bisa bergeser ke bawah jari dan ikut tersentuh.
   const [maju, setMaju] = useState<string | null>(null)
+  const [station, setStation] = useState<HewanStation | null>(null)
+  const [membuka, setMembuka] = useState<string | null>(null)
+  const [scan, setScan] = useState(false)
 
   // Sync state dengan props baru setelah router.refresh()
   const [propsLama, setPropsLama] = useState(hewanList)
@@ -96,7 +116,12 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
   const cocokCari = cocokKode.filter((h) => cocokPenerimaan(h, tiba))
   const sejenis = cocokCari.filter((h) => cocokJenis(h, jenis))
   const setahap = cocokCari.filter((h) => tahap === 'SEMUA' || h.status === tahap)
-  const filtered = sejenis.filter((h) => tahap === 'SEMUA' || h.status === tahap)
+  const cocokSemua = sejenis.filter((h) => tahap === 'SEMUA' || h.status === tahap)
+  // Yang dipanggil ke depan selalu paling atas, dari yang paling lama menunggu
+  const filtered = [
+    ...cocokSemua.filter((h) => h.status === 'DIPANGGIL').sort((a, b) => (a.dipanggil_pada ?? '').localeCompare(b.dipanggil_pada ?? '')),
+    ...cocokSemua.filter((h) => h.status !== 'DIPANGGIL'),
+  ]
 
   // Reset ke halaman 1 saat search / filter berubah
   const kunciFilter = `${jenis}|${tahap}|${tiba}|${search}`
@@ -142,11 +167,13 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
     throw new Error((await res.json()).error)
   }
 
-  async function handleLanjut(h: HewanItem, status_baru: StatusHewan) {
+  async function handleLanjut(h: Pick<HewanItem, 'id' | 'kode_resi' | 'status'>, status_baru: StatusHewan) {
     setMaju(h.id)
     try {
       await ubahStatus({ id_hewan: h.id, status_baru, status_sebelum: h.status })
-      setList((prev) => prev.map((x) => x.id === h.id ? { ...x, status: status_baru } : x))
+      setList((prev) => prev.map((x) => x.id === h.id
+        ? { ...x, status: status_baru, dipanggil_pada: status_baru === 'DIPANGGIL' ? new Date().toISOString() : x.dipanggil_pada } : x))
+      setStation(null)
       toast.success(`${h.kode_resi}: ${STATUS_CONFIG[status_baru].label}`)
     } catch (e) {
       toast.error(pesanError(e, 'Gagal memperbarui status'))
@@ -154,6 +181,26 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
       router.refresh()
       setTimeout(() => setMaju(null), JEDA_SENTUH_GANDA)
     }
+  }
+
+  // Selalu mengambil data terbaru: petugas lain bisa sudah mencentang dari HP-nya
+  async function bukaStation(h: HewanItem) {
+    setMembuka(h.id)
+    try {
+      const hasil = await cariQr(h.kode_resi)
+      if (hasil.tipe === 'hewan') setStation(hasil.data)
+    } catch (e) {
+      toast.error(pesanError(e, 'Gagal membuka data hewan'))
+    } finally {
+      setMembuka(null)
+    }
+  }
+
+  function hasilScan(hewan: HewanStation) {
+    setScan(false)
+    const item = list.find((h) => h.id === hewan.id)
+    if (hewan.status === 'TERDAFTAR' && item && bolehCheckIn(permissions, hewan.status)) setCheckIn(item)
+    else setStation(hewan)
   }
 
   async function handleBulkSimpan() {
@@ -211,8 +258,17 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
 
   const jumlah = (s: StatusHewan) => list.filter((h) => h.status === s).length
 
+  /** Tahap yang punya layar kerja sendiri; tombol lanjutnya ada di dalam layar itu. */
+  function isiStation(h: HewanItem): { ikon: React.ReactNode; label: string } | null {
+    if (h.status === 'DIPANGGIL') return { ikon: <ScrollText size={16} aria-hidden />, label: 'Layar Marbot' }
+    if (h.status === 'PENGULITAN') return { ikon: <ListChecks size={16} aria-hidden />, label: `Bagian ${Object.values(h.bagian_terverifikasi).filter(Boolean).length} / 5` }
+    const k = kantong[h.id]
+    if (h.status === 'PACKING') return { ikon: <ListChecks size={16} aria-hidden />, label: k ? `${k.terlabel} / ${k.total} Terlabel` : 'Cek Kantong' }
+    return null
+  }
+
   return (
-    <div className={`animate-slide-up space-y-3 ${selected.size > 0 ? 'pb-20' : ''}`}>
+    <div className={`animate-slide-up space-y-3 ${bisaUbah ? 'pb-20' : ''}`}>
       <div>
         <h1 className={JUDUL}>Progres Sembelih</h1>
         {!bisaUbah && <p className="mt-0.5 text-sm text-muted">Mode lihat saja</p>}
@@ -224,6 +280,21 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
         { label: 'Siap Distribusi', nilai: jumlah('SELESAI'), warna: 'var(--selesai)' },
         { label: 'Dokumentasi', nilai: list.filter((h) => h.url_dokumentasi).length },
       ]} />
+
+      <section aria-label="Antrean per Station" className="grid grid-cols-4 gap-1.5 sm:gap-2">
+        {STATION.map((s) => {
+          const { labelShort, color, bg, border } = STATUS_CONFIG[s]
+          const aktif = tahap === s
+          return (
+            <button key={s} type="button" aria-pressed={aktif} onClick={() => setTahap(aktif ? 'SEMUA' : s)}
+              style={aktif ? { background: bg, borderColor: border, color } : undefined}
+              className={`flex min-h-14 min-w-0 cursor-pointer flex-col items-center justify-center rounded-xl border px-1 ${aktif ? '' : 'border-line-strong bg-surface text-body hover:bg-surface-2'}`}>
+              <span className={`text-xl font-extrabold leading-tight ${aktif ? '' : 'text-heading'}`}>{jumlah(s)}</span>
+              <span className="text-[11px] font-semibold sm:text-xs">{labelShort}</span>
+            </button>
+          )
+        })}
+      </section>
 
       <div className="flex flex-col gap-2 lg:flex-row">
         <KotakCari label="Cari kode resi" nilai={search} onUbah={setSearch} />
@@ -256,8 +327,9 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
           const sg = STATUS_CONFIG[h.status]
           const berikut = statusBerikutnya(h.status)
           const dipilih = selected.has(h.id)
+          const isi = isiStation(h)
           return (
-            <li key={h.id} className={`flex flex-col rounded-2xl border p-2 ${dipilih ? 'border-primary-line bg-primary-soft' : 'border-line bg-surface'}`}>
+            <li key={h.id} className={`flex flex-col rounded-2xl border p-2 ${dipilih ? 'border-primary-line bg-primary-soft' : h.status === 'DIPANGGIL' ? 'border-(--proses-line) bg-(--proses-soft) ring-2 ring-(--proses-line)' : 'border-line bg-surface'}`}>
               <div className={`flex min-h-11 items-center ${bisaUbah ? '' : 'pl-2'}`}>
                 {bisaUbah && <Centang label={`Pilih ${h.kode_resi}`} checked={dipilih} onChange={() => toggleSelect(h.id)} />}
                 <p className="min-w-0 flex-1 whitespace-nowrap">
@@ -277,9 +349,14 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
                       <ClipboardCheck size={16} aria-hidden />{h.status === 'TERDAFTAR' && 'Check-In Tiba'}
                     </button>
                   )}
-                  {berikut && h.status !== 'TERDAFTAR' && (
+                  {isi && (
+                    <button type="button" disabled={membuka !== null || maju !== null} onClick={() => bukaStation(h)} className={`${TOMBOL.utama} flex-1 whitespace-nowrap px-1`}>
+                      {isi.ikon}{membuka === h.id ? 'Membuka...' : isi.label}<span className="sr-only"> {h.kode_resi}</span>
+                    </button>
+                  )}
+                  {berikut && !isi && h.status !== 'TERDAFTAR' && (
                     <button type="button" disabled={maju !== null} onClick={() => handleLanjut(h, berikut)} className={`${TOMBOL.utama} flex-1 gap-1 whitespace-nowrap px-1`}>
-                      {maju === h.id ? 'Menyimpan...' : <>Lanjut ke {STATUS_CONFIG[berikut].labelShort} <ArrowRight size={16} aria-hidden /></>}
+                      {maju === h.id ? 'Menyimpan...' : berikut === 'DIPANGGIL' ? <><Megaphone size={16} aria-hidden /> Panggil<span className="sr-only"> {h.kode_resi}</span></> : <>Lanjut ke {STATUS_CONFIG[berikut].labelShort} <ArrowRight size={16} aria-hidden /></>}
                     </button>
                   )}
                   <button type="button" className={`${TOMBOL.sekunder} order-2 px-3 ${berikut ? '' : 'flex-1'}`}
@@ -298,6 +375,12 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
         onHalaman={setPage} onPerHalaman={(n) => { setPerPage(n); setPage(1) }} />
 
       <BilahMassal jumlah={selected.size} satuan="hewan" onBatal={() => setSelected(new Set())} onUbah={openBulkModal} />
+
+      {bisaUbah && selected.size === 0 && <TombolScan onClick={() => setScan(true)} />}
+      {scan && <ScanProgres onHewan={hasilScan} onBerubah={() => router.refresh()} onClose={() => setScan(false)} />}
+      {station && (
+        <StationModal awal={station} menyimpan={maju !== null} onLanjut={handleLanjut} onClose={() => { setStation(null); router.refresh() }} />
+      )}
 
       {checkIn && (
         <CheckInModal hewan={checkIn} onClose={() => setCheckIn(null)} onSimpan={(baru) => setList((p) => p.map((h) => h.id === baru.id ? baru : h))} />

@@ -1,19 +1,20 @@
-import type { JenisHewan, StatusHewan, StatusPenerimaan } from '@/types'
+import type { JenisHewan, MetodeAmbil, StatusHewan, StatusPenerimaan } from '@/types'
 
 // Aturan kerja lapangan yang dipakai lebih dari satu halaman. Tanpa impor runtime supaya bisa diuji langsung:
 // node --test lib/lapangan.test.mjs
 
 export const FASE_SEMBELIH: { nama: string; status: StatusHewan[] }[] = [
-  { nama: 'Pra-Sembelih',    status: ['TERDAFTAR', 'SAMPAI_MASJID', 'MENUNGGU_SEMBELIH'] },
-  { nama: 'Proses Olah',     status: ['SEDANG_DISEMBELIH', 'SUDAH_DISEMBELIH', 'PENCACAHAN', 'PACKING'] },
-  { nama: 'Siap Distribusi', status: ['SELESAI'] },
+  { nama: 'Pra-Sembelih',      status: ['TERDAFTAR', 'SAMPAI_MASJID', 'MENUNGGU_SEMBELIH'] },
+  { nama: 'Penyembelihan',     status: ['DIPANGGIL', 'SEDANG_DISEMBELIH', 'SUDAH_DISEMBELIH'] },
+  { nama: 'Pengulitan & Olah', status: ['PENGULITAN', 'PENCACAHAN', 'PACKING'] },
+  { nama: 'Siap Distribusi',   status: ['SELESAI'] },
 ]
 const URUTAN = FASE_SEMBELIH.flatMap((f) => f.status)
 
 /** Tahap setelah status ini, atau null bila sudah tahap terakhir. */
 export const statusBerikutnya = (s: StatusHewan): StatusHewan | null => URUTAN[URUTAN.indexOf(s) + 1] ?? null
 
-/** Hewan sudah dipotong: SUDAH_DISEMBELIH, PENCACAHAN, PACKING, atau SELESAI. */
+/** Hewan sudah dipotong: SUDAH_DISEMBELIH sampai SELESAI. */
 export const sudahDisembelih = (s: StatusHewan) => URUTAN.indexOf(s) >= URUTAN.indexOf('SUDAH_DISEMBELIH')
 
 /** Status baru berada sebelum status lama pada urutan tahap. */
@@ -43,6 +44,12 @@ export function cocokPenerimaan(h: DataPenerimaan, f: FilterPenerimaan): boolean
 /** Nomor yang tercetak di label ("SAPI-A01-3" → 3), bukan urutan di layar: nomor bisa berlubang setelah ada yang dihapus. */
 export const nomorJamaah = (j: { kode_jamaah: string | null }, indeks: number): number =>
   Number(j.kode_jamaah?.match(/^SAPI-.+-(\d+)$/)?.[1] ?? indeks + 1)
+
+/** Kantong yang sudah berlabel. Yang disedekahkan tidak butuh label nama, jadi tidak dihitung. */
+export function hitungKantong(jamaah: { metode_ambil: MetodeAmbil; sudah_dipacking: boolean }[]): { terlabel: number; total: number } {
+  const perlu = jamaah.filter((j) => j.metode_ambil !== 'DISEDEKAHKAN')
+  return { terlabel: perlu.filter((j) => j.sudah_dipacking).length, total: perlu.length }
+}
 
 /** Nomor HP Indonesia dalam bentuk 62xxx, dari tulisan apa pun (0812-…, +62 812…, 812…). */
 export function normalisasiHp(noHp: string): string {

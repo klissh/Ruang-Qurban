@@ -8,6 +8,7 @@ import { Printer, Download} from 'lucide-react'
 import type { Jamaah, Hewan } from '@/types'
 import { escapeHtml } from '@/lib/utils'
 import { muatTeks, PESAN_POPUP_DIBLOKIR } from '@/lib/cetak'
+import { gambarQr, svgQr } from '@/lib/qr'
 import { nomorJamaah } from '@/lib/lapangan'
 import { METODE_AMBIL } from '@/lib/statusLabels'
 
@@ -24,6 +25,8 @@ interface Props { data: LabelData[]; onClose: () => void; onBack?: () => void }
 
 const DEFAULT_CONFIG: Config = { lebarMm: 85.6, tinggiMm: 53.98, kolomPerBaris: 2 }
 const MM_TO_PX = 3.7795
+/** Sisi QR (mm): cukup besar untuk kamera HP, mengecil bila label dibuat lebih pendek. */
+const sisiQr = (tinggiMm: number) => Math.min(13, tinggiMm * 0.25)
 
 const PAPER_SIZES = {
   A4:     { w: 210,   h: 297,   label: 'A4 (210 × 297 mm)'     },
@@ -32,12 +35,20 @@ const PAPER_SIZES = {
 } as const
 type PaperKey = keyof typeof PAPER_SIZES
 
-/** Alamat di layar dan di jendela print: huruf mengecil hanya bila tidak muat di sisa ruang label. */
-function muatkanAlamat(p: HTMLElement | null) {
-  if (!p?.parentElement) return
+function kecilkan(p: HTMLElement, minimal: number, kepenuhan: () => boolean) {
   p.style.fontSize = ''
   let huruf = parseFloat(p.ownerDocument.defaultView!.getComputedStyle(p).fontSize)
-  while (huruf > 8.5 && p.offsetHeight > p.parentElement.clientHeight) p.style.fontSize = `${huruf -= 0.5}px`
+  while (huruf > minimal && kepenuhan()) p.style.fontSize = `${huruf -= 0.5}px`
+}
+
+/** Di layar dan di jendela print: huruf nama lalu alamat mengecil, hanya bila QR atau alamatnya tidak muat. */
+function muatkanAlamat(p: HTMLElement | null) {
+  const kotak = p?.parentElement
+  const nama = kotak?.parentElement?.querySelector<HTMLElement>('.nama')
+  if (!p || !kotak || !nama) return
+  const tinggiQr = kotak.querySelector('.qr')?.getBoundingClientRect().height ?? 0
+  kecilkan(nama, 9, () => kotak.getBoundingClientRect().height < tinggiQr + 3)
+  kecilkan(p, 8.5, () => p.offsetHeight > kotak.clientHeight)
 }
 
 // ─── Label Card — putih bersih, teks mengisi ruang ───────────────────────────
@@ -64,7 +75,7 @@ function LabelCard({ hewan, jamaah, nomorUrut, lw, lh }: {
 
       {/* Nama */}
       <div className="px-[6px] py-[3px] border-b border-gray-300 flex-shrink-0">
-        <p className="font-bold text-[15px] leading-[1.25] text-gray-900 break-words">
+        <p className="nama font-bold text-[15px] leading-[1.25] text-gray-900 break-words">
           {jamaah.nama_lengkap}
         </p>
         {jamaah.atas_nama && (
@@ -75,10 +86,12 @@ function LabelCard({ hewan, jamaah, nomorUrut, lw, lh }: {
       </div>
 
       {/* Alamat — flex-1, center vertikal agar alamat pendek tidak numpuk di atas */}
-      <div className="px-[6px] pt-[2px] flex-1 overflow-hidden flex items-center">
-        <p ref={muatkanAlamat} className="text-[13.5px] leading-[1.4] text-gray-700 break-words whitespace-normal">
+      <div className="px-[6px] pt-[2px] flex-1 overflow-hidden flex items-center justify-between gap-[6px]">
+        <p ref={muatkanAlamat} className="min-w-0 text-[13.5px] leading-[1.4] text-gray-700 break-words whitespace-normal">
           {jamaah.alamat_lengkap ?? '—'}
         </p>
+        {/* Isi SVG hanya angka dari token, bukan teks pengguna */}
+        <div className="flex-shrink-0" dangerouslySetInnerHTML={{ __html: svgQr(jamaah.qr_token, `${sisiQr(lh) * MM_TO_PX}px`) }} />
       </div>
 
       {jamaah.catatan_khusus && (
@@ -147,11 +160,12 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
           <span style="font-weight:800;font-size:17px;letter-spacing:0.5px;color:#000;line-height:1;text-transform:uppercase">NO. ${nomorUrut}</span>
         </div>
         <div style="padding:3px 6px;border-bottom:1px solid #d1d5db;flex-shrink:0">
-          <p style="font-weight:700;font-size:14.5px;line-height:1.25;margin:0;color:#111;word-break:break-word">${escapeHtml(jamaah.nama_lengkap)}</p>
+          <p class="nama" style="font-weight:700;line-height:1.25;margin:0;color:#111;word-break:break-word">${escapeHtml(jamaah.nama_lengkap)}</p>
           ${jamaah.atas_nama ? `<p style="font-size:10.5px;color:#6b7280;margin:2px 0 0;line-height:1.25">a/n ${escapeHtml(jamaah.atas_nama)}</p>` : ''}
         </div>
-        <div style="padding:2px 6px;flex:1;overflow:hidden;display:flex;align-items:center">
-          <p class="alamat" style="line-height:1.4;margin:0;color:#374151;word-break:break-word;white-space:normal">${escapeHtml(jamaah.alamat_lengkap ?? '—')}</p>
+        <div style="padding:2px 6px;flex:1;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:6px">
+          <p class="alamat" style="min-width:0;line-height:1.4;margin:0;color:#374151;word-break:break-word;white-space:normal">${escapeHtml(jamaah.alamat_lengkap ?? '—')}</p>
+          ${svgQr(jamaah.qr_token, `${sisiQr(lh)}mm`)}
         </div>
         ${jamaah.catatan_khusus ? `<div style="padding:2px 6px;border-top:1px solid #d1d5db;flex-shrink:0"><p style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:11.5px;font-weight:700;color:#111;margin:0;line-height:1.25;word-break:break-word">Catatan: ${escapeHtml(jamaah.catatan_khusus)}</p></div>` : ''}
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 6px;border-top:1px solid #d1d5db;flex-shrink:0">
@@ -163,6 +177,7 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
       @page { size:${paperW}mm ${paperH}mm; margin:${marginMm}mm }
       body { margin:0 }
+      .nama { font-size:14.5px }
       .alamat { font-size:13px }
       .grid { display:grid; grid-template-columns:repeat(${cols},${lw}mm); gap:${gapMm}mm }
     </style></head><body><div class="grid">${labelHTMLs}</div></body></html>`
@@ -186,7 +201,7 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
       const { default: jsPDF } = await import('jspdf')
       const fmt = paperKey === 'A4' ? 'a4' : paperKey === 'Letter' ? 'letter'
         : [PAPER_SIZES[paperKey].w, PAPER_SIZES[paperKey].h] as [number, number]
-      const pdf = new jsPDF({ orientation, unit: 'mm', format: fmt })
+      const pdf = new jsPDF({ orientation, unit: 'mm', format: fmt, compress: true })
 
       labels.forEach(({ hewan, jamaah, nomorUrut }, idx) => {
         if (idx > 0 && idx % labelsPerPage === 0) pdf.addPage()
@@ -202,6 +217,9 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
 
         // ── Kode hewan + nomor urut pengurban (putih, no fill) ────────────
         const headerH = 8.5
+        const hpH = 6
+        const CATATAN_H = 8
+        const qr = sisiQr(lh)
         pdf.setFont('helvetica', 'bold'); pdf.setFontSize(15); pdf.setTextColor(0)
         pdf.text(jamaah.kode_jamaah ?? hewan.kode_resi, x + 2.5, y + 5, { charSpace: 0.25 })
         pdf.setFont('helvetica', 'bold'); pdf.setFontSize(15); pdf.setTextColor(0)
@@ -214,7 +232,7 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
 
         // ── Nama ──────────────────────────────────────────────────────────
         pdf.setFont('helvetica', 'bold'); pdf.setTextColor(0)
-        const nama = muatTeks(pdf, jamaah.nama_lengkap, { lebar: lw - 5, tinggi: lh * 0.28, maks: 13, min: 7, spasi: 0.43 })
+        const nama = muatTeks(pdf, jamaah.nama_lengkap, { lebar: lw - 5, tinggi: Math.min(lh * 0.28, lh - headerH - hpH - 6 - qr - (jamaah.atas_nama ? 5 : 0) - (jamaah.catatan_khusus ? CATATAN_H : 0)), maks: 13, min: 7, spasi: 0.43 })
         let curY = y + headerH + nama.huruf * 0.346
         nama.baris.forEach((line) => {
           pdf.text(line, x + 2.5, curY); curY += nama.tinggiBaris
@@ -230,27 +248,27 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
 
         // Garis tipis pemisah nama - alamat (beri jarak ekstra agar tidak nabrak teks alamat)
         pdf.setDrawColor(200); pdf.line(x, curY, x + lw, curY)
-        curY += 4
+        curY += 2.5
 
         // ── Alamat (di-center vertikal di ruang tersisa agar alamat pendek
         //     tidak numpuk di atas dengan sisa ruang kosong di bawah).
         //     Font alamat otomatis mengecil bertahap HANYA jika ruang benar-
         //     benar tidak cukup, supaya alamat/telepon tidak pernah terpotong. ──
         // Baris bawah (telepon + metode ambil) selalu ada; catatan khusus tepat di atasnya
-        const hpH = 6
-        const CATATAN_H = 8
         const addrAreaTop = curY
         const addrAreaBottom = y + lh - hpH - 1.5 - (jamaah.catatan_khusus ? CATATAN_H : 0)
         const addrAreaHeight = Math.max(4, addrAreaBottom - addrAreaTop)
         const addrText = jamaah.alamat_lengkap ?? '—'
 
         pdf.setFont('helvetica', 'normal'); pdf.setTextColor(55)
-        const alamat = muatTeks(pdf, addrText, { lebar: lw - 5, tinggi: addrAreaHeight, maks: 11.5, min: 8.5, spasi: 0.41 })
+        const alamat = muatTeks(pdf, addrText, { lebar: lw - 5 - qr - 2, tinggi: addrAreaHeight, maks: 11.5, min: 6.5, spasi: 0.41 })
         const addrExtraSpace = Math.max(0, addrAreaHeight - alamat.baris.length * alamat.tinggiBaris)
         let addrY = addrAreaTop + addrExtraSpace / 2 + alamat.huruf * 0.29
         alamat.baris.forEach((line) => {
           pdf.text(line, x + 2.5, addrY); addrY += alamat.tinggiBaris
         })
+        // Kotak alamat setinggi minimal QR; teks nama di atas yang mengalah
+        gambarQr(pdf, jamaah.qr_token, x + lw - 2.5 - qr, addrAreaTop + (addrAreaHeight - qr) / 2 - 1, qr)
 
         // ── Catatan khusus ────────────────────────────────────────────────
         const hpY = y + lh - 1.8

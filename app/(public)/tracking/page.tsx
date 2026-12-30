@@ -65,7 +65,7 @@ interface StepItem {
 const DONE_PALETTE: Palette = STATUS_CONFIG.SELESAI
 const UPCOMING_PALETTE: Palette = { color: 'var(--muted)', bg: 'var(--surface)', border: 'var(--border)', dot: 'var(--muted)' }
 
-// Susun 10 langkah: 8 tahap proses hewan + 1 langkah Pengantaran (dinamis
+// Susun 12 langkah: 10 tahap proses hewan + 1 langkah Pengantaran (dinamis
 // belum/sedang/sudah diantar) + 1 langkah penutup "Selesai".
 // Aturan warna: sudah lewat -> selalu hijau, sedang berlangsung -> warna kategorinya,
 // belum sampai -> abu-abu.

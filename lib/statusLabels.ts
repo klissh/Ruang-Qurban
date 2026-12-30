@@ -1,4 +1,4 @@
-import type { MetodeAmbil, StatusAntar, StatusHewan, StatusPenerimaan } from '@/types'
+import type { BagianHewan, MetodeAmbil, StatusAntar, StatusHewan, StatusPenerimaan } from '@/types'
 
 // Satu sumber nama dan warna status untuk seluruh UI. Nilai enum di database tidak berubah.
 // Warna hanya empat: slate = belum mulai, amber = berjalan, emerald = beres, rose = gagal.
@@ -17,11 +17,13 @@ export const STATUS_CONFIG: Record<StatusHewan, Nada & { label: string; labelSho
   TERDAFTAR:         { ...IDLE,    step: 1, label: 'Terdaftar',              labelShort: 'Terdaftar' },
   SAMPAI_MASJID:     { ...PROSES,  step: 2, label: 'Hewan Sampai Masjid',    labelShort: 'Sampai Masjid' },
   MENUNGGU_SEMBELIH: { ...PROSES,  step: 3, label: 'Menunggu Penyembelihan', labelShort: 'Menunggu' },
-  SEDANG_DISEMBELIH: { ...PROSES,  step: 4, label: 'Sedang Disembelih',      labelShort: 'Disembelih' },
-  SUDAH_DISEMBELIH:  { ...PROSES,  step: 5, label: 'Sudah Disembelih',       labelShort: 'Sudah Disembelih' },
-  PENCACAHAN:        { ...PROSES,  step: 6, label: 'Proses Pencacahan',      labelShort: 'Pencacahan' },
-  PACKING:           { ...PROSES,  step: 7, label: 'Proses Packing',         labelShort: 'Packing' },
-  SELESAI:           { ...SELESAI, step: 8, label: 'Siap Distribusi',        labelShort: 'Siap Distribusi' },
+  DIPANGGIL:         { ...PROSES,  step: 4, label: 'Dipanggil ke Area Sembelih', labelShort: 'Dipanggil' },
+  SEDANG_DISEMBELIH: { ...PROSES,  step: 5, label: 'Sedang Disembelih',      labelShort: 'Disembelih' },
+  SUDAH_DISEMBELIH:  { ...PROSES,  step: 6, label: 'Sudah Disembelih',       labelShort: 'Sudah Disembelih' },
+  PENGULITAN:        { ...PROSES,  step: 7, label: 'Pengulitan & Belah Empat', labelShort: 'Pengulitan' },
+  PENCACAHAN:        { ...PROSES,  step: 8, label: 'Proses Pencacahan',      labelShort: 'Pencacahan' },
+  PACKING:           { ...PROSES,  step: 9, label: 'Proses Packing',         labelShort: 'Packing' },
+  SELESAI:           { ...SELESAI, step: 10, label: 'Siap Distribusi',        labelShort: 'Siap Distribusi' },
 }
 
 export const STATUS_ANTAR_CONFIG: Record<StatusAntar, Nada & { label: string }> = {
@@ -36,6 +38,10 @@ export const PENERIMAAN_CONFIG: Record<StatusPenerimaan, Nada & { label: string 
   TERVERIFIKASI:    { ...SELESAI, label: 'Tiba & Cocok' },
   PERLU_KONFIRMASI: { ...PROSES,  label: 'Perlu Konfirmasi' },
   SALAH_ALAMAT:     { ...GAGAL,   label: 'Salah Alamat' },
+}
+
+export const BAGIAN_LABEL: Record<BagianHewan, string> = {
+  kepala: 'Kepala', kaki: 'Kaki', buntut: 'Buntut', kulit_jeroan: 'Kulit/Jeroan', karkas: 'Karkas',
 }
 
 export const METODE_AMBIL: Record<MetodeAmbil, { label: string; cetak: string }> = {

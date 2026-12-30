@@ -10,8 +10,10 @@ export type StatusHewan =
   | 'TERDAFTAR'
   | 'SAMPAI_MASJID'
   | 'MENUNGGU_SEMBELIH'
+  | 'DIPANGGIL'
   | 'SEDANG_DISEMBELIH'
   | 'SUDAH_DISEMBELIH'
+  | 'PENGULITAN'
   | 'PENCACAHAN'
   | 'PACKING'
   | 'SELESAI'
@@ -74,6 +76,7 @@ export interface Hewan {
   kode_publik: string      // X7KQ-2M9R (acak, untuk jamaah)
   jenis_hewan: JenisHewan
   status: StatusHewan
+  qr_token: string         // isi QR di tag kalung dan tag bagian
 }
 
 /** Catatan check-in saat hewan tiba di masjid */
@@ -98,7 +101,34 @@ export interface Jamaah {
   kode_jamaah: string | null   // SAPI-A01-3; diisi trigger DB dan tidak bergeser selama di hewan yang sama
   metode_ambil: MetodeAmbil
   catatan_khusus: string | null   // permintaan bagian, mis. "1 kaki & buntut"
+  qr_token: string                // isi QR di label kantong
 }
+
+/** Bagian yang dipisah dan diberi tag di station Pengulitan */
+export const BAGIAN_HEWAN = ['kepala', 'kaki', 'buntut', 'kulit_jeroan', 'karkas'] as const
+export type BagianHewan = (typeof BAGIAN_HEWAN)[number]
+
+interface HewanQr extends Pick<Hewan, 'id' | 'kode_resi' | 'jenis_hewan' | 'status'> {
+  bagian_terverifikasi: Record<BagianHewan, boolean>
+  dipanggil_pada: string | null
+}
+
+export interface JamaahQr extends Pick<Jamaah, 'id' | 'kode_jamaah' | 'nama_lengkap' | 'atas_nama' | 'metode_ambil' | 'catatan_khusus'> {
+  status_antar: StatusAntar
+  waktu_antar: string | null
+  diantar_oleh: string | null
+  sudah_dipacking: boolean
+  waktu_packing: string | null
+  dipacking_oleh: string | null
+  no_hp?: string | null           // hanya untuk petugas pengantaran atau data hewan
+  alamat_lengkap?: string | null
+}
+
+/** Jawaban /api/qr/resolve */
+export type HewanStation = HewanQr & { jamaah: JamaahQr[] }
+export type HasilQr =
+  | { tipe: 'hewan'; data: HewanStation }
+  | { tipe: 'jamaah'; data: JamaahQr & { hewan: Pick<Hewan, 'id' | 'kode_resi' | 'jenis_hewan' | 'status'> | null } }
 
 export interface StatusLog {
   id: string
@@ -140,8 +170,10 @@ export const STATUS_ORDER: StatusHewan[] = [
   'TERDAFTAR',
   'SAMPAI_MASJID',
   'MENUNGGU_SEMBELIH',
+  'DIPANGGIL',
   'SEDANG_DISEMBELIH',
   'SUDAH_DISEMBELIH',
+  'PENGULITAN',
   'PENCACAHAN',
   'PACKING',
   'SELESAI',

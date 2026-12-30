@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -10,13 +11,17 @@ import { cocokPengantaran, hpUntukTautan } from '@/lib/lapangan'
 import type { StatusAntar, JenisHewan, Kurir, MetodeAmbil } from '@/types'
 import RiwayatAntar from './RiwayatAntar'
 import { CustomSelect } from '@/components/ui/CustomSelect'
+import MemuatModal from '@/components/ui/MemuatModal'
 import Modal from '@/components/ui/Modal'
 import Strip from '@/components/ui/Strip'
-import { BarisChip, BilahMassal, Centang, Isian, KotakCari, Paginasi } from '@/components/ui/kontrol'
+import { BarisChip, BilahMassal, Centang, Isian, KotakCari, Paginasi, TombolScan } from '@/components/ui/kontrol'
 import { JUDUL, KARTU, LABEL, LENCANA, TOMBOL } from '@/components/ui/gaya'
 import { useDiBrowser } from '@/lib/useDiBrowser'
 import { pesanError } from '@/lib/errors'
 import { useWorkspace } from '@/context/WorkspaceContext'
+
+// Kamera dan pembaca QR baru diunduh saat tombol Scan ditekan
+const ScanAntar = dynamic(() => import('@/components/scan/ScanAntar'), { ssr: false, loading: MemuatModal })
 
 interface HewanRef { id: string; kode_resi: string; jenis_hewan: JenisHewan; status: string }
 interface JamaahItem {
@@ -80,6 +85,7 @@ export default function PengantaranClient({ jamaahList, kurirList, isSuperAdmin 
   const [bukaan, setBukaan] = useState<Map<string, boolean>>(new Map())
   const [loading, setLoading] = useState(false)
   const [modal, setModal] = useState<IsiModal | null>(null)
+  const [scan, setScan] = useState(false)
 
   // Sync state dengan props baru setelah router.refresh()
   const [propsLama, setPropsLama] = useState(jamaahList)
@@ -210,7 +216,7 @@ export default function PengantaranClient({ jamaahList, kurirList, isSuperAdmin 
   if (modal && !pilihanAlasan.some((o) => o.value === modal.keterangan)) pilihanAlasan.push({ value: modal.keterangan, label: modal.keterangan })
 
   return (
-    <div className={`animate-slide-up space-y-3 ${selected.size > 0 ? 'pb-20' : ''}`}>
+    <div className={`animate-slide-up space-y-3 ${bisaUbah ? 'pb-20' : ''}`}>
       <div className="flex items-center justify-between gap-3">
         <h1 className={JUDUL}>Pengantaran</h1>
         {isSuperAdmin && (
@@ -340,6 +346,12 @@ export default function PengantaranClient({ jamaahList, kurirList, isSuperAdmin 
         onHalaman={setPage} onPerHalaman={(n) => { setPerPage(n); setPage(1) }} />
 
       <BilahMassal jumlah={selected.size} satuan="jamaah" onBatal={() => setSelected(new Set())} onUbah={() => openModal([...selected])} />
+
+      {bisaUbah && selected.size === 0 && <TombolScan onClick={() => setScan(true)} />}
+      {scan && (
+        <ScanAntar kurirList={kurirList} onClose={() => setScan(false)}
+          onBerubah={(baru) => { setList((p) => p.map((j) => j.id === baru.id ? { ...j, ...baru } : j)); router.refresh() }} />
+      )}
 
       {modal && (
         <Modal judul={hanyaLihat ? 'Detail Pengantaran' : 'Ubah Status Pengantaran'} onClose={() => setModal(null)}

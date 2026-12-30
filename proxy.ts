@@ -17,7 +17,7 @@ const PUBLIC_PREFIXES = [
 const PROTECTED_PAGE_PREFIXES = ['/w/', '/waiting']
 const PROTECTED_API_PREFIXES  = [
   '/api/hewan', '/api/jamaah', '/api/kurir',
-  '/api/periode', '/api/pengantaran', '/api/import', '/api/workspace',
+  '/api/periode', '/api/pengantaran', '/api/import', '/api/workspace', '/api/qr',
 ]
 
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>()

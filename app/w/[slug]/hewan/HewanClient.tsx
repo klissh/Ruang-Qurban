@@ -20,23 +20,14 @@ import { CustomSelect } from '@/components/ui/CustomSelect'
 import { AreaTeks, Isian, KotakCari, Paginasi, PilihJenis, salin } from '@/components/ui/kontrol'
 import { JUDUL, KARTU, LABEL, LENCANA, TOMBOL, TOMBOL_IKON } from '@/components/ui/gaya'
 import CetakPickerModal from '@/components/cetak/CetakPickerModal'
-import ModalPortal from '@/components/ui/ModalPortal'
+import MemuatModal from '@/components/ui/MemuatModal'
 import { bolehCheckIn, CheckInModal, LencanaPenerimaan, PilihPenerimaan } from '@/components/dashboard/CheckIn'
 
 type Hewan = HewanDasar & Penerimaan
 
-function MemuatModal() {
-  return (
-    <ModalPortal>
-      <div role="status" className="fixed inset-0 z-[9999] grid place-items-center bg-(--overlay)">
-        <p className="rounded-2xl border border-line bg-surface px-5 py-4 text-sm font-semibold text-body">Memuat...</p>
-      </div>
-    </ModalPortal>
-  )
-}
-
 // Berat dan jarang dipakai (xlsx saja lebih dari 400 KB), jadi baru diunduh saat dibuka
 const LabelPVCModal = dynamic(() => import('@/components/cetak/LabelPVCModal'), { ssr: false, loading: MemuatModal })
+const TagHewanModal = dynamic(() => import('@/components/cetak/TagHewanModal'), { ssr: false, loading: MemuatModal })
 const MarbotModal = dynamic(() => import('@/components/cetak/MarbotModal'), { ssr: false, loading: MemuatModal })
 const PenyembelihanModal = dynamic(() => import('@/components/cetak/PenyembelihanModal'), { ssr: false, loading: MemuatModal })
 const ImportModal = dynamic(() => import('@/components/import/ImportModal'), { ssr: false, loading: MemuatModal })
@@ -54,7 +45,7 @@ const PILIHAN_KELOMPOK = [
 
 type ModalType =
   | 'tambah' | 'editJamaah' | 'hapusJamaah' | 'hapusHewan' | 'pindahJamaah' | 'tambahKeHewan' | 'tukarKambing'
-  | 'checkIn' | 'cetakPicker' | 'label' | 'marbot' | 'penyembelihan' | 'import' | 'hapusSemua' | null
+  | 'checkIn' | 'cetakPicker' | 'label' | 'tag' | 'marbot' | 'penyembelihan' | 'import' | 'hapusSemua' | null
 
 function FormJamaah({ nilai, onUbah }: { nilai: JamaahFormData; onUbah: (kolom: keyof JamaahFormData, v: string) => void }) {
   return (
@@ -703,6 +694,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
 
       {modal === 'cetakPicker' && <CetakPickerModal onPilih={setModal} onClose={tutup} />}
       {modal === 'label' && <LabelPVCModal data={cetakData} onClose={tutup} onBack={() => setModal('cetakPicker')} />}
+      {modal === 'tag' && <TagHewanModal data={cetakData} onClose={tutup} onBack={() => setModal('cetakPicker')} />}
       {modal === 'marbot' && <MarbotModal data={cetakData} namaWorkspace={namaWorkspace} onClose={tutup} onBack={() => setModal('cetakPicker')} />}
       {modal === 'penyembelihan' && <PenyembelihanModal data={cetakData} onClose={tutup} onBack={() => setModal('cetakPicker')} />}
       {modal === 'import' && <ImportModal onClose={tutup} onSuccess={() => router.refresh()} />}
