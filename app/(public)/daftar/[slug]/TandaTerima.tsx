@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { salin } from '@/components/ui/kontrol'
 import { KARTU, LENCANA, TOMBOL } from '@/components/ui/gaya'
 import { tautanWa } from '@/lib/lapangan'
-import { jatahDaging, nomorRekening, rupiah } from '@/lib/pendaftaran'
+import { isiNyata, jatahDaging, nomorRekening, rupiah } from '@/lib/pendaftaran'
 import type { Pengajuan } from '@/lib/permintaan'
 import type { InfoDaftar, JenisPilihan } from '@/types'
 
@@ -32,16 +32,19 @@ export const infoPaket = (jenis: JenisPilihan, titipKambing: boolean) => ({
 /** Rekening tujuan. Tidak tampil sama sekali bila masjid belum mengisinya. */
 export function KartuRekening({ info }: { info: InfoDaftar }) {
   // Teks bebas lama hanya dipakai bila nomor rekening terstruktur belum diisi
-  const teks = info.no_rekening ? null : info.info_rekening
-  const nomor = info.no_rekening ? [info.no_rekening.replace(/\D/g, '')] : nomorRekening(teks)
-  if (!teks && !info.no_rekening) return null
+  const rekening = isiNyata(info.no_rekening)
+  const teks = rekening ? null : isiNyata(info.info_rekening)
+  const nomor = rekening ? [rekening.replace(/\D/g, '')] : nomorRekening(teks)
+  const atasNama = isiNyata(info.atas_nama_rekening)
+  const kodeBank = isiNyata(info.kode_bank)
+  if (!teks && !rekening) return null
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary-line bg-primary-soft px-3 py-2.5 text-left text-sm text-primary-text">
       <div className="min-w-0 flex-1 basis-36 break-words">
         {teks ? <p className="whitespace-pre-line font-semibold">{teks}</p> : <>
-          <p className="text-xs font-semibold">{info.nama_bank ?? 'Rekening'}{info.kode_bank && ` (kode ${info.kode_bank})`}</p>
-          <p className="font-mono text-base font-bold">{info.no_rekening}</p>
-          {info.atas_nama_rekening && <p className="text-xs">a.n. {info.atas_nama_rekening}</p>}
+          <p className="text-xs font-semibold">{isiNyata(info.nama_bank) ?? 'Rekening'}{kodeBank && ` (kode ${kodeBank})`}</p>
+          <p className="font-mono text-base font-bold">{rekening}</p>
+          {atasNama && <p className="text-xs">a.n. {atasNama}</p>}
         </>}
       </div>
       {nomor.map((n) => (
@@ -87,9 +90,10 @@ Total tagihan: ${biaya}`
       <h1 ref={judul} tabIndex={-1} className="mt-3 text-xl font-extrabold text-heading outline-none">Tanda Terima Pendaftaran</h1>
       <p className="mt-1 text-sm text-body">Pendaftaran Anda sudah diterima dan <strong>menunggu verifikasi panitia</strong>.</p>
       <div className="mt-5 rounded-xl border border-primary-line bg-primary-soft px-3 py-4">
-        <p className="text-xs font-semibold text-primary-text">Kode Pendaftaran</p>
+        <p className="text-xs font-semibold text-primary-text">Kode Lacak & Pendaftaran</p>
         <p className="mt-1 font-mono text-2xl font-extrabold text-primary-text">{kode}</p>
-        <button type="button" onClick={() => salinKe(kode, 'Kode pendaftaran disalin')} className={`${TOMBOL.sekunder} mt-3`}><Copy size={16} aria-hidden /> Salin Kode</button>
+        <button type="button" onClick={() => salinKe(kode, 'Kode lacak disalin')} className={`${TOMBOL.sekunder} mt-3`}><Copy size={16} aria-hidden /> Salin Kode</button>
+        <p className="mt-3 text-sm text-primary-text">Simpan kode ini. Kode yang sama berlaku mulai sekarang sampai penyembelihan dan pengantaran selesai.</p>
       </div>
       <dl className="mt-4 space-y-1.5 text-left text-sm">
         {[['Masjid', info.nama], ['Pendaftar', hasil.pendaftar], ['Paket', paket], ...(jatah ? [['Jatah Daging', jatah]] : []), ['Total Tagihan', biaya]].map(([k, v]) => (
@@ -111,7 +115,6 @@ Total tagihan: ${biaya}`
         </div>
       </dl>
       {!hasil.sudah_transfer && total !== 0 && <div className="mt-4"><KartuRekening info={info} /></div>}
-      <p className="mt-4 text-sm text-body">Simpan kode ini atau ambil tangkapan layar. Dengan kode ini Anda bisa melihat status pendaftaran, dan hewannya setelah disetujui panitia.</p>
       <div className="mt-5 flex flex-col gap-2.5">
         <Link href={`/tracking?kode=${kode}`} prefetch={false} className={TOMBOL.sekunder}><Search size={16} aria-hidden /> Lacak Status Pendaftaran Ini</Link>
         {info.cp_panitia.map((k) => (

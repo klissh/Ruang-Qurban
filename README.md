@@ -32,7 +32,7 @@ The landing page has a one-click demo. It signs the visitor in as an anonymous S
 | Slaughter stations | 10 stages from *Registered* to *Ready for distribution*, a checklist of animal parts, and a QR scanner that opens the right animal or bag. |
 | Participant numbers | Permanent numbers such as `SAPI-A01-3` that never shift once printed. A number is released only when its participant is removed or moved. |
 | Delivery | Courier claims with a conflict check: when two couriers claim the same bag, only the first claim is saved. Failed deliveries keep their reason. |
-| Tracking | Public page at `/tracking` that shows the progress of an animal code or a registration code without exposing phone numbers, addresses, or payments. |
+| Tracking | Public page at `/tracking`. The code on the registration receipt works from the first day until the meat is delivered, without exposing phone numbers, addresses, or payments. |
 | Import and export | Excel and CSV import validated with Zod on the server, and an Excel report for the mosque board. |
 | Printing | PVC labels, animal tags, slaughter sheets, and name lists for the mosque caretaker (*marbot*). Labels and tags carry QR codes. |
 | Notifications | Optional WhatsApp messages through Fonnte. |
@@ -81,6 +81,14 @@ Decisions worth reading in the code:
 | `014_pendaftaran_rombongan` | Group registration, flat fees, packages, bank account and committee contacts |
 | `015_penomoran_dan_kuota_permintaan` | Reuse of the lowest free animal number, request catalog, per-animal quotas and the surplus queue |
 | `016_porsi_per_paket` | Meat share shown for each package |
+| `017_unified_tracking_code_dan_keamanan` | One code for the receipt and tracking, cryptographic code generator, and the lockout for code guessing |
+
+### Tracking security
+
+- New codes look like `XXXX-XXXX-XXXX`: 12 characters from a 30-character alphabet, drawn from a cryptographic generator (about 59 bits). Older `XXXX-XXXX` and `DFT-XXXX-XXXX` codes keep working.
+- An animal that belongs to a single registration uses the code from its receipt. A shared cow has its own code, so one family never sees another family's code.
+- 15 wrong codes in 10 minutes lock an IP address out for 15 minutes. The counter lives in Postgres and stores only a keyed hash of the address.
+- Every unknown code gets the same answer. Responses carry no phone number, address, payment, rejection reason, QR token, or internal id, and are never cached or indexed.
 
 ## Run it locally
 
@@ -130,5 +138,6 @@ npm run build       # production build
 
 ## Known limits
 
-- The rate limit on public endpoints is kept in memory per server instance. Heavy abuse needs a firewall rule.
+- The general request limit on public endpoints is kept in memory per server instance. Heavy abuse needs a firewall rule.
+- The tracking lockout counts per IP address, so people behind one shared network can be locked out together for 15 minutes.
 - Supabase does not remove anonymous users automatically. Running `seed_demo.sql` again resets the sample data and deletes demo visitors older than one day.

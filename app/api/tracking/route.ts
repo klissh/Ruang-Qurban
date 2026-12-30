@@ -3,8 +3,9 @@ import { createServiceClient } from '@/lib/supabase/server'
 import { dataOrThrow, layananOffline } from '@/lib/access'
 import { kontakTautan } from '@/lib/daftar'
 import { LayananOfflineError } from '@/lib/errors'
-import { KODE_DAFTAR, KODE_RESI, PESAN_FORMAT_KODE } from '@/lib/kodeLacak'
+import { kodeSah, PESAN_FORMAT_KODE, PESAN_KODE_TIDAK_ADA } from '@/lib/kodeLacak'
 import { jatahDaging } from '@/lib/pendaftaran'
+import { hashIp } from '@/lib/tracking-code'
 import type { HewanLacak, JenisHewan, StatusDaftar } from '@/types'
 
 // Route ini selalu dieksekusi fresh — tracking publik bergantung pada polling 30 detik
@@ -14,46 +15,47 @@ export const revalidate = 0
 const KOLOM_HEWAN = 'id, kode_publik, kode_resi, jenis_hewan, status, url_dokumentasi, id_workspace, periode_id'
 interface BarisHewan extends Omit<HewanLacak, 'jamaah'> { id: string; jenis_hewan: JenisHewan; id_workspace: string; periode_id: string }
 
-const tidakAda = (error: string) => NextResponse.json({ error }, { status: 404 })
-
 export async function GET(request: NextRequest) {
-  const raw = request.nextUrl.searchParams.get('kode')?.trim().toUpperCase() ?? ''
+  const kode = request.nextUrl.searchParams.get('kode')?.trim().toUpperCase() ?? ''
+  if (!kodeSah(kode)) return NextResponse.json({ error: PESAN_FORMAT_KODE }, { status: 400 })
 
+  // shortcut: IPv6 dihitung per alamat, bukan per blok /64; cukup selama kodenya 59 bit
+  const ip = hashIp(request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || '127.0.0.1')
+  const supabase = createServiceClient()
   try {
-    if (KODE_RESI.test(raw)) return await cariResi(raw)
-    if (KODE_DAFTAR.test(raw)) return await cariPendaftaran(raw)
+    const batas = dataOrThrow(await supabase.rpc('check_tracking_rate_limit', { p_ip_hash: ip })) as { allowed: boolean; retry_after_sec: number }
+    if (!batas.allowed) {
+      return NextResponse.json({ error: 'Terlalu banyak percobaan. Coba lagi dalam beberapa menit.' }, { status: 429, headers: { 'Retry-After': String(batas.retry_after_sec) } })
+    }
+    const data = await cari(kode)
+    if (data) return NextResponse.json({ data })
+    // Satu jawaban untuk semua sebab, supaya kode tidak bisa ditebak dari bedanya pesan
+    dataOrThrow(await supabase.rpc('record_tracking_failure', { p_ip_hash: ip }))
+    return NextResponse.json({ error: PESAN_KODE_TIDAK_ADA }, { status: 404 })
   } catch (e) {
-    // DB mati tidak boleh tampil sebagai "resi tidak ditemukan"
+    // DB mati tidak boleh tampil sebagai "kode tidak ditemukan"
     if (e instanceof LayananOfflineError) return layananOffline()
     throw e
   }
-  return NextResponse.json({ error: PESAN_FORMAT_KODE }, { status: 400 })
 }
 
-async function cariResi(raw: string) {
+/** null = kode tidak ada. No. HP, alamat, pembayaran, dan alasan penolakan tidak pernah ikut dibaca di sini. */
+async function cari(kode: string) {
   // Service role digunakan di sini secara intentional: endpoint ini publik (tidak ada
   // sesi user) dan anon sengaja tidak punya akses tabel apa pun.
-  // Dicari lewat kode_publik, bukan kode_resi, untuk keamanan.
-  const hewan: BarisHewan | null = dataOrThrow(await createServiceClient()
-    .from('hewan').select(KOLOM_HEWAN).eq('kode_publik', raw).is('deleted_at', null).maybeSingle())
-  if (!hewan) return tidakAda('Resi tidak ditemukan. Periksa kembali kode Anda.')
-
-  const { utama } = await susunTracking([hewan])
-  return NextResponse.json({ data: utama })
-}
-
-/** Kode dari tanda terima formulir publik. No. HP, alamat, dan bukti transfer tidak pernah ikut dibaca di sini. */
-async function cariPendaftaran(raw: string) {
   const supabase = createServiceClient()
-  const d = dataOrThrow(await supabase
-    .from('pendaftaran_masuk')
-    .select('status, jenis_pilihan, nama_lengkap, atas_nama, daftar_pengqurban, jumlah_slot, alasan_tolak, id_workspace, id_jamaah_hasil, id_jamaah_hasil_list, id_hewan_hasil_list')
-    .eq('kode_pendaftaran', raw)
-    .maybeSingle())
-  if (!d) return tidakAda('Kode pendaftaran tidak ditemukan. Periksa kembali kode di tanda terima Anda.')
+  const [hewanRes, daftarRes] = await Promise.all([
+    supabase.from('hewan').select(KOLOM_HEWAN).eq('kode_publik', kode).is('deleted_at', null).maybeSingle(),
+    supabase.from('pendaftaran_masuk')
+      .select('status, jenis_pilihan, nama_lengkap, atas_nama, daftar_pengqurban, jumlah_slot, id_workspace, id_jamaah_hasil, id_jamaah_hasil_list, id_hewan_hasil_list')
+      .eq('kode_pendaftaran', kode).maybeSingle(),
+  ])
+  const hewanKode: BarisHewan | null = dataOrThrow(hewanRes)
+  const d = dataOrThrow(daftarRes)
 
-  if (d.status === 'DISETUJUI') {
-    // Hewan dibaca dari jamaahnya dulu: panitia bisa memindahkan jamaah ke hewan lain setelah disetujui
+  // Satu kode bisa milik pendaftaran sekaligus hewannya. Jamaahnya diikuti lebih dulu,
+  // karena panitia bisa memindahkan atau menukarnya ke hewan lain setelah disetujui.
+  if (d?.status === 'DISETUJUI') {
     const idJamaah: string[] = d.id_jamaah_hasil_list.length ? d.id_jamaah_hasil_list : d.id_jamaah_hasil ? [d.id_jamaah_hasil] : []
     const jamaah: { id_hewan: string | null }[] = dataOrThrow(await supabase.from('jamaah').select('id_hewan').in('id', idJamaah).is('deleted_at', null)) ?? []
     const idKini = [...new Set(jamaah.flatMap((j) => j.id_hewan ?? []))]
@@ -62,22 +64,23 @@ async function cariPendaftaran(raw: string) {
       .eq('id_workspace', d.id_workspace).is('deleted_at', null).order('kode_resi')) ?? []
     if (hewan.length) {
       const { utama, semua } = await susunTracking(hewan)
-      return NextResponse.json({ data: { ...utama, dari_kode_pendaftaran: raw, daftar_hewan: semua } })
+      return { ...utama, dari_kode_pendaftaran: kode, daftar_hewan: semua }
     }
   }
+  if (hewanKode) return (await susunTracking([hewanKode])).utama
+  if (!d) return null
 
   const ws = dataOrThrow(await supabase
     .from('workspaces').select('nama, cp_panitia, info_porsi, porsi_sapi, porsi_kambing').eq('id', d.id_workspace).is('deleted_at', null).maybeSingle())
-  if (!ws) return tidakAda('Masjid untuk pendaftaran ini sudah tidak aktif.')
+  if (!ws) return null
   const umum = { mode: 'PENDAFTARAN' as const, nama_masjid: ws.nama, cp_panitia: kontakTautan(ws.cp_panitia) }
+  if (d.status !== 'MENUNGGU') return { ...umum, status: d.status as 'DITOLAK' | 'DISETUJUI' } satisfies StatusDaftar // DISETUJUI: hewannya sudah dihapus panitia
   const nama = (d.daftar_pengqurban as { atas_nama: string }[]).map((o) => o.atas_nama)
-  const data: StatusDaftar = d.status === 'MENUNGGU' ? {
-    ...umum, status: 'MENUNGGU', kode_pendaftaran: raw, jenis_pilihan: d.jenis_pilihan, jumlah_slot: d.jumlah_slot,
+  return {
+    ...umum, status: 'MENUNGGU', kode_pendaftaran: kode, jenis_pilihan: d.jenis_pilihan, jumlah_slot: d.jumlah_slot,
     daftar_nama: nama.length ? nama : [d.atas_nama ?? d.nama_lengkap], // baris lama sebelum migrasi 014
     porsi_info: jatahDaging({ ...ws, porsi_sapi: ws.porsi_sapi ?? ws.info_porsi }, d.jenis_pilihan),
-  } : d.status === 'DITOLAK' ? { ...umum, status: 'DITOLAK', alasan_tolak: d.alasan_tolak }
-    : { ...umum, status: 'DISETUJUI' } // hewannya sudah dihapus panitia
-  return NextResponse.json({ data })
+  } satisfies StatusDaftar
 }
 
 /** Data tracking untuk satu atau beberapa hewan dari masjid dan periode yang sama. */
@@ -90,7 +93,7 @@ async function susunTracking(hewan: BarisHewan[]) {
   const [jamaahRes, workspaceRes, periodeRes] = await Promise.all([
     supabase
       .from('jamaah')
-      .select('id, nama_lengkap, atas_nama, kode_jamaah, status_antar, diantar_oleh, keterangan_gagal, id_hewan')
+      .select('nama_lengkap, atas_nama, kode_jamaah, status_antar, diantar_oleh, keterangan_gagal, id_hewan')
       .in('id_hewan', hewan.map((h) => h.id))
       .is('deleted_at', null)
       .order('kode_jamaah'),

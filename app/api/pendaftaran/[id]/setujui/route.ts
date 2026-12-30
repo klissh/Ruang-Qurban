@@ -14,7 +14,7 @@ const schema = z.object({
 }).refine((b) => b.mode_penempatan === 'BARU' || b.id_hewan_target, { path: ['id_hewan_target'], message: 'Pilih hewan tujuan' })
 
 interface Hasil {
-  nama_lengkap: string; no_hp: string // pendaftar
+  nama_lengkap: string; no_hp: string; kode_pendaftaran: string // pendaftar
   jamaah: { nama: string; kode_jamaah: string | null; kode_resi: string; kode_publik: string }[]
 }
 
@@ -52,6 +52,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       demo: access.workspace.is_demo,
       message: buildPesanDisetujui({
         namaPendaftar: hasil.nama_lengkap,
+        kode: hasil.kode_pendaftaran,
         jamaah: hasil.jamaah,
         namaWorkspace: access.workspace.nama,
         baseUrl: process.env.NEXT_PUBLIC_BASE_URL ?? request.nextUrl.origin,

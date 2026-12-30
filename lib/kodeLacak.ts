@@ -1,21 +1,24 @@
-// Kode yang bisa dilacak di /tracking: kode resi hewan (XXXX-XXXX) dan kode pendaftaran (DFT-XXXX-XXXX).
-// Dipakai server maupun browser. Diuji: node --test lib/kodeLacak.test.mjs
+// Bentuk kode yang bisa dilacak di /tracking. Dipakai server maupun browser, jadi tanpa node:crypto.
+// Pembuat kodenya di lib/tracking-code.ts. Diuji: node --test lib/kodeLacak.test.mjs
 
-export const KODE_RESI = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/
-export const KODE_DAFTAR = /^DFT-[A-Z0-9]{4}-[A-Z0-9]{4}$/
-export const PESAN_FORMAT_KODE = 'Format kode tidak valid. Kode resi hewan berbentuk XXXX-XXXX, kode pendaftaran berbentuk DFT-XXXX-XXXX.'
+// XXXX-XXXX-XXXX untuk semua kode baru; XXXX-XXXX (hewan) dan DFT-XXXX-XXXX (pendaftaran) terbit sebelum migrasi 017
+const KODE_LACAK = /^([A-Z0-9]{4}(-[A-Z0-9]{4}){1,2}|DFT(-[A-Z0-9]{4}){2})$/
+export const PESAN_FORMAT_KODE = 'Kode belum lengkap. Kode lacak berbentuk XXXX-XXXX-XXXX. Kode lama berbentuk XXXX-XXXX atau DFT-XXXX-XXXX.'
+export const PESAN_KODE_TIDAK_ADA = 'Kode tidak ditemukan. Periksa kembali kode Anda.'
 
-const bersih = (teks: string) => teks.toUpperCase().replace(/[^A-Z0-9]/g, '')
+export const kodeSah = (kode: string) => KODE_LACAK.test(kode)
 
-/** Tanda hubung dipasang sendiri selama mengetik atau menempel. */
+const bersih = (teks: string) => teks.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)
+const berempat = (k: string) => k.match(/.{1,4}/g)?.join('-') ?? ''
+
+/** Tanda hubung dipasang sendiri selama mengetik atau menempel. Kode 12 huruf bisa kebetulan diawali DFT. */
 export function formatKodeLacak(teks: string): string {
   const k = bersih(teks)
-  const bagian = k.startsWith('DFT') && k.length > 3 ? ['DFT', k.slice(3, 7), k.slice(7, 11)] : [k.slice(0, 4), k.slice(4, 8)]
-  return bagian.filter(Boolean).join('-')
+  return k.startsWith('DFT') && k.length > 3 && k.length < 12 ? `DFT-${berempat(k.slice(3))}` : berempat(k)
 }
 
-/** Kode siap dicari. Tepat 8 huruf-angka selalu kode resi, karena kode resi acak bisa kebetulan diawali DFT. */
+/** Kode siap dicari. Tepat 8 huruf-angka selalu kode hewan lama, yang juga bisa kebetulan diawali DFT. */
 export function kodeDicari(teks: string): string {
   const k = bersih(teks)
-  return k.length === 8 ? `${k.slice(0, 4)}-${k.slice(4)}` : formatKodeLacak(k)
+  return k.length === 8 ? berempat(k) : formatKodeLacak(k)
 }

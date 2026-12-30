@@ -1,7 +1,7 @@
 -- ============================================================
 -- DATA CONTOH: Masjid Al-Ikhlas (Demo)
 -- ============================================================
--- Jalankan setelah migrasi 016. Boleh dijalankan ulang kapan saja untuk mengembalikan demo ke awal.
+-- Jalankan setelah migrasi 017. Boleh dijalankan ulang kapan saja untuk mengembalikan demo ke awal.
 -- Seluruh nama, alamat, dan nomor di sini karangan. Awalan 0800-0000 dipakai supaya tidak menghubungi siapa pun.
 -- Hanya workspace demo yang disentuh; data masjid lain tidak pernah dibaca maupun diubah.
 -- ============================================================
@@ -220,13 +220,13 @@ BEGIN
          cardinality(x.nama), x.hp, x.alamat, x.metode, NULL, x.sumber, x.pengirim, x.hp_pengirim, x.transfer > 0, x.transfer,
          now() - make_interval(mins => x.menit)
   FROM (VALUES
-    ('DFT-DEMO-0001', 'SAPI_A', 'Hamzah Nugroho', ARRAY['Hamzah Nugroho'], '0800-0000-0201',
+    ('DEMO-2026-0001', 'SAPI_A', 'Hamzah Nugroho', ARRAY['Hamzah Nugroho'], '0800-0000-0201',
      'Jl. Melati No. 88, RT 02/RW 01 (alamat contoh)', 'DIANTAR', '{"Hamzah Nugroho": ["kaki"]}'::JSONB, NULL, NULL, NULL, 3500000, 300),
-    ('DFT-DEMO-0002', 'KAMBING', 'Aminah Puspita', ARRAY['Aminah Puspita'], '0800-0000-0202',
+    ('DEMO-2026-0002', 'KAMBING', 'Aminah Puspita', ARRAY['Aminah Puspita'], '0800-0000-0202',
      NULL, 'AMBIL_SENDIRI', '{"Aminah Puspita": ["sembelih_sendiri"]}', 'BAWA_SENDIRI', NULL, NULL, 100000, 180),
-    ('DFT-DEMO-0003', 'SAPI_A', 'Fauzan Hakim', ARRAY['Fauzan Hakim', 'Mira Hakim', 'Rafi Hakim', 'Nadia Hakim'], '0800-0000-0203',
+    ('DEMO-2026-0003', 'SAPI_A', 'Fauzan Hakim', ARRAY['Fauzan Hakim', 'Mira Hakim', 'Rafi Hakim', 'Nadia Hakim'], '0800-0000-0203',
      'Jl. Kenanga No. 17, RT 03/RW 02 (alamat contoh)', 'DIANTAR', '{"Fauzan Hakim": ["kaki", "tanpa_tulang"], "Mira Hakim": ["kaki"]}', NULL, NULL, NULL, 14000000, 95),
-    ('DFT-DEMO-0004', 'SAPI_B', 'Lukman Harahap', ARRAY['Lukman Harahap', 'Yuni Harahap', 'Ilham Harahap', 'Tiara Harahap',
+    ('DEMO-2026-0004', 'SAPI_B', 'Lukman Harahap', ARRAY['Lukman Harahap', 'Yuni Harahap', 'Ilham Harahap', 'Tiara Harahap',
      'Galih Harahap', 'Putri Harahap', 'Damar Harahap'], '0800-0000-0204',
      'Jl. Anggrek No. 5, RT 01/RW 03 (alamat contoh)', 'DIANTAR', '{}', 'PEDAGANG', 'Kandang Contoh Jaya', '0800-0000-9900', 0, 40)
   ) x(kode, jenis, pendaftar, nama, hp, alamat, metode, minta, sumber, pengirim, hp_pengirim, transfer, menit);

@@ -73,7 +73,7 @@ export interface Profile {
 export interface Hewan {
   id: string
   kode_resi: string        // SAPI-A01 (internal, untuk panitia)
-  kode_publik: string      // X7KQ-2M9R (acak, untuk jamaah)
+  kode_publik: string      // K7QM-2XRT-9BHN (acak, untuk jamaah)
   jenis_hewan: JenisHewan
   status: StatusHewan
   qr_token: string         // isi QR di tag kalung dan tag bagian
@@ -185,18 +185,18 @@ export interface InfoDaftar extends PengaturanDaftar {
   periode_aktif: { nama_event: string; tahun: number } | null
 }
 
-/** Satu hewan di halaman tracking publik. Tidak memuat no. HP dan alamat. */
+/** Satu hewan di halaman tracking publik. Tidak memuat no. HP, alamat, pembayaran, dan id internal. */
 export interface HewanLacak extends Pick<Hewan, 'kode_publik' | 'kode_resi' | 'status'> {
   url_dokumentasi: string | null
-  jamaah: (Pick<Jamaah, 'id' | 'nama_lengkap' | 'atas_nama' | 'kode_jamaah'> & {
+  jamaah: (Pick<Jamaah, 'nama_lengkap' | 'atas_nama' | 'kode_jamaah'> & {
     status_antar: StatusAntar; diantar_oleh: string | null; keterangan_gagal: string | null
   })[]
 }
 
-/** Jawaban tracking kode DFT yang belum punya hewan. DISETUJUI hanya bila hewannya kemudian dihapus panitia. */
+/** Jawaban tracking kode pendaftaran yang belum punya hewan. DISETUJUI hanya bila hewannya kemudian dihapus panitia. */
 export type StatusDaftar = { mode: 'PENDAFTARAN'; nama_masjid: string; cp_panitia: KontakPanitia[] } & (
   | { status: 'MENUNGGU'; kode_pendaftaran: string; jenis_pilihan: JenisPilihan; jumlah_slot: number; daftar_nama: string[]; porsi_info: string | null }
-  | { status: 'DITOLAK'; alasan_tolak: string | null }
+  | { status: 'DITOLAK' } // alasannya hanya untuk panitia, bisa memuat nominal atau rekening
   | { status: 'DISETUJUI' })
 
 export interface PendaftaranMasuk {

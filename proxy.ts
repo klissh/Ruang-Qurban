@@ -25,7 +25,7 @@ const PROTECTED_API_PREFIXES  = [
 ]
 
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>()
-function checkRateLimit(ip: string, limit = 10, windowMs = 60_000): boolean {
+function checkRateLimit(ip: string, limit: number, windowMs = 60_000): boolean {
   const now = Date.now()
   const entry = rateLimitMap.get(ip)
   if (!entry || now > entry.resetAt) {
@@ -44,9 +44,11 @@ export async function proxy(request: NextRequest) {
   if (['/api/tracking', '/api/daftar', '/api/demo'].some((p) => pathname.startsWith(p))) {
     const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? '127.0.0.1'
     // shortcut: hitungan disimpan di memori tiap instance server; pakai Vercel Firewall bila ada serangan nyata
-    const kunci = pathname.startsWith('/api/tracking') ? ip : `${pathname.split('/')[2]}:${request.method}:${ip}`
-    if (!checkRateLimit(kunci)) {
-      return NextResponse.json({ error: 'Terlalu banyak permintaan.' }, { status: 429 })
+    const tracking = pathname.startsWith('/api/tracking')
+    const kunci = tracking ? ip : `${pathname.split('/')[2]}:${request.method}:${ip}`
+    // Tebakan kode dibatasi database (migrasi 017); di sini cukup menahan banjir permintaan dari satu jaringan
+    if (!checkRateLimit(kunci, tracking ? 60 : 10)) {
+      return NextResponse.json({ error: 'Terlalu banyak permintaan.' }, { status: 429, headers: { 'Retry-After': '60' } })
     }
   }
 

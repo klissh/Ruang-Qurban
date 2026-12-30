@@ -99,7 +99,8 @@ Panitia Qurban *${params.namaWorkspace}* 🙏`
 
 export function buildPesanDisetujui(params: {
   namaPendaftar: string
-  jamaah: { nama: string; kode_jamaah: string | null; kode_resi: string; kode_publik: string }[]
+  kode: string // kode di Tanda Terima, berlaku untuk semua hewan rombongan ini
+  jamaah: { nama: string; kode_jamaah: string | null; kode_resi: string }[]
   namaWorkspace: string
   baseUrl: string
   statusBayar: StatusBayar
@@ -108,9 +109,8 @@ export function buildPesanDisetujui(params: {
   // Satu pesan untuk satu rombongan, dikelompokkan per hewan
   const perHewan = [...new Set(params.jamaah.map((j) => j.kode_resi))].map((kode) => {
     const isi = params.jamaah.filter((j) => j.kode_resi === kode)
-    return `*${kode}* · kode tracking *${isi[0].kode_publik}*
-${isi.map((j) => `- ${j.nama}${j.kode_jamaah && j.kode_jamaah !== kode ? ` (${j.kode_jamaah})` : ''}`).join('\n')}
-${params.baseUrl}/tracking?kode=${isi[0].kode_publik}`
+    return `*${kode}*
+${isi.map((j) => `- ${j.nama}${j.kode_jamaah && j.kode_jamaah !== kode ? ` (${j.kode_jamaah})` : ''}`).join('\n')}`
   })
   return `Assalamu'alaikum Warahmatullahi Wabarakatuh
 
@@ -120,9 +120,11 @@ Alhamdulillah, pendaftaran qurban Anda di *${params.namaWorkspace}* sudah *diset
 
 Pembayaran: *${BAYAR_CONFIG[params.statusBayar].label}*${params.terbayar > 0 ? ` (${rupiah(params.terbayar)})` : ''}
 
-Pantau status hewan qurban lewat tautan berikut:
-
 ${perHewan.join('\n\n')}
+
+Kode lacak Anda tetap sama dengan di Tanda Terima: *${params.kode}*
+Pantau sampai pengantaran selesai lewat tautan berikut:
+${params.baseUrl}/tracking?kode=${params.kode}
 
 Semoga ibadah qurban Anda diterima oleh Allah SWT.`
 }

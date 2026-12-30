@@ -17,7 +17,7 @@ export default async function HewanPage() {
   }
 
   // Query hewan & jamaah hanya untuk periode aktif
-  const [hewanRes, jamaahRes, permintaan, aturanRes] = await Promise.all([
+  const [hewanRes, jamaahRes, permintaan, aturanRes, daftarRes] = await Promise.all([
     fetchAllRows((dari, sampai) => supabase
       .from('hewan')
       .select('id, kode_resi, kode_publik, jenis_hewan, status, sumber_hewan, status_penerimaan, nama_pengirim, no_hp_pengirim, ciri_fisik, nametag_terpasang, waktu_tiba, diterima_oleh, qr_token')
@@ -38,15 +38,27 @@ export default async function HewanPage() {
       .range(dari, sampai)),
     permintaanPeriode(access, periode.id),
     supabase.from('workspaces').select(KOLOM_ATURAN_PERMINTAAN).eq('id', wid).single(),
+    fetchAllRows((dari, sampai) => supabase
+      .from('pendaftaran_masuk')
+      .select('kode_pendaftaran, id_jamaah_hasil, id_jamaah_hasil_list')
+      .eq('id_workspace', wid)
+      .eq('periode_id', periode.id)
+      .eq('status', 'DISETUJUI')
+      .order('id')
+      .range(dari, sampai)),
   ])
   const hewanList = dataOrThrow(hewanRes) ?? []
   const jamaahList = dataOrThrow(jamaahRes) ?? []
+  // id_jamaah_hasil: persetujuan sebelum migrasi 014 belum mengisi daftarnya
+  const kodePendaftar = Object.fromEntries((dataOrThrow(daftarRes) ?? []).flatMap((d) =>
+    [d.id_jamaah_hasil, ...d.id_jamaah_hasil_list].filter(Boolean).map((id: string) => [id, d.kode_pendaftaran as string])))
 
   return (
     <HewanClient
       hewanList={hewanList}
       jamaahList={jamaahList}
       permintaan={Object.fromEntries(permintaan)}
+      kodePendaftar={kodePendaftar}
       jumlahCadangan={jamaahList.filter((j) => j.kode_jamaah?.startsWith('SAPI-A')).flatMap((j) => permintaan.get(j.id) ?? []).filter((p) => p.status === 'CADANGAN').length}
       aturan={dataOrThrow(aturanRes) as AturanPermintaan}
       workspaceId={wid}

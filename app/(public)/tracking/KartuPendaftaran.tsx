@@ -6,11 +6,11 @@ import type { JenisPilihan, StatusDaftar } from '@/types'
 const PAKET: Record<JenisPilihan, string> = { SAPI_A: 'Sapi Tipe A (patungan)', SAPI_B: 'Sapi Tipe B (penitipan)', KAMBING: 'Kambing' }
 const TAMPILAN = {
   MENUNGGU: { Ikon: Clock, nada: 'border-(--proses-line) bg-(--proses-soft) text-(--proses)', judul: 'Menunggu Persetujuan Panitia', isi: 'Pendaftaran Anda sudah kami terima dengan baik. Panitia akan memeriksanya, dan halaman ini berubah sendiri setelah disetujui.' },
-  DITOLAK: { Ikon: XCircle, nada: 'border-(--gagal-line) bg-gagal-soft text-gagal', judul: 'Pendaftaran Belum Bisa Diterima', isi: 'Mohon maaf, panitia belum bisa menerima pendaftaran ini. Silakan hubungi panitia bila ada yang ingin ditanyakan atau diperbaiki.' },
+  DITOLAK: { Ikon: XCircle, nada: 'border-(--gagal-line) bg-gagal-soft text-gagal', judul: 'Pendaftaran Belum Bisa Diterima', isi: 'Mohon maaf, panitia belum bisa menerima pendaftaran ini. Silakan hubungi panitia untuk mengetahui alasannya dan cara memperbaikinya.' },
   DISETUJUI: { Ikon: CheckCircle2, nada: 'border-primary-line bg-primary-soft text-primary-text', judul: 'Pendaftaran Sudah Disetujui', isi: 'Data hewannya sedang diatur ulang oleh panitia, jadi belum bisa dilacak dari sini. Silakan hubungi panitia.' },
 }
 
-/** Status kode DFT yang belum punya hewan untuk dilacak. */
+/** Status kode pendaftaran yang belum punya hewan untuk dilacak. */
 export default function KartuPendaftaran({ data, kode }: { data: StatusDaftar; kode: string }) {
   const { Ikon, nada, judul, isi } = TAMPILAN[data.status]
   const pesan = `Assalamu'alaikum, saya ingin menanyakan pendaftaran qurban di ${data.nama_masjid} dengan kode ${kode}.`
@@ -22,9 +22,6 @@ export default function KartuPendaftaran({ data, kode }: { data: StatusDaftar; k
         <p className="mt-1.5 font-mono font-bold">{kode}</p>
       </div>
       <p className="mt-4">{isi}</p>
-      {data.status === 'DITOLAK' && data.alasan_tolak && (
-        <p className="mt-3 whitespace-pre-line break-words rounded-xl bg-surface-2 px-4 py-3"><span className="block text-sm font-semibold">Alasan dari panitia</span><strong className="text-heading">{data.alasan_tolak}</strong></p>
-      )}
       <dl className="mt-4 space-y-2">
         <Baris label="Masjid" isi={data.nama_masjid} />
         {data.status === 'MENUNGGU' && <>

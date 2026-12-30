@@ -95,6 +95,9 @@ export const labelRombongan = (jenis: JenisPilihan, jumlah: number, titipKambing
 /** Isi kolom atas_nama lama: "Fulan (+3 lainnya)". */
 export const ringkasNama = (nama: string[]): string => nama.length > 1 ? `${nama[0]} (+${nama.length - 1} lainnya)` : nama[0]
 
+/** Isian "-" atau tanda baca saja berarti kosong. */
+export const isiNyata = (teks: string | null): string | null => teks && /[\p{L}\p{N}]/u.test(teks) ? teks : null
+
 /** Nomor rekening di dalam teks bebas, supaya bisa disalin sekali ketuk. */
 export const nomorRekening = (teks: string | null): string[] =>
   [...new Set((teks?.match(/\d[\d .-]{6,}\d/g) ?? []).map((n) => n.replace(/\D/g, '')).filter((n) => n.length >= 8))]

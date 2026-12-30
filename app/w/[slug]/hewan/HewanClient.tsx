@@ -108,6 +108,7 @@ interface Props {
   hewanList: Hewan[]
   jamaahList: Jamaah[]
   permintaan: Record<string, PermintaanTampil[]>
+  kodePendaftar: Record<string, string> // id jamaah ke kode di Tanda Terimanya
   jumlahCadangan: number
   aturan: AturanPermintaan
   workspaceId: string
@@ -116,7 +117,7 @@ interface Props {
   userRole: Role
 }
 
-export default function HewanClient({ hewanList, jamaahList, permintaan, jumlahCadangan, aturan, workspaceId, namaWorkspace, periode, userRole }: Props) {
+export default function HewanClient({ hewanList, jamaahList, permintaan, kodePendaftar, jumlahCadangan, aturan, workspaceId, namaWorkspace, periode, userRole }: Props) {
   const router = useRouter()
   const { permissions } = useWorkspace()
   const bisaUbah = permissions.data_hewan === 'full'
@@ -180,7 +181,7 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, jumlahC
     && (!q
       || h.kode_resi.toLowerCase().includes(q)
       || h.kode_publik.toLowerCase().includes(q)
-      || getJamaahFor(h.id).some((j) => j.nama_lengkap.toLowerCase().includes(q) || j.atas_nama?.toLowerCase().includes(q))))
+      || getJamaahFor(h.id).some((j) => j.nama_lengkap.toLowerCase().includes(q) || j.atas_nama?.toLowerCase().includes(q) || kodePendaftar[j.id]?.toLowerCase().includes(q))))
   const cetakData = hewan.map((h) => ({ hewan: h, jamaah: getJamaahFor(h.id).map((j) => ({ ...j, permintaan: permintaan[j.id] })) }))
   const paginated = perPage === 0 ? filtered : filtered.slice((page - 1) * perPage, page * perPage)
 
@@ -408,7 +409,7 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, jumlahC
   }
 
   async function copyKode(kodePublik: string) {
-    if (await salin(kodePublik)) toast.success('Kode tracking disalin!')
+    if (await salin(kodePublik)) toast.success('Kode lacak disalin!')
   }
 
   const tutup = () => setModal(null)
@@ -559,7 +560,7 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, jumlahC
                         </button>
                       )}
                       <button type="button" onClick={() => copyKode(h.kode_publik)} className={`${TOMBOL.sekunder} px-3`}>
-                        <Copy size={16} aria-hidden /><span className="sr-only">Salin kode tracking</span>
+                        <Copy size={16} aria-hidden /><span className="sr-only">Salin kode lacak</span>
                         <span className="font-mono">{h.kode_publik}</span>
                       </button>
                       {bisaUbah && (
@@ -580,6 +581,11 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, jumlahC
                             {j.no_hp && <p className="mt-1 flex items-center gap-1.5 text-xs text-muted"><Phone size={12} aria-hidden className="flex-shrink-0" /> {j.no_hp}</p>}
                             {j.alamat_lengkap && <p className="mt-0.5 flex items-start gap-1.5 text-xs text-muted"><MapPin size={12} aria-hidden className="mt-0.5 flex-shrink-0" /> <span className="line-clamp-2">{j.alamat_lengkap}</span></p>}
                             {j.metode_ambil !== 'DIANTAR' && <p className="mt-1 text-xs font-semibold text-primary-text">{METODE_AMBIL[j.metode_ambil].label}</p>}
+                            {kodePendaftar[j.id] && kodePendaftar[j.id] !== h.kode_publik && (
+                              <button type="button" onClick={() => copyKode(kodePendaftar[j.id])} className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-left text-xs text-muted">
+                                <Copy size={12} aria-hidden className="flex-shrink-0" /> <span><span className="sr-only">Salin </span>Kode pendaftar <span className="whitespace-nowrap font-mono font-semibold text-body">{kodePendaftar[j.id]}</span></span>
+                              </button>
+                            )}
                             <LencanaPermintaan daftar={permintaan[j.id]} />
                             {j.catatan_khusus && <p className="mt-1 break-words text-xs font-semibold text-(--proses)">Catatan: {j.catatan_khusus}</p>}
                           </div>

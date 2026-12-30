@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { dbErrorResponse, layananOffline, pesanZod } from '@/lib/access'
@@ -8,6 +8,7 @@ import { rapikanHp } from '@/lib/importParser'
 import { galatTransfer, jenisGambar, MAKS_BUKTI, MAKS_NAMA, MIME_BUKTI, paketAktif, ringkasNama, totalTagihan } from '@/lib/pendaftaran'
 import { jenisHewan, MAKS_ITEM, periksaPermintaan } from '@/lib/permintaan'
 import { createServiceClient } from '@/lib/supabase/server'
+import { kodeLacakUnik } from '@/lib/tracking-code'
 import { JENIS_PILIHAN } from '@/types'
 
 export const dynamic = 'force-dynamic'
@@ -55,10 +56,6 @@ const schema = z.object({
   .refine((d) => d.daftar_pengqurban.length <= MAKS_NAMA[d.jenis_pilihan], {
     path: ['daftar_pengqurban'], error: (i) => `Maksimal ${MAKS_NAMA[(i.input as { jenis_pilihan: keyof typeof MAKS_NAMA }).jenis_pilihan]} nama untuk pilihan ini`,
   })
-
-// Tanpa huruf dan angka yang mirip (0/O, 1/I/L)
-const HURUF = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
-const acak = (n: number) => Array.from({ length: n }, () => HURUF[randomInt(HURUF.length)]).join('')
 
 // GET: info pendaftaran satu masjid untuk halaman publik
 export async function GET(_request: NextRequest, { params }: Konteks) {
@@ -118,6 +115,8 @@ export async function POST(request: NextRequest, { params }: Konteks) {
   const titipan = data.jenis_pilihan === 'SAPI_B' || (data.jenis_pilihan === 'KAMBING' && hasil.info.kambing_is_penitipan)
 
   const supabase = createServiceClient()
+  const kode = await kodeLacakUnik(supabase)
+  if (!kode) return layananOffline()
   let path: string | null = null
   if (isiFoto && mime) {
     path = `${hasil.workspaceId}/${hasil.periodeId}/${randomUUID()}.${MIME_BUKTI[mime]}`
@@ -140,7 +139,7 @@ export async function POST(request: NextRequest, { params }: Konteks) {
       nominal_transfer: sudah_transfer ? data.nominal_transfer : 0,
       id_workspace: hasil.workspaceId,
       periode_id: hasil.periodeId,
-      kode_pendaftaran: `DFT-${acak(4)}-${acak(4)}`,
+      kode_pendaftaran: kode,
       bukti_bayar_path: path,
     })
     .select('kode_pendaftaran')
