@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, ScanLine, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Nada } from '@/lib/statusLabels'
 import type { FilterJenis } from '@/lib/lapangan'
+import { bacaRupiah } from '@/lib/pendaftaran'
 import ModalPortal from './ModalPortal'
 import { INPUT, LABEL, TOMBOL, TOMBOL_IKON } from './gaya'
 
@@ -15,6 +16,39 @@ export function Isian({ label, petunjuk, ...props }: { label: string; petunjuk?:
       <label htmlFor={id} className={LABEL}>{label}</label>
       <input id={id} type="text" aria-describedby={petunjuk ? `${id}-p` : undefined} {...props} className={INPUT} />
       {petunjuk && <p id={`${id}-p`} className="mt-1 text-xs text-muted">{petunjuk}</p>}
+    </div>
+  )
+}
+
+/** Nominal rupiah: titik ribuan muncul sendiri. Dengan `name`, yang terkirim ke formulir hanya angkanya. */
+export function IsianRupiah({ label, nilai, onUbah, name, ...props }: {
+  label: string; petunjuk?: string; nilai: number | null; onUbah: (n: number | null) => void; name?: string; required?: boolean; placeholder?: string
+}) {
+  return (
+    <>
+      <Isian label={label} inputMode="numeric" autoComplete="off" maxLength={16} {...props}
+        value={nilai === null ? '' : nilai.toLocaleString('id-ID')} onChange={(e) => onUbah(bacaRupiah(e.target.value))} />
+      {name && <input type="hidden" name={name} value={nilai ?? 0} />}
+    </>
+  )
+}
+
+/** Beberapa pilihan sejajar, satu yang aktif. */
+export function PilihSatu<T extends string>({ label, pilihan, nilai, onPilih }: {
+  label: string; pilihan: { key: T; label: string }[]; nilai: T; onPilih: (v: T) => void
+}) {
+  return (
+    <div role="group" aria-label={label}>
+      <p className={LABEL}>{label}</p>
+      <div className="flex gap-1.5">
+        {pilihan.map((p) => (
+          <button key={p.key} type="button" aria-pressed={nilai === p.key} onClick={() => onPilih(p.key)}
+            className={`min-h-11 flex-1 cursor-pointer rounded-xl border px-1.5 text-sm font-semibold ${nilai === p.key
+              ? 'border-primary-line bg-primary-soft text-primary-text' : 'border-line-strong bg-surface text-body hover:bg-surface-2'}`}>
+            {p.label}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }

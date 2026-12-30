@@ -104,6 +104,56 @@ export interface Jamaah {
   qr_token: string                // isi QR di label kantong
 }
 
+export type StatusBayar = 'BELUM_BAYAR' | 'DP' | 'LUNAS'
+
+/** Pembayaran jamaah, dalam rupiah utuh */
+export interface Bayar {
+  nominal_tagihan: number
+  nominal_terbayar: number
+  status_bayar: StatusBayar
+  diverifikasi_oleh: string | null
+}
+
+export const JENIS_PILIHAN = ['SAPI_A', 'SAPI_B', 'KAMBING'] as const
+export type JenisPilihan = (typeof JENIS_PILIHAN)[number]
+export type StatusPendaftaran = 'MENUNGGU' | 'DISETUJUI' | 'DITOLAK'
+
+/** Pengaturan pendaftaran online milik masjid. Harga null = belum diatur. */
+export interface PengaturanDaftar {
+  pendaftaran_dibuka: boolean
+  harga_sapi_a: number | null
+  harga_sapi_b: number | null
+  harga_kambing: number | null
+  info_rekening: string | null
+  catatan_pendaftaran: string | null
+}
+
+/** Jawaban GET /api/daftar/[slug]: satu-satunya data masjid yang boleh dilihat publik */
+export interface InfoDaftar extends PengaturanDaftar {
+  nama: string
+  slug: string
+  periode_aktif: boolean
+}
+
+export interface PendaftaranMasuk {
+  id: string
+  kode_pendaftaran: string
+  jenis_pilihan: JenisPilihan
+  nama_lengkap: string
+  atas_nama: string | null
+  no_hp: string
+  alamat_lengkap: string | null
+  metode_ambil: MetodeAmbil
+  catatan_khusus: string | null
+  nominal_transfer: number
+  bukti_bayar_path: string | null
+  status: StatusPendaftaran
+  alasan_tolak: string | null
+  diproses_nama: string | null
+  diproses_pada: string | null
+  created_at: string
+}
+
 /** Bagian yang dipisah dan diberi tag di station Pengulitan */
 export const BAGIAN_HEWAN = ['kepala', 'kaki', 'buntut', 'kulit_jeroan', 'karkas'] as const
 export type BagianHewan = (typeof BAGIAN_HEWAN)[number]

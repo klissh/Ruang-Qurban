@@ -1,4 +1,4 @@
-import type { BagianHewan, MetodeAmbil, StatusAntar, StatusHewan, StatusPenerimaan } from '@/types'
+import type { BagianHewan, JenisPilihan, MetodeAmbil, StatusAntar, StatusBayar, StatusHewan, StatusPenerimaan } from '@/types'
 
 // Satu sumber nama dan warna status untuk seluruh UI. Nilai enum di database tidak berubah.
 // Warna hanya empat: slate = belum mulai, amber = berjalan, emerald = beres, rose = gagal.
@@ -38,6 +38,16 @@ export const PENERIMAAN_CONFIG: Record<StatusPenerimaan, Nada & { label: string 
   TERVERIFIKASI:    { ...SELESAI, label: 'Tiba & Cocok' },
   PERLU_KONFIRMASI: { ...PROSES,  label: 'Perlu Konfirmasi' },
   SALAH_ALAMAT:     { ...GAGAL,   label: 'Salah Alamat' },
+}
+
+export const BAYAR_CONFIG: Record<StatusBayar, Nada & { label: string }> = {
+  LUNAS:       { ...SELESAI, label: 'Lunas' },
+  DP:          { ...PROSES,  label: 'DP' },
+  BELUM_BAYAR: { ...IDLE,    label: 'Belum' },
+}
+
+export const PILIHAN_LABEL: Record<JenisPilihan, string> = {
+  SAPI_A: 'Sapi Tipe A', SAPI_B: 'Sapi Tipe B', KAMBING: 'Kambing',
 }
 
 export const BAGIAN_LABEL: Record<BagianHewan, string> = {

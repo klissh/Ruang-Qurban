@@ -11,7 +11,8 @@ import { Isian, salin } from '@/components/ui/kontrol'
 import { JUDUL, KARTU, TOMBOL } from '@/components/ui/gaya'
 import { pesanError } from '@/lib/errors'
 import type { WorkspacePermissions as Permissions } from '@/lib/permissions'
-import type { Kurir } from '@/types'
+import type { Kurir, PengaturanDaftar } from '@/types'
+import PendaftaranOnline from './PendaftaranOnline'
 
 interface WorkspaceRole {
   id: string; nama: string; permissions: Permissions
@@ -103,7 +104,7 @@ function RoleModal({ role, onClose, onSave }: {
 }
 
 // ── Info masjid ────────────────────────────────────────────────────────────────
-function InfoMasjid({ workspace }: { workspace: Workspace }) {
+function InfoMasjid({ workspace, pengaturanDaftar }: { workspace: Workspace; pengaturanDaftar: PengaturanDaftar }) {
   const router = useRouter()
   const [nama, setNama]         = useState(workspace.nama)
   const [saving, setSaving]     = useState(false)
@@ -140,6 +141,8 @@ function InfoMasjid({ workspace }: { workspace: Workspace }) {
         </div>
         <button type="button" onClick={handleSimpanNama} disabled={!berubah || saving} className={TOMBOL.utama}>{saving ? 'Menyimpan...' : 'Simpan Nama'}</button>
       </section>
+
+      <PendaftaranOnline slug={workspace.slug} awal={pengaturanDaftar} />
 
       <section className={`${KARTU} flex flex-col gap-3 p-4 sm:flex-row sm:items-center`}>
         <div className="min-w-0 flex-1">
@@ -181,8 +184,8 @@ function InfoMasjid({ workspace }: { workspace: Workspace }) {
 }
 
 // ── PengaturanClient ───────────────────────────────────────────────────────────
-export default function PengaturanClient({ tab, workspace, roles: initialRoles, kurirList: initialKurirList }: {
-  tab: 'info' | 'role' | 'kurir'; workspace: Workspace; roles: WorkspaceRole[]; kurirList: Kurir[]
+export default function PengaturanClient({ tab, workspace, pengaturanDaftar, roles: initialRoles, kurirList: initialKurirList }: {
+  tab: 'info' | 'role' | 'kurir'; workspace: Workspace; pengaturanDaftar: PengaturanDaftar; roles: WorkspaceRole[]; kurirList: Kurir[]
 }) {
   const router = useRouter()
   const [roles, setRoles]         = useState<WorkspaceRole[]>(initialRoles)
@@ -276,7 +279,7 @@ export default function PengaturanClient({ tab, workspace, roles: initialRoles, 
       <TabKelola aktif={tab} slug={workspace.slug} />
       <h1 className={JUDUL}>Pengaturan</h1>
 
-      {tab === 'info' && <InfoMasjid key={workspace.nama} workspace={workspace} />}
+      {tab === 'info' && <InfoMasjid key={workspace.nama} workspace={workspace} pengaturanDaftar={pengaturanDaftar} />}
 
       {tab === 'role' && <>
         <div className="flex flex-wrap items-center justify-between gap-3">

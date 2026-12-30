@@ -1,7 +1,27 @@
+import { Suspense } from 'react'
 import { redirect } from 'next/navigation'
 import { getCachedActivePeriode, requireMember } from '@/lib/access'
 import Sidebar from '@/components/dashboard/Sidebar'
 import { WorkspaceProvider } from '@/context/WorkspaceContext'
+
+/** Jumlah pendaftaran yang belum diproses. Dialirkan menyusul, jadi halaman tidak menunggunya. */
+async function LencanaMenunggu({ workspaceId }: { workspaceId: string }) {
+  const { supabase } = await requireMember()
+  const { data: periode } = await getCachedActivePeriode(workspaceId)
+  if (!periode) return null
+  const { count } = await supabase
+    .from('pendaftaran_masuk')
+    .select('id', { count: 'exact', head: true })
+    .eq('id_workspace', workspaceId)
+    .eq('periode_id', periode.id)
+    .eq('status', 'MENUNGGU')
+  if (!count) return null
+  return (
+    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-(--gagal-solid) px-1.5 text-[11px] font-bold text-white">
+      {count > 99 ? '99+' : count}<span className="sr-only"> pendaftaran menunggu</span>
+    </span>
+  )
+}
 
 export default async function WorkspaceLayout({
   children,
@@ -38,7 +58,10 @@ export default async function WorkspaceLayout({
   return (
     <WorkspaceProvider value={contextValue}>
       <div className="min-h-dvh lg:flex">
-        <Sidebar periodeAktif={periode ? String(periode.tahun) : null} />
+        <Sidebar
+          periodeAktif={periode ? String(periode.tahun) : null}
+          lencanaPendaftaran={permissions.data_hewan === 'full' && <Suspense fallback={null}><LencanaMenunggu workspaceId={workspaceId} /></Suspense>}
+        />
         <main className="min-w-0 flex-1">
           {/* Ruang bawah di HP supaya kartu terakhir tidak tertutup navigasi */}
           <div className="mx-auto w-full max-w-7xl px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 lg:px-8 lg:pb-8 lg:pt-7">

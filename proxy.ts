@@ -10,6 +10,8 @@ const PUBLIC_PREFIXES = [
   '/auth/callback',
   '/tracking',
   '/api/tracking',
+  '/daftar',
+  '/api/daftar',
   '/_next',
   '/favicon',
 ]
@@ -18,6 +20,7 @@ const PROTECTED_PAGE_PREFIXES = ['/w/', '/waiting']
 const PROTECTED_API_PREFIXES  = [
   '/api/hewan', '/api/jamaah', '/api/kurir',
   '/api/periode', '/api/pengantaran', '/api/import', '/api/workspace', '/api/qr',
+  '/api/pendaftaran', '/api/rekap',
 ]
 
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>()
@@ -37,9 +40,11 @@ function checkRateLimit(ip: string, limit = 10, windowMs = 60_000): boolean {
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl
 
-  if (pathname.startsWith('/api/tracking')) {
+  if (pathname.startsWith('/api/tracking') || pathname.startsWith('/api/daftar')) {
     const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? '127.0.0.1'
-    if (!checkRateLimit(ip)) {
+    // shortcut: hitungan disimpan di memori tiap instance server; pakai Vercel Firewall bila ada serangan nyata
+    const kunci = pathname.startsWith('/api/tracking') ? ip : `daftar:${request.method}:${ip}`
+    if (!checkRateLimit(kunci)) {
       return NextResponse.json({ error: 'Terlalu banyak permintaan.' }, { status: 429 })
     }
   }

@@ -1,5 +1,5 @@
 import {
-  LayoutDashboard, Beef, Activity, ScrollText, Users, Truck, Archive, Settings, type LucideIcon,
+  LayoutDashboard, Beef, Activity, ScrollText, Users, Truck, Archive, Settings, Inbox, type LucideIcon,
 } from 'lucide-react'
 import type { Role } from '@/types'
 import type { PermissionKey, WorkspacePermissions } from '@/lib/permissions'
@@ -10,12 +10,14 @@ export interface MenuItem {
   labelPendek?: string // ada = tampil sebagai tab di navigasi bawah HP
   icon: LucideIcon
   izin: PermissionKey | 'super_admin'
+  penuh?: boolean // mode lihat saja tidak cukup
 }
 
 const MENU: { judul: string; items: MenuItem[] }[] = [
   { judul: 'Operasional', items: [
     { key: 'analitik',    label: 'Ringkasan',         labelPendek: 'Ringkasan', icon: LayoutDashboard, izin: 'analitik' },
     { key: 'hewan',       label: 'Data Hewan',        labelPendek: 'Hewan',     icon: Beef,            izin: 'data_hewan' },
+    { key: 'pendaftaran', label: 'Pendaftaran',       icon: Inbox,           izin: 'data_hewan', penuh: true },
     { key: 'status',      label: 'Progres Sembelih',  labelPendek: 'Progres',   icon: Activity,        izin: 'status' },
     { key: 'pengantaran', label: 'Pengantaran',       labelPendek: 'Antar',     icon: Truck,           izin: 'pengantaran' },
   ] },
@@ -32,7 +34,7 @@ const MENU: { judul: string; items: MenuItem[] }[] = [
 /** Kelompok menu yang boleh dilihat anggota ini; kelompok kosong tidak ikut. */
 export function menuUntuk(role: Role, permissions: WorkspacePermissions) {
   return MENU
-    .map((g) => ({ ...g, items: g.items.filter(({ izin }) =>
-      izin === 'super_admin' ? role === 'SUPER_ADMIN' : permissions[izin] !== 'none') }))
+    .map((g) => ({ ...g, items: g.items.filter(({ izin, penuh }) =>
+      izin === 'super_admin' ? role === 'SUPER_ADMIN' : penuh ? permissions[izin] === 'full' : permissions[izin] !== 'none') }))
     .filter((g) => g.items.length > 0)
 }

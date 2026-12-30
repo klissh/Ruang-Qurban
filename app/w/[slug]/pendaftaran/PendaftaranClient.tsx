@@ -1,0 +1,235 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { Check, ImageIcon, MapPin, Phone, X } from 'lucide-react'
+import { toast } from 'sonner'
+import { useWorkspace } from '@/context/WorkspaceContext'
+import Modal from '@/components/ui/Modal'
+import { AreaTeks, BarisChip, IsianRupiah, PilihSatu } from '@/components/ui/kontrol'
+import { JUDUL, KARTU, LENCANA, TOMBOL } from '@/components/ui/gaya'
+import { pesanError } from '@/lib/errors'
+import { AWALAN_RESI, hargaPilihan, rupiah } from '@/lib/pendaftaran'
+import { METODE_AMBIL, PILIHAN_LABEL } from '@/lib/statusLabels'
+import { formatTanggal } from '@/lib/utils'
+import type { PendaftaranMasuk, PengaturanDaftar, StatusPendaftaran } from '@/types'
+
+interface SlotHewan { id: string; kode_resi: string; terisi: number; maks: number }
+
+const TAB: { key: StatusPendaftaran; label: string }[] = [
+  { key: 'MENUNGGU', label: 'Menunggu' }, { key: 'DISETUJUI', label: 'Disetujui' }, { key: 'DITOLAK', label: 'Ditolak' },
+]
+const KOSONG: Record<StatusPendaftaran, string> = {
+  MENUNGGU: 'Tidak ada pendaftaran yang menunggu.', DISETUJUI: 'Belum ada yang disetujui.', DITOLAK: 'Belum ada yang ditolak.',
+}
+
+/** Kirim aksi verifikasi; galat dari server dilempar sebagai pesan siap tampil. */
+async function kirimAksi(alamat: string, isi: object) {
+  const res = await fetch(alamat, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(isi) })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error)
+  return data
+}
+
+export default function PendaftaranClient({ menunggu, slotHewan, pengaturan, isSuperAdmin }: {
+  menunggu: PendaftaranMasuk[]; slotHewan: SlotHewan[]; pengaturan: PengaturanDaftar; isSuperAdmin: boolean
+}) {
+  const router = useRouter()
+  const { slug } = useWorkspace()
+  const [tab, setTab] = useState<StatusPendaftaran>('MENUNGGU')
+  const [riwayat, setRiwayat] = useState<PendaftaranMasuk[] | null>(null)
+  const [modal, setModal] = useState<{ jenis: 'bukti' | 'setujui' | 'tolak'; data: PendaftaranMasuk } | null>(null)
+  const daftar = tab === 'MENUNGGU' ? menunggu : riwayat
+
+  async function bukaTab(t: StatusPendaftaran) {
+    setTab(t)
+    if (t === 'MENUNGGU') { router.refresh(); return }
+    setRiwayat(null)
+    try {
+      const res = await fetch(`/api/pendaftaran?status=${t}`)
+      const hasil = await res.json()
+      if (!res.ok) throw new Error(hasil.error)
+      setRiwayat(hasil.data.reverse()) // terbaru di atas
+    } catch (e) {
+      toast.error(pesanError(e, 'Gagal memuat riwayat'))
+      setTab('MENUNGGU')
+    }
+  }
+  const tutup = () => setModal(null)
+  const selesai = () => { setModal(null); router.refresh() }
+
+  return (
+    <div className="animate-slide-up space-y-3">
+      <h1 className={JUDUL}>Pendaftaran Masuk</h1>
+      <p className={`${KARTU} px-4 py-3 text-sm text-body`}>
+        Pendaftaran online sedang <strong className={pengaturan.pendaftaran_dibuka ? 'text-primary-text' : 'text-heading'}>{pengaturan.pendaftaran_dibuka ? 'dibuka' : 'ditutup'}</strong>.
+        {isSuperAdmin && <> <Link href={`/w/${slug}/pengaturan?tab=info`} className="inline-flex min-h-11 items-center font-semibold text-primary-text underline">Atur pendaftaran</Link></>}
+      </p>
+      <BarisChip label="Status pendaftaran" nilai={tab} onPilih={bukaTab}
+        pilihan={TAB.map((t) => t.key === 'MENUNGGU' ? { ...t, jumlah: menunggu.length } : t)} />
+
+      {!daftar ? <p role="status" className="py-10 text-center text-sm text-muted">Memuat...</p>
+        : daftar.length === 0 ? <p className={`${KARTU} px-4 py-10 text-center text-sm text-muted`}>{KOSONG[tab]}</p>
+        : (
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {daftar.map((d) => <KartuPendaftaran key={d.id} d={d} onBuka={(jenis) => setModal({ jenis, data: d })} />)}
+          </ul>
+        )}
+
+      {modal?.jenis === 'bukti' && <ModalBukti d={modal.data} onClose={tutup} />}
+      {modal?.jenis === 'tolak' && <ModalTolak d={modal.data} onClose={tutup} onSelesai={selesai} />}
+      {modal?.jenis === 'setujui' && (
+        <ModalSetujui d={modal.data} harga={hargaPilihan(pengaturan, modal.data.jenis_pilihan)} onClose={tutup} onSelesai={selesai}
+          slot={slotHewan.filter((h) => h.kode_resi.startsWith(AWALAN_RESI[modal.data.jenis_pilihan]))} />
+      )}
+    </div>
+  )
+}
+
+function KartuPendaftaran({ d, onBuka }: { d: PendaftaranMasuk; onBuka: (jenis: 'bukti' | 'setujui' | 'tolak') => void }) {
+  return (
+    <li className={`${KARTU} flex flex-col gap-3 p-4`}>
+      <div className="flex-1 space-y-1 text-sm">
+        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+          <h2 className="min-w-0 break-words text-base font-bold text-heading">{d.nama_lengkap}</h2>
+          <span className={`${LENCANA} border-primary-line bg-primary-soft text-primary-text`}>{PILIHAN_LABEL[d.jenis_pilihan]}</span>
+        </div>
+        {d.atas_nama && <p className="text-muted">a.n. {d.atas_nama}</p>}
+        <p className="text-xs text-muted"><span className="font-mono">{d.kode_pendaftaran}</span> · {formatTanggal(d.created_at)}</p>
+        <p className="text-body">Mengaku transfer: <strong className="text-heading">{d.nominal_transfer > 0 ? rupiah(d.nominal_transfer) : 'belum membayar'}</strong></p>
+        <p className="flex items-center gap-1.5 text-body"><Phone size={14} aria-hidden className="flex-shrink-0 text-muted" /> {d.no_hp}</p>
+        <p className="flex items-start gap-1.5 text-body"><MapPin size={14} aria-hidden className="mt-0.5 flex-shrink-0 text-muted" />
+          <span className="min-w-0 break-words">{METODE_AMBIL[d.metode_ambil].label}{d.alamat_lengkap && `, ${d.alamat_lengkap}`}</span></p>
+        {d.catatan_khusus && <p className="break-words font-semibold text-(--proses)">Permintaan: {d.catatan_khusus}</p>}
+        {d.status !== 'MENUNGGU' && (
+          <p className="text-muted">{d.status === 'DISETUJUI' ? 'Disetujui' : 'Ditolak'} oleh {d.diproses_nama ?? '-'}{d.diproses_pada && `, ${formatTanggal(d.diproses_pada)}`}</p>
+        )}
+        {d.alasan_tolak && <p className="break-words font-semibold text-gagal">Alasan: {d.alasan_tolak}</p>}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {d.bukti_bayar_path
+          ? <button type="button" onClick={() => onBuka('bukti')} className={`${TOMBOL.sekunder} flex-auto px-3`}><ImageIcon size={16} aria-hidden /> Lihat Bukti Transfer</button>
+          : <p className="flex min-h-11 flex-auto items-center text-sm text-muted">Tanpa bukti transfer</p>}
+        {d.status === 'MENUNGGU' && <>
+          <button type="button" onClick={() => onBuka('tolak')} className={`${TOMBOL.bahayaLembut} px-3`}><X size={16} aria-hidden /> Tolak<span className="sr-only"> {d.nama_lengkap}</span></button>
+          <button type="button" onClick={() => onBuka('setujui')} className={`${TOMBOL.utama} flex-auto px-3`}><Check size={16} aria-hidden /> Setujui &amp; Tempatkan<span className="sr-only"> {d.nama_lengkap}</span></button>
+        </>}
+      </div>
+    </li>
+  )
+}
+
+function ModalBukti({ d, onClose }: { d: PendaftaranMasuk; onClose: () => void }) {
+  const [url, setUrl] = useState<string | null>(null)
+  const [galat, setGalat] = useState('')
+  // Tautan berlaku 5 menit, jadi diminta tiap kali modal dibuka
+  useEffect(() => {
+    fetch(`/api/pendaftaran/${d.id}/bukti`)
+      .then(async (res) => {
+        const data = await res.json()
+        if (!res.ok) throw new Error(data.error)
+        setUrl(data.url)
+      })
+      .catch((e) => setGalat(pesanError(e, 'Foto gagal dimuat')))
+  }, [d.id])
+  return (
+    <Modal judul="Bukti Transfer" keterangan={`${d.nama_lengkap} · ${d.nominal_transfer > 0 ? rupiah(d.nominal_transfer) : 'tanpa nominal'}`} lebar="max-w-lg" onClose={onClose}>
+      {galat ? <p role="alert" className="py-8 text-center text-sm font-semibold text-gagal">{galat}</p>
+        : !url ? <p role="status" className="py-8 text-center text-sm text-muted">Memuat foto...</p>
+        : <>
+          {/* eslint-disable-next-line @next/next/no-img-element -- signed URL sementara tidak boleh masuk cache optimasi gambar */}
+          <img src={url} alt={`Bukti transfer ${d.nama_lengkap}`} onError={() => setGalat('Foto gagal dimuat. Tutup lalu buka lagi.')} className="mx-auto max-h-[70dvh] rounded-xl border border-line" />
+          <p className="mt-3 text-center text-xs text-muted">Cocokkan dengan mutasi rekening sebelum menyetujui.</p>
+        </>}
+    </Modal>
+  )
+}
+
+function ModalSetujui({ d, harga, slot, onClose, onSelesai }: {
+  d: PendaftaranMasuk; harga: number | null; slot: SlotHewan[]; onClose: () => void; onSelesai: () => void
+}) {
+  const [tujuan, setTujuan] = useState(slot[0]?.id ?? '')
+  const [nominal, setNominal] = useState<number | null>(d.nominal_transfer || null)
+  const [pilihan, setPilihan] = useState<'LUNAS' | 'DP' | null>(null)
+  const [kirimWa, setKirimWa] = useState(true)
+  const [menyimpan, setMenyimpan] = useState(false)
+  // Saran dari nominal, sampai bendahara memilih sendiri
+  const statusBayar = pilihan ?? (harga !== null && (nominal ?? 0) >= harga ? 'LUNAS' : 'DP')
+
+  async function setujui() {
+    if (!nominal) { toast.error('Isi nominal yang benar-benar diterima'); return }
+    setMenyimpan(true)
+    try {
+      const hasil = await kirimAksi(`/api/pendaftaran/${d.id}/setujui`, {
+        id_hewan: tujuan || null, status_bayar: statusBayar, nominal_terbayar: nominal, kirim_wa: kirimWa,
+      })
+      toast.success(`${d.nama_lengkap} masuk ke ${hasil.kode_resi}. Kode tracking ${hasil.kode_publik}`, { duration: 8000 })
+      if (kirimWa && !hasil.wa_dikirim) toast.warning('WhatsApp belum aktif di server, jadi konfirmasi tidak terkirim.')
+      onSelesai()
+    } catch (e) {
+      toast.error(pesanError(e, 'Gagal menyetujui'))
+      setMenyimpan(false)
+    }
+  }
+
+  return (
+    <Modal kunci judul="Setujui & Tempatkan" keterangan={`${d.nama_lengkap} · ${PILIHAN_LABEL[d.jenis_pilihan]}`} onClose={onClose}
+      kaki={<>
+        <button type="button" onClick={onClose} className={TOMBOL.sekunder}>Batal</button>
+        <button type="button" onClick={setujui} disabled={menyimpan} className={TOMBOL.utama}>{menyimpan ? 'Menyimpan...' : 'Setujui'}</button>
+      </>}>
+      <div className="space-y-4">
+        <fieldset>
+          <legend className="mb-1.5 text-sm font-semibold text-body">Tempatkan di</legend>
+          <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
+            {[...slot.map((h) => ({ id: h.id, nama: h.kode_resi, info: `${h.terisi}/${h.maks} terisi` })), { id: '', nama: 'Hewan baru', info: 'nomor otomatis' }].map((h) => (
+              <label key={h.id} htmlFor={`tujuan-${h.id}`}
+                className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-line-strong bg-surface px-3.5 text-sm text-body has-checked:border-primary-line has-checked:bg-primary-soft has-checked:text-primary-text">
+                <input id={`tujuan-${h.id}`} type="radio" name="tujuan" checked={tujuan === h.id} onChange={() => setTujuan(h.id)} className="h-5 w-5 flex-shrink-0 accent-(--primary-solid)" />
+                <span className="flex-1 font-bold">{h.nama}</span><span className="text-xs">{h.info}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <p className="text-sm text-body">Tagihan: <strong className="text-heading">{harga === null ? 'harga belum diatur' : rupiah(harga)}</strong></p>
+        <IsianRupiah label="Uang yang Diterima (Rp)" nilai={nominal} onUbah={setNominal} petunjuk="Sesuaikan dengan mutasi rekening." />
+        <PilihSatu label="Status Bayar" nilai={statusBayar} onPilih={setPilihan} pilihan={[{ key: 'LUNAS', label: 'Lunas' }, { key: 'DP', label: 'DP' }]} />
+        {statusBayar === 'LUNAS' && harga !== null && nominal !== null && nominal < harga && (
+          <p className="text-sm font-semibold text-(--proses)">Nominal masih kurang {rupiah(harga - nominal)} dari tagihan.</p>
+        )}
+        <label htmlFor="kirim-wa" className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-semibold text-body">
+          <input id="kirim-wa" type="checkbox" checked={kirimWa} onChange={(e) => setKirimWa(e.target.checked)} className="h-5 w-5 flex-shrink-0 accent-(--primary-solid)" />
+          Kirim konfirmasi dan kode tracking lewat WhatsApp
+        </label>
+      </div>
+    </Modal>
+  )
+}
+
+function ModalTolak({ d, onClose, onSelesai }: { d: PendaftaranMasuk; onClose: () => void; onSelesai: () => void }) {
+  const [alasan, setAlasan] = useState('')
+  const [menyimpan, setMenyimpan] = useState(false)
+  async function tolak() {
+    if (alasan.trim().length < 3) { toast.error('Tulis alasan penolakan'); return }
+    setMenyimpan(true)
+    try {
+      await kirimAksi(`/api/pendaftaran/${d.id}/tolak`, { alasan_tolak: alasan })
+      toast.success(`Pendaftaran ${d.nama_lengkap} ditolak`)
+      onSelesai()
+    } catch (e) {
+      toast.error(pesanError(e, 'Gagal menolak'))
+      setMenyimpan(false)
+    }
+  }
+  return (
+    <Modal kunci judul="Tolak Pendaftaran" keterangan={`${d.nama_lengkap} · ${d.kode_pendaftaran}`} onClose={onClose}
+      kaki={<>
+        <button type="button" onClick={onClose} className={TOMBOL.sekunder}>Batal</button>
+        <button type="button" onClick={tolak} disabled={menyimpan} className={TOMBOL.bahaya}>{menyimpan ? 'Menyimpan...' : 'Tolak'}</button>
+      </>}>
+      <AreaTeks label="Alasan Penolakan *" rows={3} maxLength={500} value={alasan} onChange={(e) => setAlasan(e.target.value)} placeholder="Bukti transfer tidak terbaca" />
+      <p className="mt-2 text-sm text-muted">Alasan tersimpan untuk panitia. Kabari pendaftar di nomor {d.no_hp}.</p>
+    </Modal>
+  )
+}

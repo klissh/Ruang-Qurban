@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { dbErrorResponse, parseBody, requireApiAccess } from '@/lib/access'
+import { rupiahSchema } from '@/lib/daftar'
 import { fetchAllRows } from '@/lib/fetchAllRows'
 import { generateKodeResi, getMaxJamaah } from '@/lib/utils'
 
@@ -27,6 +28,9 @@ const hewanBaruSchema = z.object({
 const editSchema = jamaahSchema.extend({
   id: z.uuid(),
   nama_lengkap: z.string().trim().min(1, 'wajib diisi').max(255),
+  nominal_tagihan: rupiahSchema.optional(),
+  nominal_terbayar: rupiahSchema.optional(),
+  status_bayar: z.enum(['BELUM_BAYAR', 'DP', 'LUNAS']).optional(),
 })
 const pindahSchema = z.object({ id_jamaah: z.uuid(), id_hewan_baru: z.uuid() })
 
@@ -191,7 +195,13 @@ export async function PATCH(request: NextRequest) {
 
   const { data, error } = await access.supabase
     .from('jamaah')
-    .update(isiJamaah(body))
+    .update({
+      ...isiJamaah(body),
+      // diverifikasi_oleh dan diverifikasi_pada diisi trigger database
+      nominal_tagihan: body.nominal_tagihan,
+      nominal_terbayar: body.nominal_terbayar,
+      status_bayar: body.status_bayar,
+    })
     .eq('id', body.id)
     .eq('id_workspace', access.workspaceId)
     .is('deleted_at', null)

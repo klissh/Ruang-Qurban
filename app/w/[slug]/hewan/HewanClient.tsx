@@ -9,7 +9,7 @@ import {
 } from 'lucide-react'
 import { STATUS_ORDER } from '@/types'
 import { METODE_AMBIL, STATUS_CONFIG } from '@/lib/statusLabels'
-import type { StatusHewan, JenisHewan, Hewan as HewanDasar, Jamaah, JamaahFormData, MetodeAmbil, Penerimaan, Role } from '@/types'
+import type { Bayar, StatusHewan, JenisHewan, Hewan as HewanDasar, Jamaah as JamaahDasar, JamaahFormData, MetodeAmbil, Penerimaan, Role } from '@/types'
 import { generateKodeResi, getMaxJamaah } from '@/lib/utils'
 import { cocokJenis, cocokPenerimaan, nomorJamaah, type FilterJenis, type FilterPenerimaan } from '@/lib/lapangan'
 import { pesanError } from '@/lib/errors'
@@ -21,9 +21,11 @@ import { AreaTeks, Isian, KotakCari, Paginasi, PilihJenis, salin } from '@/compo
 import { JUDUL, KARTU, LABEL, LENCANA, TOMBOL, TOMBOL_IKON } from '@/components/ui/gaya'
 import CetakPickerModal from '@/components/cetak/CetakPickerModal'
 import MemuatModal from '@/components/ui/MemuatModal'
+import { FormBayar, LencanaBayar, RingkasBayar } from '@/components/dashboard/Bayar'
 import { bolehCheckIn, CheckInModal, LencanaPenerimaan, PilihPenerimaan } from '@/components/dashboard/CheckIn'
 
 type Hewan = HewanDasar & Penerimaan
+type Jamaah = JamaahDasar & Bayar
 
 // Berat dan jarang dipakai (xlsx saja lebih dari 400 KB), jadi baru diunduh saat dibuka
 const LabelPVCModal = dynamic(() => import('@/components/cetak/LabelPVCModal'), { ssr: false, loading: MemuatModal })
@@ -141,6 +143,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
   const [selectedJamaah, setSelectedJamaah] = useState<Jamaah | null>(null)
   const [selectedHewan, setSelectedHewan] = useState<Hewan | null>(null)
   const [editForm, setEditForm] = useState<JamaahFormData>(EMPTY_JAMAAH)
+  const [editBayar, setEditBayar] = useState<Pick<Bayar, 'nominal_tagihan' | 'nominal_terbayar' | 'status_bayar'>>({ nominal_tagihan: 0, nominal_terbayar: 0, status_bayar: 'BELUM_BAYAR' })
   const [pindahTargetId, setPindahTargetId] = useState<string>('')
   const [tambahKeHewanForm, setTambahKeHewanForm] = useState<JamaahFormData>(EMPTY_JAMAAH)
   const [konfirmasiHapus, setKonfirmasiHapus] = useState('')
@@ -228,12 +231,14 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
   async function handleEditJamaah() {
     if (!selectedJamaah) return
     if (!editForm.nama_lengkap.trim()) { toast.error('Nama lengkap wajib diisi'); return }
+    // Pembayaran hanya dikirim bila diubah: edit alamat tidak boleh menimpa pembayaran yang baru dicatat orang lain
+    const bayar = Object.fromEntries(Object.entries(editBayar).filter(([k, v]) => v !== selectedJamaah[k as keyof typeof editBayar]))
     setSaving(true)
     try {
       const res = await fetch('/api/jamaah', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: selectedJamaah.id, ...editForm }),
+        body: JSON.stringify({ id: selectedJamaah.id, ...editForm, ...bayar }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)
@@ -429,6 +434,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
         { label: 'Kambing', nilai: hewan.filter((h) => h.jenis_hewan === 'KAMBING').length },
         { label: 'Siap Distribusi', nilai: hewan.filter((h) => h.status === 'SELESAI').length, warna: 'var(--selesai)' },
       ]} />
+      {hewan.length > 0 && <RingkasBayar jamaah={jamaah} bisaEkspor={bisaUbah} />}
 
       {hewan.length === 0 ? (
         <section className={`${KARTU} px-4 py-8 text-center sm:px-8`}>
@@ -539,7 +545,9 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                       {jList.map((j, i) => (
                         <li key={j.id} className="flex items-start gap-2 rounded-xl border border-line bg-surface py-1.5 pl-3 pr-1">
                           <div className="min-w-0 flex-1 py-1.5">
-                            <p className="text-sm font-semibold text-heading">{nomorJamaah(j, i)}. {j.nama_lengkap}</p>
+                            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-heading">
+                              {nomorJamaah(j, i)}. {j.nama_lengkap} <LencanaBayar bayar={j} />
+                            </p>
                             {j.atas_nama && <p className="text-xs text-muted">a.n. {j.atas_nama}</p>}
                             {j.no_hp && <p className="mt-1 flex items-center gap-1.5 text-xs text-muted"><Phone size={12} aria-hidden className="flex-shrink-0" /> {j.no_hp}</p>}
                             {j.alamat_lengkap && <p className="mt-0.5 flex items-start gap-1.5 text-xs text-muted"><MapPin size={12} aria-hidden className="mt-0.5 flex-shrink-0" /> <span className="line-clamp-2">{j.alamat_lengkap}</span></p>}
@@ -552,6 +560,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                                 setSelectedJamaah(j)
                                 setSelectedHewan(h)
                                 setEditForm({ nama_lengkap: j.nama_lengkap, atas_nama: j.atas_nama ?? '', no_hp: j.no_hp ?? '', alamat_lengkap: j.alamat_lengkap ?? '', metode_ambil: j.metode_ambil, catatan_khusus: j.catatan_khusus ?? '' })
+                                setEditBayar({ nominal_tagihan: j.nominal_tagihan, nominal_terbayar: j.nominal_terbayar, status_bayar: j.status_bayar })
                                 setModal('editJamaah')
                               }}><Pencil size={16} aria-hidden /></button>
                               {sapi && (
@@ -635,6 +644,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
         <Modal kunci judul="Edit Jamaah" keterangan={`${selectedHewan?.kode_resi} · ${selectedJamaah.kode_jamaah ?? ''}`} onClose={tutup}
           kaki={<>{batal}<button type="button" onClick={handleEditJamaah} disabled={saving} className={TOMBOL.utama}>{saving ? 'Menyimpan...' : 'Simpan Perubahan'}</button></>}>
           <FormJamaah nilai={editForm} onUbah={(kolom, v) => setEditForm((p) => ({ ...p, [kolom]: v }))} />
+          <FormBayar nilai={editBayar} onUbah={setEditBayar} diverifikasiOleh={selectedJamaah.diverifikasi_oleh} />
         </Modal>
       )}
 

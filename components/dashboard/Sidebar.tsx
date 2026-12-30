@@ -37,7 +37,7 @@ function TombolKeluar() {
 }
 
 /** Navigasi dashboard: sidebar di layar lebar, header dan tab bawah di HP. */
-export default function Sidebar({ periodeAktif }: { periodeAktif: string | null }) {
+export default function Sidebar({ periodeAktif, lencanaPendaftaran }: { periodeAktif: string | null; lencanaPendaftaran: React.ReactNode }) {
   const { role, roleName, namaUser, namaWorkspace, slug, permissions } = useWorkspace()
   const pathname = usePathname()
   const laci = useRef<HTMLDialogElement>(null)
@@ -64,6 +64,7 @@ export default function Sidebar({ periodeAktif }: { periodeAktif: string | null 
     >
       <Icon size={18} aria-hidden />
       <span className="flex-1">{label}</span>
+      {key === 'pendaftaran' && lencanaPendaftaran}
       {izin !== 'super_admin' && permissions[izin] === 'visitor' && (
         <span title="Mode lihat saja" className="text-muted"><Eye size={14} aria-label="Mode lihat saja" /></span>
       )}
@@ -122,7 +123,10 @@ export default function Sidebar({ periodeAktif }: { periodeAktif: string | null 
           </Link>
         ))}
         <button type="button" aria-haspopup="dialog" onClick={() => laci.current?.showModal()} className={tabKelas(diLaci)}>
-          <span className={tabIkon(diLaci)}><Menu size={20} aria-hidden /></span>
+          <span className={`${tabIkon(diLaci)} relative`}>
+            <Menu size={20} aria-hidden />
+            <span className="absolute -right-1 -top-1">{lencanaPendaftaran}</span>
+          </span>
           Menu
         </button>
       </nav>

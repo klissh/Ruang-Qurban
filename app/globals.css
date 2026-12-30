@@ -159,6 +159,13 @@ html:has(dialog[open]) { overflow: hidden; }
   .animate-slide-up { animation: none; }
 }
 
+/* Teks notifikasi: warna bawaan sonner hanya 4.26:1, di bawah batas baca 4.5:1 */
+html [data-sonner-toaster] {
+  --success-text: #065F46 !important;
+  --error-text: #9F1239 !important;
+  --warning-text: #92400E !important;
+}
+
 /* ─── Print ─── */
 @media print {
   body { background: white; color: black; }

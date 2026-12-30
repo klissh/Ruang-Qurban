@@ -1,5 +1,6 @@
 import 'server-only'
 import { normalisasiHp } from '@/lib/lapangan'
+import { rupiah } from '@/lib/pendaftaran'
 
 // ============================================================
 // Fonnte WhatsApp API Integration
@@ -90,6 +91,32 @@ ${params.baseUrl}/tracking?kode=${params.kodePublik}
 
 Jazakumullah khairan atas kepercayaan Anda.
 Panitia Qurban *${params.namaWorkspace}* 🙏`
+}
+
+export function buildPesanDisetujui(params: {
+  namaJamaah: string
+  kodeResi: string
+  kodeJamaah: string | null
+  namaWorkspace: string
+  kodePublik: string
+  baseUrl: string
+  lunas: boolean
+  terbayar: number
+}): string {
+  return `Assalamu'alaikum Warahmatullahi Wabarakatuh
+
+Yth. Bapak/Ibu *${params.namaJamaah}*,
+
+Alhamdulillah, pendaftaran qurban Anda di *${params.namaWorkspace}* sudah *disetujui*.
+
+Nomor hewan: *${params.kodeResi}*${params.kodeJamaah && params.kodeJamaah !== params.kodeResi ? `\nNomor jamaah: *${params.kodeJamaah}*` : ''}
+Pembayaran diterima: *${rupiah(params.terbayar)}* (${params.lunas ? 'Lunas' : 'DP'})
+Kode tracking: *${params.kodePublik}*
+
+Pantau status qurban Anda di:
+${params.baseUrl}/tracking?kode=${params.kodePublik}
+
+Semoga ibadah qurban Anda diterima oleh Allah SWT.`
 }
 
 // ============================================================

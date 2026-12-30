@@ -26,7 +26,7 @@ export default async function HewanPage() {
       .range(dari, sampai)),
     fetchAllRows((dari, sampai) => supabase
       .from('jamaah')
-      .select('id, id_hewan, nama_lengkap, atas_nama, no_hp, alamat_lengkap, kode_jamaah, metode_ambil, catatan_khusus, qr_token')
+      .select('id, id_hewan, nama_lengkap, atas_nama, no_hp, alamat_lengkap, kode_jamaah, metode_ambil, catatan_khusus, qr_token, nominal_tagihan, nominal_terbayar, status_bayar, diverifikasi_oleh')
       .eq('id_workspace', wid)
       .eq('periode_id', periode.id)
       .is('deleted_at', null)
