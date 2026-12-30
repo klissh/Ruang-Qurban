@@ -1,28 +1,32 @@
 'use client'
 
 import { useEffect, useId, useRef, useState } from 'react'
-import { ChevronDown, MessageCircle, Plus, Trash2, Users } from 'lucide-react'
+import { flushSync } from 'react-dom'
+import { Check, Plus, Trash2, Users } from 'lucide-react'
 import { AreaTeks, Isian, IsianRupiah, PilihSatu } from '@/components/ui/kontrol'
 import { INPUT, KARTU, LABEL, TOMBOL, TOMBOL_IKON } from '@/components/ui/gaya'
 import { pesanError } from '@/lib/errors'
+import { rapikanHp } from '@/lib/importParser'
 import { kompresGambar } from '@/lib/kompresGambar'
 import { hargaPilihan, MAKS_NAMA, rincianTagihan, rupiah, totalTagihan } from '@/lib/pendaftaran'
-import { METODE_AMBIL } from '@/lib/statusLabels'
 import type { InfoDaftar, JenisPilihan, MetodeAmbil, SumberHewan } from '@/types'
-import TandaTerima, { infoPaket, KartuRekening, tautanWa, type HasilDaftar } from './TandaTerima'
+import TandaTerima, { infoPaket, KartuRekening, type HasilDaftar } from './TandaTerima'
 
-const kartuPilihan = 'flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border border-line-strong bg-surface px-3.5 py-2 text-sm text-body has-checked:border-primary-line has-checked:bg-primary-soft has-checked:text-primary-text has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary'
 const RADIO = 'h-5 w-5 flex-shrink-0 accent-(--primary-solid)'
 const PERMINTAAN = ['Kaki', 'Kepala', 'Buntut', 'Iga', 'Tanpa Tulang', 'Sembelih Sendiri']
+const LANGKAH = ['Paket & Kontak', 'Nama Qurban', 'Bayar & Kirim']
+const CARA_AMBIL: { key: MetodeAmbil; label: string }[] = [{ key: 'DIANTAR', label: 'Diantar' }, { key: 'AMBIL_SENDIRI', label: 'Ambil Sendiri' }, { key: 'DISEDEKAHKAN', label: 'Sedekah' }]
 
+/** `di` = penanda data-isian yang perlu diperbaiki, supaya fokus langsung ke sana. */
+interface Galat { pesan: string; di?: string }
 interface Bukti { berkas: Blob; pratinjau: string }
 
 export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket: JenisPilihan[] }) {
+  const [langkah, setLangkah] = useState(1)
   const [jenis, setJenis] = useState<JenisPilihan | null>(paket.length === 1 ? paket[0] : null)
   const [nama, setNama] = useState([''])
   const [barisBaru, setBarisBaru] = useState(-1)
   const [pendaftar, setPendaftar] = useState('')
-  const [ikutPendaftar, setIkutPendaftar] = useState(false)
   const [sumber, setSumber] = useState<SumberHewan | null>(null)
   const [metode, setMetode] = useState<MetodeAmbil>('DIANTAR')
   const [permintaan, setPermintaan] = useState('')
@@ -31,19 +35,53 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
   const [bukti, setBukti] = useState<Bukti | null>(null)
   const [memproses, setMemproses] = useState(false)
   const [mengirim, setMengirim] = useState(false)
-  const [galat, setGalat] = useState('')
+  const [galat, setGalat] = useState<Galat | null>(null)
   const [selesai, setSelesai] = useState<HasilDaftar | null>(null)
   const idBukti = useId()
   const inputBukti = useRef<HTMLInputElement>(null)
+  const formulir = useRef<HTMLFormElement>(null)
+  const judul = useRef<HTMLHeadingElement>(null)
 
   const maks = jenis ? MAKS_NAMA[jenis] : 7
   const total = jenis && totalTagihan(info, jenis, nama.length)
   const gratis = jenis !== null && total === 0
   const nominal = nominalDiubah === undefined ? total : nominalDiubah // terisi total tagihan sampai pendaftar mengubahnya
+  const sudah = !gratis && transfer === 'sudah'
   const titipan = jenis === 'SAPI_B' || (jenis === 'KAMBING' && info.kambing_is_penitipan)
 
   // Pratinjau memegang salinan foto di memori sampai dilepas
   useEffect(() => () => { if (bukti) URL.revokeObjectURL(bukti.pratinjau) }, [bukti])
+
+  function pindah(ke: number) {
+    flushSync(() => { setLangkah(ke); setGalat(null); setBarisBaru(-1) })
+    window.scrollTo({ top: 0 })
+    judul.current?.focus({ preventScroll: true })
+  }
+
+  /** Aturannya sama dengan API; di sini supaya pendaftar tahu sebelum pindah langkah. */
+  function periksa(isi: FormData): Galat | null {
+    const teks = (kolom: string) => String(isi.get(kolom) ?? '').trim()
+    const hpSalah = (hp: string) => { const h = rapikanHp(hp); return !h.hp || !!h.masalah }
+    if (langkah === 1) {
+      if (!jenis) return { di: 'paket', pesan: 'Pilih paket qurban lebih dulu.' }
+      if (pendaftar.trim().length < 3) return { di: 'pendaftar', pesan: 'Isi nama pendaftar, minimal 3 huruf.' }
+      if (hpSalah(teks('no_hp'))) return { di: 'hp', pesan: 'Isi nomor WhatsApp yang benar, contoh: 081234567890.' }
+      if (metode === 'DIANTAR' && teks('alamat_lengkap').length < 5) return { di: 'alamat', pesan: 'Isi alamat lengkap untuk pengantaran.' }
+    }
+    if (langkah === 2) {
+      if (nama.length > maks) return { pesan: `Paket ini maksimal ${maks} nama. Hapus ${nama.length - maks} nama, atau daftarkan sisanya di formulir terpisah.` }
+      const kosong = nama.findIndex((n) => !n.trim())
+      if (kosong >= 0) return { di: `nama-${kosong}`, pesan: `Isi nama Pengqurban #${kosong + 1}${nama.length > 1 ? ', atau hapus barisnya' : ''}.` }
+      if (teks('no_hp_pengirim') && hpSalah(teks('no_hp_pengirim'))) return { di: 'hp-pengirim', pesan: 'Nomor HP pedagang tidak valid, contoh: 081234567890.' }
+    }
+    if (langkah === 3) {
+      if (!gratis && !transfer) return { di: 'transfer', pesan: 'Pilih Sudah Transfer atau Transfer Nanti.' }
+      if (sudah && !nominal) return { di: 'nominal', pesan: 'Isi nominal yang ditransfer, atau pilih Transfer Nanti.' }
+      if (sudah && !bukti) return { di: 'bukti', pesan: 'Sertakan foto bukti transfer, atau pilih Transfer Nanti.' }
+      if (!isi.get('akad_disetujui')) return { di: 'akad', pesan: 'Centang akad lebih dulu.' }
+    }
+    return null
+  }
 
   function pilihJenis(j: JenisPilihan) {
     setJenis(j)
@@ -52,8 +90,8 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
   }
 
   function hapusNama(i: number) {
-    if (i === 0) setIkutPendaftar(false)
     setBarisBaru(-1)
+    setGalat(null)
     setNama((p) => p.filter((_, k) => k !== i))
   }
 
@@ -62,14 +100,14 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
     const berkas = input.files?.[0]
     if (!berkas) return
     setMemproses(true)
-    setGalat('')
+    setGalat(null)
     try {
       const hasil = await kompresGambar(berkas)
       setBukti({ berkas: hasil, pratinjau: URL.createObjectURL(hasil) })
     } catch (err) {
       setBukti(null)
       input.value = '' // foto yang sama bisa dipilih lagi
-      setGalat(pesanError(err, 'Foto tidak bisa dibuka'))
+      setGalat({ di: 'bukti', pesan: pesanError(err, 'Foto tidak bisa dibuka') })
     } finally {
       setMemproses(false)
     }
@@ -77,16 +115,21 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
 
   async function kirim(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (mengirim || memproses || !jenis) return
-    if (nama.length > maks) { setGalat(`Pilihan ini maksimal ${maks} nama. Hapus ${nama.length - maks} nama, atau daftarkan sisanya di formulir terpisah.`); return }
-    const sudah = !gratis && transfer === 'sudah'
-    if (sudah && (!bukti || !nominal)) { setGalat('Isi nominal dan sertakan foto bukti transfer, atau pilih "Daftar Dulu, Transfer Nanti".'); return }
+    if (mengirim || memproses) return
     const isi = new FormData(e.currentTarget)
-    isi.set('daftar_pengqurban', JSON.stringify(nama.map((n, i) => i === 0 && ikutPendaftar ? pendaftar : n)))
+    const salah = periksa(isi)
+    if (salah) {
+      setGalat(salah)
+      const el = salah.di && formulir.current?.querySelector<HTMLElement>(`[data-isian="${salah.di}"]`)
+      if (el) (el.matches('input, textarea') ? el : el.querySelector<HTMLElement>('input, button'))?.focus()
+      return
+    }
+    if (langkah < 3) { pindah(langkah + 1); return }
+    isi.set('daftar_pengqurban', JSON.stringify(nama))
     isi.set('sudah_transfer', String(sudah))
     if (sudah && bukti) isi.set('bukti', bukti.berkas, 'bukti')
     setMengirim(true)
-    setGalat('')
+    setGalat(null)
     try {
       const res = await fetch(`/api/daftar/${encodeURIComponent(info.slug)}`, { method: 'POST', body: isi })
       const data = await res.json()
@@ -94,7 +137,7 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
       setSelesai({ ...data, pendaftar: pendaftar.trim() })
       window.scrollTo({ top: 0 })
     } catch (err) {
-      setGalat(err instanceof TypeError || err instanceof SyntaxError ? 'Koneksi gagal. Isian Anda masih ada, silakan coba kirim lagi.' : pesanError(err, 'Pendaftaran gagal dikirim'))
+      setGalat({ pesan: err instanceof TypeError || err instanceof SyntaxError ? 'Koneksi gagal. Isian Anda masih ada, silakan coba kirim lagi.' : pesanError(err, 'Pendaftaran gagal dikirim') })
     } finally {
       setMengirim(false)
     }
@@ -102,164 +145,150 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
 
   if (selesai) return (
     <TandaTerima hasil={selesai} info={info} onLagi={() => {
-      setSelesai(null); setNama(['']); setPendaftar(''); setIkutPendaftar(false); setSumber(null); setMetode('DIANTAR')
+      setSelesai(null); setLangkah(1); setNama(['']); setPendaftar(''); setSumber(null); setMetode('DIANTAR')
       setPermintaan(''); setTransfer(null); setNominalDiubah(undefined); setBukti(null); setJenis(paket.length === 1 ? paket[0] : null)
     }} />
   )
 
+  const tagihan = !jenis ? 'Pilih paket' : total === null ? 'Dikabari panitia' : total === 0 ? 'Tanpa biaya' : rupiah(total!)
+  const isian = (di: string) => ({ 'data-isian': di, 'aria-invalid': galat?.di === di || undefined })
+
+  // Ketiga langkah tetap terpasang dan hanya disembunyikan, jadi isian dan foto tidak hilang saat bolak-balik
   return (
-    <form onSubmit={kirim} className="space-y-4 [&_input]:text-base [&_textarea]:text-base">
-      <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-heading">Daftar Qurban</h1>
-        <p className="mt-1 text-sm text-body">Satu formulir bisa untuk satu keluarga atau rombongan. Panitia memeriksa setiap pendaftaran sebelum disahkan.</p>
-      </div>
-      <Ketentuan info={info} />
+    <form ref={formulir} noValidate onSubmit={kirim} onChange={() => { if (galat) setGalat(null) }} className="[&_input]:scroll-mb-40 [&_input]:text-base [&_textarea]:scroll-mb-40 [&_textarea]:text-base">
+      <h1 ref={judul} tabIndex={-1} className="sr-only">Daftar Qurban, langkah {langkah} dari 3: {LANGKAH[langkah - 1]}</h1>
+      <ol aria-label="Langkah pendaftaran" className="mb-2 grid grid-cols-3 gap-1.5">
+        {LANGKAH.map((l, i) => (
+          <li key={l} aria-current={langkah === i + 1 ? 'step' : undefined}
+            className={`flex items-center gap-0.5 border-t-4 pt-1.5 text-xs font-semibold ${i < langkah ? 'border-(--primary-solid) text-primary-text' : 'border-line-strong text-muted'}`}>
+            {i + 1 < langkah ? <Check size={12} aria-label="Selesai:" className="flex-shrink-0" /> : <span>{i + 1}.</span>} {l}
+          </li>
+        ))}
+      </ol>
 
-      <fieldset className={`${KARTU} px-4 pb-4 pt-1`}>
-        <legend className="float-left mb-2 w-full pt-2 text-base font-bold text-heading">1. Pilih paket dan nama</legend>
-        <div className="clear-both space-y-2">
-          {paket.map((j) => {
-            const { judul, keterangan, satuan, gratis } = infoPaket(j, info.kambing_is_penitipan)
-            const harga = hargaPilihan(info, j)
-            return (
-              <label key={j} htmlFor={`jenis-${j}`} className={kartuPilihan}>
-                <input id={`jenis-${j}`} type="radio" name="jenis_pilihan" value={j} required checked={jenis === j} onChange={() => pilihJenis(j)} className={RADIO} />
-                <span className="min-w-0 flex-1">
-                  <span className="block font-semibold">{judul}</span>
-                  <span className="block text-xs">{keterangan}</span>
-                  <span className="mt-0.5 block font-bold">{harga === null ? 'Biaya: tanya panitia' : harga === 0 ? gratis : `${rupiah(harga)} / ${satuan}`}</span>
-                </span>
-              </label>
-            )
-          })}
-        </div>
-
-        <div role="group" aria-labelledby="judul-nama" className="mt-5 space-y-3">
-          <div>
-            <h2 id="judul-nama" className="text-sm font-bold text-heading">Daftar Nama Pengqurban</h2>
-            <p className="text-xs text-muted">{jenis === 'KAMBING' ? 'Satu nama untuk satu ekor kambing, maksimal 5.' : 'Nama yang dibacakan saat penyembelihan, maksimal 7 untuk satu sapi.'}</p>
+      <section hidden={langkah !== 1} aria-label={LANGKAH[0]} className={`${KARTU} space-y-2.5 p-3 sm:p-4`}>
+        <fieldset data-isian="paket">
+          <legend className={LABEL}>Pilih Paket *</legend>
+          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3 sm:gap-2">
+            {paket.map((j) => {
+              const { judul, keterangan, satuan, gratis } = infoPaket(j, info.kambing_is_penitipan)
+              const harga = hargaPilihan(info, j)
+              return (
+                <label key={j} htmlFor={`jenis-${j}`} className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border border-line-strong bg-surface px-3 py-2.5 text-body has-checked:border-primary-line has-checked:bg-primary-soft has-checked:text-primary-text has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary">
+                  <input id={`jenis-${j}`} type="radio" name="jenis_pilihan" value={j} required checked={jenis === j} onChange={() => pilihJenis(j)} className={RADIO} />
+                  <span className="flex min-w-0 flex-1 items-center justify-between gap-2 sm:flex-col sm:items-start sm:gap-1">
+                    <span className="min-w-0 text-xs"><span className="block text-sm font-semibold leading-tight">{judul}</span>{keterangan}</span>
+                    <span className="flex-shrink-0 text-right text-sm font-bold leading-tight sm:text-left">
+                      {harga === null ? 'Tanya panitia' : harga === 0 ? 'Gratis' : <>{rupiah(harga)}<span className="block text-xs font-normal">per {satuan}</span></>}
+                      {harga === 0 && <span className="sr-only"> ({gratis})</span>}
+                    </span>
+                  </span>
+                </label>
+              )
+            })}
           </div>
-          {nama.map((n, i) => {
-            const ikut = i === 0 && ikutPendaftar
-            return (
-              <div key={i}>
-                <div className="flex items-end gap-1">
-                  <div className="min-w-0 flex-1">
-                    <Isian label={`Pengqurban #${i + 1}`} placeholder={ikut ? 'Mengikuti Nama Pendaftar di bawah' : 'Fulan bin Fulan'} required maxLength={150} autoComplete="off"
-                      autoFocus={i === barisBaru} readOnly={ikut} value={ikut ? pendaftar : n}
-                      onChange={(e) => setNama((p) => p.map((v, k) => k === i ? e.target.value : v))} />
-                  </div>
-                  {nama.length > 1 && (
-                    <button type="button" aria-label={`Hapus pengqurban #${i + 1}`} onClick={() => hapusNama(i)} className={TOMBOL_IKON}><Trash2 size={18} aria-hidden /></button>
-                  )}
-                </div>
-                {i === 0 && (
-                  <button type="button" aria-pressed={ikutPendaftar} onClick={() => setIkutPendaftar(!ikutPendaftar)}
-                    className={`mt-1.5 min-h-11 cursor-pointer rounded-xl border px-3 text-sm font-semibold ${ikutPendaftar ? 'border-primary-line bg-primary-soft text-primary-text' : 'border-line-strong bg-surface text-body hover:bg-surface-2'}`}>
-                    Sama dengan Nama Pendaftar
-                  </button>
-                )}
-              </div>
-            )
-          })}
-          <div className="flex flex-wrap gap-2">
-            {nama.length < maks && (
-              <button type="button" onClick={() => { setBarisBaru(nama.length); setNama([...nama, '']) }} className={`${TOMBOL.sekunder} flex-auto px-3`}><Plus size={16} aria-hidden /> Tambah Nama</button>
-            )}
-            {(jenis === 'SAPI_A' || jenis === 'SAPI_B') && nama.length < 7 && (
-              <button type="button" onClick={() => { setBarisBaru(-1); setNama([...nama, ...Array<string>(7 - nama.length).fill('')]) }} className={`${TOMBOL.sekunder} flex-auto px-3`}><Users size={16} aria-hidden /> Isi 7 Orang (1 Sapi Penuh)</button>
-            )}
-          </div>
-          {nama.length > maks && <p role="alert" className="text-sm font-semibold text-gagal">Pilihan ini maksimal {maks} nama. Hapus {nama.length - maks} nama.</p>}
+        </fieldset>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <Isian label="Nama Pendaftar *" name="nama_lengkap" autoComplete="name" required maxLength={150} value={pendaftar} onChange={(e) => setPendaftar(e.target.value)} {...isian('pendaftar')} />
+          <Isian label="No. WhatsApp *" name="no_hp" type="tel" autoComplete="tel" required maxLength={20} placeholder="08xxxxxxxxxx" {...isian('hp')} />
         </div>
-
-        {titipan && (
-          <div role="group" aria-labelledby="judul-datang" className="mt-5 space-y-3 border-t border-line pt-4">
-            <h2 id="judul-datang" className="text-sm font-bold text-heading">Info Kedatangan Hewan (opsional)</h2>
-            <PilihSatu label="Hewan datang dengan cara" nilai={sumber} onPilih={(s) => setSumber(s === sumber ? null : s)}
-              pilihan={[{ key: 'BAWA_SENDIRI', label: 'Bawa Sendiri' }, { key: 'PEDAGANG', label: 'Dikirim Pedagang' }]} />
-            <input type="hidden" name="sumber_hewan" value={sumber ?? ''} />
-            {sumber === 'PEDAGANG' && <>
-              <Isian label="Nama Pedagang/Pengirim" name="nama_pengirim" maxLength={255} autoComplete="off" />
-              <Isian label="No. HP Pengirim" name="no_hp_pengirim" type="tel" maxLength={20} autoComplete="off" placeholder="08xxxxxxxxxx" />
-            </>}
-          </div>
-        )}
-      </fieldset>
-
-      <section aria-labelledby="judul-data" className={`${KARTU} space-y-3 p-4`}>
-        <div>
-          <h2 id="judul-data" className="text-base font-bold text-heading">2. Data pendaftar</h2>
-          <p className="text-xs text-muted">Cukup diisi sekali untuk seluruh nama di atas.</p>
-        </div>
-        <Isian label="Nama Pendaftar *" name="nama_lengkap" autoComplete="name" required minLength={3} maxLength={150} value={pendaftar} onChange={(e) => setPendaftar(e.target.value)} />
-        <Isian label="No. WhatsApp *" name="no_hp" type="tel" autoComplete="tel" required maxLength={20} placeholder="08xxxxxxxxxx" />
-        <div role="group" aria-label="Pengambilan daging">
-          <p className={LABEL}>Pengambilan Daging</p>
-          <div className="space-y-2">
-            {(Object.keys(METODE_AMBIL) as MetodeAmbil[]).map((m) => (
-              <label key={m} htmlFor={`metode-${m}`} className={`${kartuPilihan} min-h-11 font-semibold`}>
-                <input id={`metode-${m}`} type="radio" name="metode_ambil" value={m} checked={metode === m} onChange={() => setMetode(m)} className={RADIO} />
-                {METODE_AMBIL[m].label}
-              </label>
-            ))}
-          </div>
-        </div>
-        <AreaTeks label={metode === 'DIANTAR' ? 'Alamat Lengkap *' : 'Alamat Lengkap (opsional)'} name="alamat_lengkap" autoComplete="street-address"
-          petunjuk="Tulis cluster atau nama jalan, nomor rumah, dan RT/RW." required={metode === 'DIANTAR'} minLength={metode === 'DIANTAR' ? 5 : undefined} maxLength={1000} />
-        <Isian label="Permintaan Khusus (opsional)" name="catatan_khusus" maxLength={500} placeholder="Minta 1 kaki & buntut" value={permintaan} onChange={(e) => setPermintaan(e.target.value)} />
-        <div role="group" aria-label="Tambah permintaan cepat" className="flex flex-wrap gap-2">
-          {PERMINTAAN.map((p) => (
-            <button key={p} type="button" className={`${TOMBOL.sekunder} rounded-full px-3.5`}
-              onClick={() => setPermintaan((t) => t.toLowerCase().includes(p.toLowerCase()) ? t : [t.trim(), p].filter(Boolean).join(', '))}>
-              <Plus size={14} aria-hidden /> {p}
-            </button>
-          ))}
+        <PilihSatu label="Pengambilan Daging" nilai={metode} onPilih={setMetode} pilihan={CARA_AMBIL} />
+        <input type="hidden" name="metode_ambil" value={metode} />
+        {/* disabled: alamat tidak ikut terkirim, tetapi ketikannya masih ada bila kembali memilih Diantar */}
+        <div hidden={metode !== 'DIANTAR'}>
+          <AreaTeks label="Alamat Lengkap *" name="alamat_lengkap" autoComplete="street-address" placeholder="Cluster atau jalan, no. rumah, RT/RW" required disabled={metode !== 'DIANTAR'} maxLength={1000} {...isian('alamat')} />
         </div>
       </section>
 
-      <section aria-labelledby="judul-bayar" className={`${KARTU} space-y-3 p-4`}>
-        <h2 id="judul-bayar" className="text-base font-bold text-heading">3. Biaya dan akad</h2>
-        <div role="status" className="rounded-xl bg-surface-2 px-3.5 py-3 text-sm text-body">
-          <p className="text-xs text-muted">Ringkasan Tagihan</p>
-          <p className="mt-0.5 font-bold text-heading">{jenis ? rincianTagihan(info, jenis, nama.length) : 'Pilih paket lebih dulu'}</p>
-        </div>
-        {gratis && <p className="text-sm text-body">Pendaftaran ini tidak memerlukan pembayaran transfer. Langsung kirim setelah menyetujui akad.</p>}
-        {jenis && !gratis && <>
-          <KartuRekening info={info} />
-          <fieldset>
-            <legend className={LABEL}>Pembayaran *</legend>
-            <div className="space-y-2">
-              {([['sudah', 'Sudah Transfer (Upload Bukti)'], ['nanti', 'Daftar Dulu, Transfer Nanti']] as const).map(([key, label]) => (
-                <label key={key} htmlFor={`transfer-${key}`} className={`${kartuPilihan} min-h-12 font-semibold`}>
-                  <input id={`transfer-${key}`} type="radio" name="opsi_transfer" required checked={transfer === key} onChange={() => { setTransfer(key); setGalat('') }} className={RADIO} />
-                  {label}
-                </label>
-              ))}
+      <section hidden={langkah !== 2} aria-label={LANGKAH[1]} className={`${KARTU} space-y-3 p-3 sm:p-4`}>
+        <p className="text-xs text-muted">{jenis === 'KAMBING' ? 'Satu nama untuk satu ekor kambing, maksimal 5.' : 'Nama yang dibacakan saat penyembelihan, maksimal 7 untuk satu sapi.'}</p>
+        <div role="group" aria-label="Daftar nama pengqurban" className="grid grid-cols-1 items-end gap-x-3 gap-y-2 sm:grid-cols-2">
+          {nama.map((n, i) => (
+            <div key={i}>
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor={`pengqurban-${i}`} className={i === 0 ? 'text-sm font-semibold text-body' : LABEL}>Pengqurban #{i + 1}</label>
+                {i === 0 && (
+                  <button type="button" onClick={() => { setNama((p) => [pendaftar.trim(), ...p.slice(1)]); setGalat(null) }}
+                    className="min-h-11 cursor-pointer rounded-lg px-2 text-sm font-semibold text-primary-text underline underline-offset-2 hover:bg-surface-2">Pakai nama pendaftar</button>
+                )}
+              </div>
+              <div className="flex gap-1">
+                <input id={`pengqurban-${i}`} type="text" placeholder="Fulan bin Fulan" required maxLength={150} autoComplete="off" autoFocus={i === barisBaru} value={n}
+                  onChange={(e) => setNama((p) => p.map((v, k) => k === i ? e.target.value : v))} className={INPUT} {...isian(`nama-${i}`)} />
+                {nama.length > 1 && (
+                  <button type="button" aria-label={`Hapus pengqurban #${i + 1}`} onClick={() => hapusNama(i)} className={TOMBOL_IKON}><Trash2 size={18} aria-hidden /></button>
+                )}
+              </div>
             </div>
-          </fieldset>
-          {transfer === 'sudah' && <>
-            <IsianRupiah label="Nominal yang Ditransfer (Rp)" name="nominal_transfer" nilai={nominal} onUbah={setNominalDiubah} placeholder="0"
-              petunjuk="Ubah bila baru membayar DP." />
+          ))}
+        </div>
+        <div className="flex gap-2 empty:hidden">
+          {nama.length < maks && (
+            <button type="button" onClick={() => { setBarisBaru(nama.length); setNama([...nama, '']) }} className={`${TOMBOL.sekunder} flex-1 whitespace-nowrap px-2`}><Plus size={16} aria-hidden /> Tambah Nama</button>
+          )}
+          {jenis !== 'KAMBING' && nama.length < 7 && (
+            <button type="button" onClick={() => { setBarisBaru(-1); setNama([...nama, ...Array<string>(7 - nama.length).fill('')]) }} className={`${TOMBOL.sekunder} flex-1 whitespace-nowrap px-2`}><Users size={16} aria-hidden /> Isi 7 Orang</button>
+          )}
+        </div>
+        {nama.length > maks && <p role="alert" className="text-sm font-semibold text-gagal">Paket ini maksimal {maks} nama. Hapus {nama.length - maks} nama.</p>}
+        <div>
+          <Isian label="Permintaan Khusus (opsional)" name="catatan_khusus" maxLength={500} placeholder="Minta 1 kaki & buntut" value={permintaan} onChange={(e) => setPermintaan(e.target.value)} />
+          <div role="group" aria-label="Tambah permintaan cepat" className="-mx-3 mt-2 flex gap-2 overflow-x-auto whitespace-nowrap px-3 py-1 [scrollbar-width:none] sm:-mx-4 sm:px-4">
+            {PERMINTAAN.map((p) => (
+              <button key={p} type="button" className={`${TOMBOL.sekunder} flex-shrink-0 rounded-full px-3.5`}
+                onClick={() => setPermintaan((t) => t.toLowerCase().includes(p.toLowerCase()) ? t : [t.trim(), p].filter(Boolean).join(', '))}>
+                <Plus size={14} aria-hidden /> {p}
+              </button>
+            ))}
+          </div>
+        </div>
+        {titipan && <>
+          <PilihSatu label="Kedatangan Hewan (opsional)" nilai={sumber} onPilih={(s) => setSumber(s === sumber ? null : s)}
+            pilihan={[{ key: 'BAWA_SENDIRI', label: 'Bawa Sendiri' }, { key: 'PEDAGANG', label: 'Dikirim Pedagang' }]} />
+          <input type="hidden" name="sumber_hewan" value={sumber ?? ''} />
+          {sumber === 'PEDAGANG' && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Isian label="Nama Pedagang" name="nama_pengirim" maxLength={255} autoComplete="off" />
+              <Isian label="No. HP Pedagang" name="no_hp_pengirim" type="tel" maxLength={20} autoComplete="off" placeholder="08xxxxxxxxxx" {...isian('hp-pengirim')} />
+            </div>
+          )}
+        </>}
+      </section>
+
+      <section hidden={langkah !== 3} aria-label={LANGKAH[2]} className={`${KARTU} space-y-3 p-3 sm:p-4`}>
+        {jenis && (
+          <div className="rounded-xl bg-surface-2 px-3 py-1.5 text-sm text-body">
+            <BarisRingkas label="Paket" isi={infoPaket(jenis, info.kambing_is_penitipan).judul} onUbah={() => pindah(1)} />
+            <BarisRingkas label={`${nama.length} nama`} isi={nama.join(', ')} onUbah={() => pindah(2)} />
+            <p className="border-t border-line py-2 font-bold text-heading">{rincianTagihan(info, jenis, nama.length)}</p>
+          </div>
+        )}
+        {gratis ? <p className="text-sm text-body">Pendaftaran ini tidak memerlukan pembayaran transfer. Langsung kirim setelah menyetujui akad.</p> : <>
+          <KartuRekening info={info} />
+          <div data-isian="transfer">
+            <PilihSatu label="Pembayaran *" nilai={transfer} onPilih={(v) => { setTransfer(v); setGalat(null) }} pilihan={[{ key: 'sudah', label: 'Sudah Transfer' }, { key: 'nanti', label: 'Transfer Nanti' }]} />
+          </div>
+        </>}
+        {sudah && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <IsianRupiah label="Nominal Transfer (Rp, boleh DP)" name="nominal_transfer" nilai={nominal} onUbah={setNominalDiubah} placeholder="0" {...isian('nominal')} />
             <div>
               <label htmlFor={idBukti} className={LABEL}>Foto Bukti Transfer</label>
-              <input id={idBukti} ref={inputBukti} type="file" accept="image/jpeg,image/png,image/webp" onChange={pilihBukti} disabled={memproses || mengirim} aria-describedby={`${idBukti}-p`}
-                className={`${INPUT} cursor-pointer file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-primary-soft file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-primary-text`} />
+              <div className="flex gap-2">
+                {/* eslint-disable-next-line @next/next/no-img-element -- foto lokal, belum ada di server */}
+                {bukti && <img src={bukti.pratinjau} alt="Pratinjau bukti transfer" className="h-12 w-12 flex-shrink-0 rounded-lg border border-line object-cover" />}
+                <input id={idBukti} ref={inputBukti} type="file" accept="image/jpeg,image/png,image/webp" onChange={pilihBukti} disabled={memproses || mengirim} aria-describedby={`${idBukti}-p`} {...isian('bukti')}
+                  className={`${INPUT} min-w-0 cursor-pointer px-2 file:mr-2 file:cursor-pointer file:rounded-lg file:border-0 file:bg-primary-soft file:px-2.5 file:py-1 file:text-sm file:font-semibold file:text-primary-text`} />
+                {bukti && <button type="button" aria-label="Hapus foto" onClick={() => { setBukti(null); if (inputBukti.current) inputBukti.current.value = '' }} className={TOMBOL_IKON}><Trash2 size={18} aria-hidden /></button>}
+              </div>
               <p id={`${idBukti}-p`} aria-live="polite" className="mt-1 text-xs text-muted">
-                {memproses ? 'Mengecilkan foto...' : bukti ? `Foto siap dikirim (${Math.ceil(bukti.berkas.size / 1024)} KB)` : 'JPG, PNG, atau WebP. Foto dikecilkan otomatis dan hanya bisa dilihat panitia.'}
+                {memproses ? 'Mengecilkan foto...' : bukti ? `Foto siap dikirim (${Math.ceil(bukti.berkas.size / 1024)} KB)` : 'JPG, PNG, atau WebP. Hanya dilihat panitia.'}
               </p>
-              {bukti && (
-                <div className="mt-2 flex items-start gap-3">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- foto lokal, belum ada di server */}
-                  <img src={bukti.pratinjau} alt="Pratinjau bukti transfer" className="max-h-56 max-w-[60%] rounded-xl border border-line" />
-                  <button type="button" onClick={() => { setBukti(null); if (inputBukti.current) inputBukti.current.value = '' }} className={`${TOMBOL.sekunder} px-3`}>Hapus Foto</button>
-                </div>
-              )}
             </div>
-          </>}
-        </>}
-        <label htmlFor="akad" className="flex cursor-pointer items-start gap-3 rounded-xl border border-line-strong p-3.5 text-sm text-body has-checked:border-primary-line has-checked:bg-primary-soft has-checked:text-primary-text">
-          <input id="akad" type="checkbox" name="akad_disetujui" value="true" required className={`${RADIO} mt-0.5`} />
+          </div>
+        )}
+        <label htmlFor="akad" className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line-strong p-3 text-sm leading-snug text-body has-checked:border-primary-line has-checked:bg-primary-soft has-checked:text-primary-text">
+          <input id="akad" type="checkbox" name="akad_disetujui" value="true" required className={RADIO} {...isian('akad')} />
           <span>Bismillaahirrahmaanirrahiim. Dengan mengharap ridha Allah dan pahala beribadah Qurban, saya mendaftar sebagai peng-Qurban {info.nama} dan menyatakan data yang saya tuliskan adalah benar adanya.</span>
         </label>
       </section>
@@ -270,42 +299,27 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
         <input id="situs_web" name="situs_web" type="text" tabIndex={-1} autoComplete="off" />
       </div>
 
-      {galat && <p role="alert" className="rounded-xl border border-(--gagal-line) bg-gagal-soft px-3.5 py-3 text-sm font-semibold text-gagal">{galat}</p>}
-      <button type="submit" disabled={mengirim || memproses} className={`${TOMBOL.utama} min-h-12 w-full text-base`}>
-        {mengirim ? 'Mengirim...' : 'Kirim Pendaftaran'}
-      </button>
+      <div className="sticky bottom-0 z-10 -mx-4 mt-2.5 border-t border-line bg-surface px-4 pb-[max(0.625rem,env(safe-area-inset-bottom))] pt-2 sm:mx-0 sm:mb-4 sm:rounded-2xl sm:border">
+        {galat && <p role="alert" className="mb-2 rounded-xl border border-(--gagal-line) bg-gagal-soft px-3 py-2 text-sm font-semibold text-gagal">{galat.pesan}</p>}
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="status" className={`flex text-sm text-body sm:w-auto sm:flex-1 sm:flex-row sm:items-baseline sm:justify-start sm:gap-2 ${langkah === 1 ? 'flex-1 flex-col leading-tight' : 'w-full items-baseline justify-between gap-2'}`}>
+            Total Tagihan <strong className="text-base text-heading">{tagihan}</strong>
+          </p>
+          {langkah > 1 && <button type="button" disabled={mengirim} onClick={() => pindah(langkah - 1)} className={TOMBOL.sekunder}>Kembali</button>}
+          <button type="submit" disabled={mengirim || memproses} className={`${TOMBOL.utama} flex-1 sm:flex-none sm:px-8`}>
+            {mengirim ? 'Mengirim...' : langkah < 3 ? 'Lanjut' : 'Kirim Pendaftaran'}
+          </button>
+        </div>
+      </div>
     </form>
   )
 }
 
-function Ketentuan({ info }: { info: InfoDaftar }) {
-  const isi = [['Pelaksanaan', info.info_pelaksanaan], ['Porsi Daging', info.info_porsi], ['Catatan Panitia', info.catatan_pendaftaran]].filter(([, teks]) => teks)
-  if (isi.length + info.cp_panitia.length === 0) return null
+function BarisRingkas({ label, isi, onUbah }: { label: string; isi: string; onUbah: () => void }) {
   return (
-    <details className={`${KARTU} group text-sm`}>
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
-        <span className="min-w-0 flex-1">
-          <span className="block font-semibold text-primary-text">Lihat Ketentuan, Porsi Daging &amp; Kontak Panitia</span>
-          {isi[0] && <span className="mt-0.5 line-clamp-2 text-xs text-body group-open:hidden">{isi[0][1]}</span>}
-        </span>
-        <ChevronDown size={18} aria-hidden className="flex-shrink-0 text-muted group-open:rotate-180" />
-      </summary>
-      <div className="space-y-3 border-t border-line px-4 pb-4 pt-3">
-        {isi.map(([judul, teks]) => (
-          <div key={judul}>
-            <h2 className="font-bold text-heading">{judul}</h2>
-            <p className="whitespace-pre-line break-words text-body">{teks}</p>
-          </div>
-        ))}
-        {info.cp_panitia.map((k) => (
-          <div key={k.no_hp} className="flex flex-wrap items-center justify-between gap-2">
-            <p className="min-w-0 break-words font-semibold text-heading">{k.nama}{k.peran && <span className="block text-xs font-normal text-muted">{k.peran}</span>}</p>
-            <a href={tautanWa(k.no_hp)} target="_blank" rel="noopener noreferrer" className={`${TOMBOL.sekunder} px-3`}>
-              <MessageCircle size={16} aria-hidden /> Chat Panitia via WA<span className="sr-only"> ({k.nama})</span>
-            </a>
-          </div>
-        ))}
-      </div>
-    </details>
+    <div className="flex items-center gap-2">
+      <p className="min-w-0 flex-1 break-words py-1.5"><span className="text-muted">{label}:</span> <strong className="font-semibold text-heading">{isi}</strong></p>
+      <button type="button" onClick={onUbah} className="min-h-11 flex-shrink-0 cursor-pointer rounded-lg px-2 font-semibold text-primary-text underline underline-offset-2">Ubah<span className="sr-only"> {label}</span></button>
+    </div>
   )
 }

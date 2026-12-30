@@ -1,8 +1,9 @@
 'use client'
 
 import { useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useRouter } from 'next/navigation'
-import { Check, Copy, Plus, Trash2 } from 'lucide-react'
+import { Check, Copy, Loader2, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { AreaTeks, Isian, IsianRupiah, PilihSatu, salin } from '@/components/ui/kontrol'
 import { KARTU, TOMBOL } from '@/components/ui/gaya'
@@ -13,7 +14,18 @@ const PAKET = [
   { kolom: 'sapi_a_aktif', label: 'Sapi A (patungan)' }, { kolom: 'sapi_b_aktif', label: 'Sapi B (penitipan)' }, { kolom: 'kambing_aktif', label: 'Kambing' },
 ] as const
 const TEKS = ['nama_bank', 'kode_bank', 'no_rekening', 'atas_nama_rekening', 'info_rekening', 'info_pelaksanaan', 'info_porsi', 'catatan_pendaftaran'] as const
+const PERINGATAN = 'Minimal 1 paket harus aktif agar jamaah bisa mendaftar'
 const SUBJUDUL = 'text-sm font-bold text-heading'
+
+type KolomSaklar = 'pendaftaran_dibuka' | (typeof PAKET)[number]['kolom']
+
+/** Isian yang ikut tombol Simpan. Saklar tidak termasuk karena tersimpan sendiri. */
+const isiForm = (p: PengaturanDaftar) => ({
+  kambing_is_penitipan: p.kambing_is_penitipan,
+  harga_sapi_a: p.harga_sapi_a, harga_sapi_b: p.harga_sapi_b, harga_kambing: p.harga_kambing,
+  ...Object.fromEntries(TEKS.map((k) => [k, p[k] ?? ''])),
+  cp_panitia: p.cp_panitia.filter((k) => k.nama.trim() || k.no_hp.trim()),
+})
 
 /** Buka atau tutup formulir publik, dan atur harga serta rekening yang tampil di sana. */
 export default function PendaftaranOnline({ slug, awal }: { slug: string; awal: PengaturanDaftar }) {
@@ -21,24 +33,51 @@ export default function PendaftaranOnline({ slug, awal }: { slug: string; awal: 
   const [tersimpan, setTersimpan] = useState(awal)
   const [form, setForm] = useState(awal)
   const [menyimpan, setMenyimpan] = useState(false)
+  const [saklarProses, setSaklarProses] = useState<KolomSaklar | null>(null)
   const [tersalin, setTersalin] = useState(false)
   const dibuka = tersimpan.pendaftaran_dibuka
+  const paketAktif = PAKET.filter(({ kolom }) => tersimpan[kolom]).length
+  const belumDisimpan = JSON.stringify(isiForm(form)) !== JSON.stringify(isiForm(tersimpan))
   const ubah = (isi: Partial<PengaturanDaftar>) => setForm((p) => ({ ...p, ...isi }))
   const teks = (kolom: (typeof TEKS)[number]) => ({
     value: form[kolom] ?? '', onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => ubah({ [kolom]: e.target.value }),
   })
 
-  async function simpan(isi: Partial<PengaturanDaftar>, pesan: string) {
+  async function kirim(isi: Partial<PengaturanDaftar>, pesan: string) {
+    const res = await fetch('/api/workspace', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(isi) })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error)
+    toast.success(pesan)
+    router.refresh()
+  }
+
+  async function simpan() {
+    const isi = isiForm(form)
     setMenyimpan(true)
     try {
-      const res = await fetch('/api/workspace', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(isi) })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error)
+      await kirim(isi, 'Pengaturan pendaftaran disimpan')
       setTersimpan((p) => ({ ...p, ...isi }))
-      toast.success(pesan)
-      router.refresh()
     } catch (e) { toast.error(pesanError(e, 'Gagal menyimpan pengaturan')) }
     finally { setMenyimpan(false) }
+  }
+
+  // Saklar bergeser lebih dulu, lalu dikembalikan bila server menolak. Semua saklar terkunci selama proses,
+  // supaya dua ketukan cepat tidak mematikan dua paket terakhir sekaligus.
+  async function geser(tombol: HTMLButtonElement, kolom: KolomSaklar, pesan: string) {
+    const baru = !tersimpan[kolom]
+    if (kolom === 'pendaftaran_dibuka' ? baru && paketAktif === 0 : dibuka && !baru && paketAktif === 1) { toast.error(`${PERINGATAN}.`); return }
+    setTersimpan((p) => ({ ...p, [kolom]: baru }))
+    setSaklarProses(kolom)
+    try {
+      await kirim({ [kolom]: baru }, pesan)
+    } catch (e) {
+      setTersimpan((p) => ({ ...p, [kolom]: !baru }))
+      toast.error(`Perubahan dibatalkan. ${pesanError(e, 'Gagal menyimpan pengaturan')}`)
+    } finally {
+      flushSync(() => setSaklarProses(null))
+      // Tombol yang terkunci kehilangan fokus; kembalikan untuk pengguna keyboard
+      if (document.activeElement === document.body) tombol.focus({ preventScroll: true })
+    }
   }
 
   async function salinLink() {
@@ -62,27 +101,30 @@ export default function PendaftaranOnline({ slug, awal }: { slug: string; awal: 
         </button>
       </div>
 
-      <div className="mt-3 space-y-2">
-        <Saklar label="Buka Pendaftaran" aktif={dibuka} teks={['Dibuka', 'Ditutup']} menyimpan={menyimpan}
-          onUbah={() => simpan({ pendaftaran_dibuka: !dibuka }, dibuka ? 'Pendaftaran online ditutup' : 'Pendaftaran online dibuka')} />
-        {PAKET.map(({ kolom, label }) => (
-          <Saklar key={kolom} label={`Paket ${label}`} aktif={tersimpan[kolom]} teks={['Aktif', 'Mati']} menyimpan={menyimpan}
-            onUbah={() => simpan({ [kolom]: !tersimpan[kolom] }, `Paket ${label} ${tersimpan[kolom] ? 'dimatikan' : 'diaktifkan'}`)} />
-        ))}
+      <div className="mt-4">
+        <Saklar utama label="Buka Pendaftaran Online" aktif={dibuka} teks={['Dibuka', 'Ditutup']} terkunci={saklarProses !== null} proses={saklarProses === 'pendaftaran_dibuka'}
+          onUbah={(b) => geser(b, 'pendaftaran_dibuka', dibuka ? 'Pendaftaran online ditutup' : 'Pendaftaran online dibuka')} />
       </div>
-      {dibuka && !PAKET.some(({ kolom }) => tersimpan[kolom]) && (
-        <p className="mt-2 text-sm font-semibold text-(--proses)">Semua paket mati, jadi halaman pendaftaran tampil sebagai ditutup.</p>
+      <div role="group" aria-labelledby="judul-paket" className="ml-3 mt-2 border-l-2 border-line pl-3 sm:ml-4 sm:pl-4">
+        <h3 id="judul-paket" className="py-2 text-sm font-semibold text-body">Paket yang ditawarkan saat pendaftaran dibuka</h3>
+        {/* Teks di dalam panel redup memakai warna paling tegas, supaya tetap di atas 4,5:1 setelah diredupkan */}
+        <div className={`space-y-2 transition-opacity duration-150 motion-reduce:transition-none ${dibuka ? '' : 'opacity-65'}`}>
+          {PAKET.map(({ kolom, label }) => (
+            <Saklar key={kolom} label={`Paket ${label}`} aktif={tersimpan[kolom]} teks={[dibuka ? 'Aktif' : 'Disiapkan', 'Mati']} netral={!dibuka}
+              terkunci={saklarProses !== null} proses={saklarProses === kolom}
+              onUbah={(b) => geser(b, kolom, `Paket ${label} ${tersimpan[kolom] ? 'dimatikan' : 'diaktifkan'}`)} />
+          ))}
+        </div>
+        {!dibuka && <p className="mt-2 text-xs text-muted">Konfigurasi paket tersimpan — tidak tampil ke jamaah selama pendaftaran ditutup.</p>}
+      </div>
+      {paketAktif === 0 && (
+        <p role="alert" className="mt-3 flex items-start gap-2 rounded-xl border border-(--proses-line) bg-(--proses-soft) px-3.5 py-3 text-sm font-semibold text-(--proses)">
+          <TriangleAlert size={18} aria-hidden className="mt-px flex-shrink-0" /> {PERINGATAN}
+        </p>
       )}
+      <p className="mt-4 border-t border-line pt-4 text-xs text-muted">Saklar di atas langsung tersimpan. Isian di bawah baru berlaku setelah Anda menekan Simpan.</p>
 
-      <form className="mt-5 space-y-5" onSubmit={(e) => {
-        e.preventDefault()
-        simpan({
-          kambing_is_penitipan: form.kambing_is_penitipan,
-          harga_sapi_a: form.harga_sapi_a, harga_sapi_b: form.harga_sapi_b, harga_kambing: form.harga_kambing,
-          ...Object.fromEntries(TEKS.map((k) => [k, form[k] ?? ''])),
-          cp_panitia: form.cp_panitia.filter((k) => k.nama.trim() || k.no_hp.trim()),
-        }, 'Pengaturan pendaftaran disimpan')
-      }}>
+      <form className="mt-4 space-y-5" onSubmit={(e) => { e.preventDefault(); simpan() }}>
         <div className="space-y-3">
           <h3 className={SUBJUDUL}>Biaya</h3>
           <PilihSatu label="Label Kambing" nilai={form.kambing_is_penitipan ? 'titip' : 'paket'} onPilih={(v) => ubah({ kambing_is_penitipan: v === 'titip' })}
@@ -133,21 +175,32 @@ export default function PendaftaranOnline({ slug, awal }: { slug: string; awal: 
             <button type="button" onClick={() => ubah({ cp_panitia: [...form.cp_panitia, { nama: '', no_hp: '' }] })} className={TOMBOL.sekunder}><Plus size={16} aria-hidden /> Tambah Kontak</button>
           )}
         </div>
-        <button type="submit" disabled={menyimpan} className={`${TOMBOL.utama} w-full sm:w-auto`}>{menyimpan ? 'Menyimpan...' : 'Simpan Pengaturan Pendaftaran'}</button>
+        {/* Menempel di bawah layar selama ada yang belum disimpan, karena tombolnya jauh dari isian pertama */}
+        <div className={`flex flex-col gap-2 sm:flex-row-reverse sm:items-center sm:justify-end sm:gap-3 ${belumDisimpan
+          ? 'sticky bottom-[calc(var(--nav-bawah)+0.5rem)] z-10 rounded-xl border border-(--proses-line) bg-surface p-2.5 shadow-(--shadow-modal) lg:bottom-3' : ''}`}>
+          <p role="status" className="text-sm font-semibold text-(--proses) empty:hidden">{belumDisimpan && 'Perubahan belum disimpan'}</p>
+          <button type="submit" disabled={menyimpan} className={`${TOMBOL.utama} w-full sm:w-auto`}>{menyimpan ? 'Menyimpan...' : 'Simpan Pengaturan Pendaftaran'}</button>
+        </div>
       </form>
     </section>
   )
 }
 
-function Saklar({ label, aktif, teks, menyimpan, onUbah }: { label: string; aktif: boolean; teks: [string, string]; menyimpan: boolean; onUbah: () => void }) {
+function Saklar({ label, aktif, teks, utama, netral, terkunci, proses, onUbah }: {
+  label: string; aktif: boolean; teks: [string, string]; utama?: boolean; netral?: boolean; terkunci: boolean; proses: boolean; onUbah: (tombol: HTMLButtonElement) => void
+}) {
   return (
-    <button type="button" role="switch" aria-checked={aktif} disabled={menyimpan} onClick={onUbah}
-      className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-line-strong px-3.5 text-left text-sm font-semibold text-body hover:bg-surface-2 disabled:cursor-not-allowed">
+    <button type="button" role="switch" aria-checked={aktif} aria-busy={proses} disabled={terkunci} onClick={(e) => onUbah(e.currentTarget)}
+      className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border px-3.5 text-left text-sm leading-tight disabled:cursor-not-allowed ${utama
+        ? `min-h-14 font-bold text-heading ${aktif ? 'border-primary-line bg-primary-soft' : 'border-line-strong bg-surface-2'}`
+        : `min-h-12 border-line-strong bg-surface font-semibold hover:bg-surface-2 ${netral ? 'text-heading' : 'text-body'}`}`}>
       {label}
-      <span className="flex items-center gap-2">
-        <span className={aktif ? 'text-primary-text' : 'text-muted'}>{teks[aktif ? 0 : 1]}</span>
-        <span aria-hidden className={`flex h-6 w-11 items-center rounded-full p-0.5 ${aktif ? 'justify-end bg-primary-solid' : 'bg-(--disabled)'}`}>
-          <span className="h-5 w-5 rounded-full bg-white" />
+      <span className="flex flex-shrink-0 items-center gap-2">
+        {proses
+          ? <span className="flex items-center gap-1.5 text-xs font-semibold"><Loader2 size={14} aria-hidden className="animate-spin" /> Menyimpan...</span>
+          : <span className={netral ? '' : aktif ? 'text-primary-text' : 'text-muted'}>{teks[aktif ? 0 : 1]}</span>}
+        <span aria-hidden className={`h-6 w-11 rounded-full p-0.5 transition-colors duration-150 motion-reduce:transition-none ${aktif ? 'bg-primary-solid' : 'bg-(--disabled)'}`}>
+          <span className={`block h-5 w-5 rounded-full bg-white transition-transform duration-150 motion-reduce:transition-none ${aktif ? 'translate-x-5' : ''}`} />
         </span>
       </span>
     </button>

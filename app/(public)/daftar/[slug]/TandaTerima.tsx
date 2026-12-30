@@ -21,32 +21,31 @@ async function salinKe(teks: string, pesan: string) {
 export const tautanWa = (hp: string, pesan?: string) => `https://wa.me/${hp}${pesan ? `?text=${encodeURIComponent(pesan)}` : ''}`
 
 export const infoPaket = (jenis: JenisPilihan, titipKambing: boolean) => ({
-  SAPI_A: { judul: 'Sapi Tipe A', keterangan: 'Patungan sapi masjid · per 1/7 sapi (per orang)', satuan: 'orang', gratis: 'Tanpa biaya' },
-  SAPI_B: { judul: 'Sapi Tipe B', keterangan: 'Penitipan 1 ekor sapi (bawa/beli sendiri)', satuan: 'ekor', gratis: 'Tanpa biaya pemotongan' },
+  SAPI_A: { judul: 'Sapi Tipe A', keterangan: 'Patungan 1/7 sapi masjid', satuan: 'orang', gratis: 'Tanpa biaya' },
+  SAPI_B: { judul: 'Sapi Tipe B', keterangan: 'Titip sapi sendiri', satuan: 'ekor', gratis: 'Tanpa biaya pemotongan' },
   KAMBING: titipKambing
-    ? { judul: 'Tipe C — Penitipan Kambing', keterangan: 'Kambing bawa/beli sendiri · per ekor', satuan: 'ekor', gratis: 'Tanpa biaya' }
-    : { judul: 'Kambing — Paket Masjid', keterangan: 'Kambing disediakan masjid · per ekor', satuan: 'ekor', gratis: 'Tanpa biaya' },
+    ? { judul: 'Tipe C — Penitipan Kambing', keterangan: 'Titip kambing sendiri', satuan: 'ekor', gratis: 'Tanpa biaya' }
+    : { judul: 'Kambing — Paket Masjid', keterangan: 'Kambing disediakan masjid', satuan: 'ekor', gratis: 'Tanpa biaya' },
 })[jenis]
 
 /** Rekening tujuan. Tidak tampil sama sekali bila masjid belum mengisinya. */
 export function KartuRekening({ info }: { info: InfoDaftar }) {
-  const baris = [['Bank', info.nama_bank], ['Kode Bank', info.kode_bank], ['No. Rekening', info.no_rekening], ['Atas Nama', info.atas_nama_rekening]].filter(([, v]) => v)
   // Teks bebas lama hanya dipakai bila nomor rekening terstruktur belum diisi
   const teks = info.no_rekening ? null : info.info_rekening
   const nomor = info.no_rekening ? [info.no_rekening.replace(/\D/g, '')] : nomorRekening(teks)
-  if (!teks && baris.length === 0) return null
+  if (!teks && !info.no_rekening) return null
   return (
-    <div className="rounded-xl border border-primary-line bg-primary-soft p-3.5 text-left text-sm text-primary-text">
-      {teks ? <p className="whitespace-pre-line break-words font-semibold">{teks}</p> : (
-        <dl className="space-y-1">
-          {baris.map(([k, v]) => (
-            <div key={k} className="flex justify-between gap-4"><dt>{k}</dt><dd className={`min-w-0 break-words text-right font-bold ${k === 'No. Rekening' ? 'font-mono text-base' : ''}`}>{v}</dd></div>
-          ))}
-        </dl>
-      )}
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary-line bg-primary-soft px-3 py-2.5 text-left text-sm text-primary-text">
+      <div className="min-w-0 flex-1 basis-36 break-words">
+        {teks ? <p className="whitespace-pre-line font-semibold">{teks}</p> : <>
+          <p className="text-xs font-semibold">{info.nama_bank ?? 'Rekening'}{info.kode_bank && ` (kode ${info.kode_bank})`}</p>
+          <p className="font-mono text-base font-bold">{info.no_rekening}</p>
+          {info.atas_nama_rekening && <p className="text-xs">a.n. {info.atas_nama_rekening}</p>}
+        </>}
+      </div>
       {nomor.map((n) => (
-        <button key={n} type="button" onClick={() => salinKe(n, 'Nomor rekening disalin')} className={`${TOMBOL.sekunder} mt-2.5 w-full`}>
-          <Copy size={16} aria-hidden /> Salin No. Rekening{nomor.length > 1 && <span className="font-mono"> {n}</span>}
+        <button key={n} type="button" onClick={() => salinKe(n, 'Nomor rekening disalin')} className={`${TOMBOL.sekunder} px-2.5`}>
+          Salin No. Rek{nomor.length > 1 && <span className="font-mono"> {n}</span>}
         </button>
       ))}
     </div>
@@ -67,7 +66,7 @@ Jumlah nama: ${hasil.jumlah_slot}
 Total tagihan: ${biaya}`
 
   return (
-    <section className={`${KARTU} px-5 py-7 text-center`}>
+    <section className={`${KARTU} mb-6 px-5 py-7 text-center`}>
       <CheckCircle2 size={44} aria-hidden className="mx-auto text-primary-text" />
       <h1 ref={judul} tabIndex={-1} className="mt-3 text-xl font-extrabold text-heading outline-none">Tanda Terima Pendaftaran</h1>
       <p className="mt-1 text-sm text-body">Pendaftaran Anda sudah diterima dan <strong>menunggu verifikasi panitia</strong>.</p>

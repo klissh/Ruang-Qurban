@@ -43,7 +43,7 @@ export function PilihSatu<T extends string>({ label, pilihan, nilai, onPilih }: 
       <div className="flex gap-1.5">
         {pilihan.map((p) => (
           <button key={p.key} type="button" aria-pressed={nilai === p.key} onClick={() => onPilih(p.key)}
-            className={`min-h-11 flex-1 cursor-pointer rounded-xl border px-1.5 text-sm font-semibold ${nilai === p.key
+            className={`min-h-11 flex-auto cursor-pointer rounded-xl border px-1.5 text-sm font-semibold ${nilai === p.key
               ? 'border-primary-line bg-primary-soft text-primary-text' : 'border-line-strong bg-surface text-body hover:bg-surface-2'}`}>
             {p.label}
           </button>
