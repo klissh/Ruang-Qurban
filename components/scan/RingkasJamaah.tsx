@@ -1,4 +1,5 @@
 import { MapPin, Phone } from 'lucide-react'
+import LencanaPermintaan from '@/components/permintaan/LencanaPermintaan'
 import { LencanaMetode } from '@/components/station/bagian'
 import type { JamaahQr } from '@/types'
 
@@ -16,7 +17,8 @@ export default function RingkasJamaah({ jamaah, children }: { jamaah: JamaahQr; 
       </div>
       {jamaah.alamat_lengkap && <p className="flex items-start gap-1.5 text-sm text-body"><MapPin size={15} aria-hidden className="mt-0.5 flex-shrink-0" /><span className="min-w-0 break-words">{jamaah.alamat_lengkap}</span></p>}
       {jamaah.no_hp && <p className="flex items-center gap-1.5 text-sm text-body"><Phone size={15} aria-hidden />{jamaah.no_hp}</p>}
-      {jamaah.catatan_khusus && <p className="break-words rounded-xl border border-(--proses-line) bg-(--proses-soft) px-3 py-2 text-sm font-bold text-(--proses)">Permintaan: {jamaah.catatan_khusus}</p>}
+      <LencanaPermintaan daftar={jamaah.permintaan} />
+      {jamaah.catatan_khusus && <p className="break-words rounded-xl border border-(--proses-line) bg-(--proses-soft) px-3 py-2 text-sm font-bold text-(--proses)">Catatan: {jamaah.catatan_khusus}</p>}
       {children}
     </div>
   )

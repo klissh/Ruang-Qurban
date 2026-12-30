@@ -5,15 +5,20 @@ import { toast } from 'sonner'
 import Modal from '@/components/ui/Modal'
 import { INPUT, LABEL, TOMBOL } from '@/components/ui/gaya'
 import { Printer, Download} from 'lucide-react'
-import type { Jamaah, Hewan } from '@/types'
+import type { Hewan, Jamaah as JamaahDasar, PermintaanTampil } from '@/types'
+import { teksPermintaanCatatan } from '@/lib/permintaan'
 import { escapeHtml } from '@/lib/utils'
 import { muatTeks, PESAN_POPUP_DIBLOKIR } from '@/lib/cetak'
 import { gambarQr, svgQr } from '@/lib/qr'
 import { nomorJamaah } from '@/lib/lapangan'
 import { METODE_AMBIL } from '@/lib/statusLabels'
 
+type Jamaah = JamaahDasar & { permintaan?: PermintaanTampil[] }
 interface LabelData { hewan: Hewan; jamaah: Jamaah[] }
 interface LabelItem { hewan: Hewan; jamaah: Jamaah; nomorUrut: number }
+
+/** Permintaan ditulis lebih dulu: bila labelnya sempit, yang terpotong catatannya. */
+const catatanLabel = (j: Jamaah) => (j.permintaan?.length ? 'Permintaan: ' : '') + teksPermintaanCatatan(j)
 
 // Ambil angka dari kode_resi, mis. "KMB-014" -> 14
 function extractKodeNumber(kode: string): number {
@@ -94,9 +99,9 @@ function LabelCard({ hewan, jamaah, nomorUrut, lw, lh }: {
         <div className="flex-shrink-0" dangerouslySetInnerHTML={{ __html: svgQr(jamaah.qr_token, `${sisiQr(lh) * MM_TO_PX}px`) }} />
       </div>
 
-      {jamaah.catatan_khusus && (
+      {catatanLabel(jamaah) && (
         <div className="px-[6px] py-[2px] border-t border-gray-300 flex-shrink-0">
-          <p className="line-clamp-2 text-[11.5px] font-bold leading-[1.25] text-gray-900 break-words">Catatan: {jamaah.catatan_khusus}</p>
+          <p className="line-clamp-2 text-[11.5px] font-bold leading-[1.25] text-gray-900 break-words">{catatanLabel(jamaah)}</p>
         </div>
       )}
 
@@ -167,7 +172,7 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
           <p class="alamat" style="min-width:0;line-height:1.4;margin:0;color:#374151;word-break:break-word;white-space:normal">${escapeHtml(jamaah.alamat_lengkap ?? '—')}</p>
           ${svgQr(jamaah.qr_token, `${sisiQr(lh)}mm`)}
         </div>
-        ${jamaah.catatan_khusus ? `<div style="padding:2px 6px;border-top:1px solid #d1d5db;flex-shrink:0"><p style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:11.5px;font-weight:700;color:#111;margin:0;line-height:1.25;word-break:break-word">Catatan: ${escapeHtml(jamaah.catatan_khusus)}</p></div>` : ''}
+        ${catatanLabel(jamaah) ? `<div style="padding:2px 6px;border-top:1px solid #d1d5db;flex-shrink:0"><p style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:11.5px;font-weight:700;color:#111;margin:0;line-height:1.25;word-break:break-word">${escapeHtml(catatanLabel(jamaah))}</p></div>` : ''}
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 6px;border-top:1px solid #d1d5db;flex-shrink:0">
           <p style="font-size:13.5px;font-weight:700;color:#111;margin:0;line-height:1.25">${jamaah.no_hp ? `Telp. ${escapeHtml(jamaah.no_hp)}` : ''}</p>
           <span style="white-space:nowrap;border:1px solid #1f2937;padding:2px 4px;font-size:10px;font-weight:800;line-height:1;color:#000">${METODE_AMBIL[jamaah.metode_ambil].cetak}</span>
@@ -232,7 +237,7 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
 
         // ── Nama ──────────────────────────────────────────────────────────
         pdf.setFont('helvetica', 'bold'); pdf.setTextColor(0)
-        const nama = muatTeks(pdf, jamaah.nama_lengkap, { lebar: lw - 5, tinggi: Math.min(lh * 0.28, lh - headerH - hpH - 6 - qr - (jamaah.atas_nama ? 5 : 0) - (jamaah.catatan_khusus ? CATATAN_H : 0)), maks: 13, min: 7, spasi: 0.43 })
+        const nama = muatTeks(pdf, jamaah.nama_lengkap, { lebar: lw - 5, tinggi: Math.min(lh * 0.28, lh - headerH - hpH - 6 - qr - (jamaah.atas_nama ? 5 : 0) - (catatanLabel(jamaah) ? CATATAN_H : 0)), maks: 13, min: 7, spasi: 0.43 })
         let curY = y + headerH + nama.huruf * 0.346
         nama.baris.forEach((line) => {
           pdf.text(line, x + 2.5, curY); curY += nama.tinggiBaris
@@ -256,7 +261,7 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
         //     benar tidak cukup, supaya alamat/telepon tidak pernah terpotong. ──
         // Baris bawah (telepon + metode ambil) selalu ada; catatan khusus tepat di atasnya
         const addrAreaTop = curY
-        const addrAreaBottom = y + lh - hpH - 1.5 - (jamaah.catatan_khusus ? CATATAN_H : 0)
+        const addrAreaBottom = y + lh - hpH - 1.5 - (catatanLabel(jamaah) ? CATATAN_H : 0)
         const addrAreaHeight = Math.max(4, addrAreaBottom - addrAreaTop)
         const addrText = jamaah.alamat_lengkap ?? '—'
 
@@ -273,11 +278,11 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
         // ── Catatan khusus ────────────────────────────────────────────────
         const hpY = y + lh - 1.8
         pdf.setDrawColor(200); pdf.line(x, hpY - 4.2, x + lw, hpY - 4.2)
-        if (jamaah.catatan_khusus) {
+        if (catatanLabel(jamaah)) {
           const batas = hpY - 4.2 - CATATAN_H
           pdf.line(x, batas, x + lw, batas)
           pdf.setFont('helvetica', 'bold'); pdf.setTextColor(0)
-          const catatan = muatTeks(pdf, `Catatan: ${jamaah.catatan_khusus}`, { lebar: lw - 5, tinggi: CATATAN_H - 0.8, maks: 9.5, min: 7.5, spasi: 0.4 })
+          const catatan = muatTeks(pdf, catatanLabel(jamaah), { lebar: lw - 5, tinggi: CATATAN_H - 0.8, maks: 9.5, min: 7.5, spasi: 0.4 })
           catatan.baris.forEach((line, i) => pdf.text(line, x + 2.5, batas + catatan.huruf * 0.346 + 0.3 + i * catatan.tinggiBaris))
         }
 

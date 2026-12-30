@@ -2,34 +2,37 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Check, Plus, Trash2, Users } from 'lucide-react'
+import { Check, ChevronUp, Plus, Trash2, Users } from 'lucide-react'
 import { AreaTeks, Isian, IsianRupiah, PilihSatu } from '@/components/ui/kontrol'
 import { INPUT, KARTU, LABEL, TOMBOL, TOMBOL_IKON } from '@/components/ui/gaya'
+import PilihPermintaan from '@/components/permintaan/PilihPermintaan'
 import { pesanError } from '@/lib/errors'
 import { rapikanHp } from '@/lib/importParser'
 import { kompresGambar } from '@/lib/kompresGambar'
 import { hargaPilihan, MAKS_NAMA, rincianTagihan, rupiah, totalTagihan } from '@/lib/pendaftaran'
+import { chipPublik, jenisHewan, lewatKuota, maksPermintaan } from '@/lib/permintaan'
 import type { InfoDaftar, JenisPilihan, MetodeAmbil, SumberHewan } from '@/types'
 import TandaTerima, { infoPaket, KartuRekening, type HasilDaftar } from './TandaTerima'
 
 const RADIO = 'h-5 w-5 flex-shrink-0 accent-(--primary-solid)'
-const PERMINTAAN = ['Kaki', 'Kepala', 'Buntut', 'Iga', 'Tanpa Tulang', 'Sembelih Sendiri']
 const LANGKAH = ['Paket & Kontak', 'Nama Qurban', 'Bayar & Kirim']
 const CARA_AMBIL: { key: MetodeAmbil; label: string }[] = [{ key: 'DIANTAR', label: 'Diantar' }, { key: 'AMBIL_SENDIRI', label: 'Ambil Sendiri' }, { key: 'DISEDEKAHKAN', label: 'Sedekah' }]
 
 /** `di` = penanda data-isian yang perlu diperbaiki, supaya fokus langsung ke sana. */
 interface Galat { pesan: string; di?: string }
 interface Bukti { berkas: Blob; pratinjau: string }
+interface Orang { nama: string; kode: string[] }
+const KOSONG: Orang = { nama: '', kode: [] }
 
 export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket: JenisPilihan[] }) {
   const [langkah, setLangkah] = useState(1)
   const [jenis, setJenis] = useState<JenisPilihan | null>(paket.length === 1 ? paket[0] : null)
-  const [nama, setNama] = useState([''])
+  const [orang, setOrang] = useState([KOSONG])
+  const [terbuka, setTerbuka] = useState(-1) // baris yang chip permintaannya sedang dibuka
   const [barisBaru, setBarisBaru] = useState(-1)
   const [pendaftar, setPendaftar] = useState('')
   const [sumber, setSumber] = useState<SumberHewan | null>(null)
   const [metode, setMetode] = useState<MetodeAmbil>('DIANTAR')
-  const [permintaan, setPermintaan] = useState('')
   const [transfer, setTransfer] = useState<'sudah' | 'nanti' | null>(null)
   const [nominalDiubah, setNominalDiubah] = useState<number | null>()
   const [bukti, setBukti] = useState<Bukti | null>(null)
@@ -42,6 +45,10 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
   const formulir = useRef<HTMLFormElement>(null)
   const judul = useRef<HTMLHeadingElement>(null)
 
+  const nama = orang.map((o) => o.nama)
+  const hewan = jenisHewan(jenis ?? 'SAPI_A')
+  const chip = chipPublik(info, hewan)
+  const rebutan = lewatKuota(info, hewan, orang.map((o) => o.kode))
   const maks = jenis ? MAKS_NAMA[jenis] : 7
   const total = jenis && totalTagihan(info, jenis, nama.length)
   const gratis = jenis !== null && total === 0
@@ -53,7 +60,7 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
   useEffect(() => () => { if (bukti) URL.revokeObjectURL(bukti.pratinjau) }, [bukti])
 
   function pindah(ke: number) {
-    flushSync(() => { setLangkah(ke); setGalat(null); setBarisBaru(-1) })
+    flushSync(() => { setLangkah(ke); setGalat(null); setBarisBaru(-1); setTerbuka(-1) })
     window.scrollTo({ top: 0 })
     judul.current?.focus({ preventScroll: true })
   }
@@ -85,14 +92,16 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
 
   function pilihJenis(j: JenisPilihan) {
     setJenis(j)
+    const ganti = jenisHewan(j) !== hewan // pilihan sapi belum tentu ada untuk kambing
     // Baris kosong yang kelebihan dibuang; nama yang sudah diketik tidak pernah dihapus diam-diam
-    setNama((p) => p.length > MAKS_NAMA[j] ? p.filter((n, i) => i === 0 || n.trim()) : p)
+    setOrang((p) => (p.length > MAKS_NAMA[j] ? p.filter((o, i) => i === 0 || o.nama.trim()) : p).map((o) => ganti ? { ...o, kode: [] } : o))
   }
 
   function hapusNama(i: number) {
     setBarisBaru(-1)
     setGalat(null)
-    setNama((p) => p.filter((_, k) => k !== i))
+    setTerbuka(-1)
+    setOrang((p) => p.filter((_, k) => k !== i))
   }
 
   async function pilihBukti(e: React.ChangeEvent<HTMLInputElement>) {
@@ -125,7 +134,7 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
       return
     }
     if (langkah < 3) { pindah(langkah + 1); return }
-    isi.set('daftar_pengqurban', JSON.stringify(nama))
+    isi.set('daftar_pengqurban', JSON.stringify(orang.map((o) => ({ atas_nama: o.nama, permintaan_kode: o.kode }))))
     isi.set('sudah_transfer', String(sudah))
     if (sudah && bukti) isi.set('bukti', bukti.berkas, 'bukti')
     setMengirim(true)
@@ -145,8 +154,8 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
 
   if (selesai) return (
     <TandaTerima hasil={selesai} info={info} onLagi={() => {
-      setSelesai(null); setLangkah(1); setNama(['']); setPendaftar(''); setSumber(null); setMetode('DIANTAR')
-      setPermintaan(''); setTransfer(null); setNominalDiubah(undefined); setBukti(null); setJenis(paket.length === 1 ? paket[0] : null)
+      setSelesai(null); setLangkah(1); setOrang([KOSONG]); setPendaftar(''); setSumber(null); setMetode('DIANTAR')
+      setTransfer(null); setNominalDiubah(undefined); setBukti(null); setJenis(paket.length === 1 ? paket[0] : null)
     }} />
   )
 
@@ -201,46 +210,54 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
       </section>
 
       <section hidden={langkah !== 2} aria-label={LANGKAH[1]} className={`${KARTU} space-y-3 p-3 sm:p-4`}>
-        <p className="text-xs text-muted">{jenis === 'KAMBING' ? 'Satu nama untuk satu ekor kambing, maksimal 5.' : 'Nama yang dibacakan saat penyembelihan, maksimal 7 untuk satu sapi.'}</p>
-        <div role="group" aria-label="Daftar nama pengqurban" className="grid grid-cols-1 items-end gap-x-3 gap-y-2 sm:grid-cols-2">
-          {nama.map((n, i) => (
+        <div className="flex items-center gap-2">
+          <p className="min-w-0 flex-1 text-xs text-muted">{jenis === 'KAMBING' ? 'Satu nama untuk satu ekor kambing, maksimal 5.' : 'Nama yang dibacakan saat penyembelihan, maksimal 7 untuk satu sapi.'}</p>
+          <button type="button" onClick={() => { setOrang((p) => [{ ...p[0], nama: pendaftar.trim() }, ...p.slice(1)]); setGalat(null) }}
+            className="min-h-11 flex-shrink-0 cursor-pointer rounded-lg px-2 text-sm font-semibold text-primary-text underline underline-offset-2 hover:bg-surface-2">Pakai nama pendaftar</button>
+        </div>
+        <div role="group" aria-label="Daftar nama pengqurban" className="grid grid-cols-1 items-start gap-x-3 gap-y-2 sm:grid-cols-2">
+          {orang.map(({ nama: n, kode }, i) => (
             <div key={i}>
               <div className="flex items-center justify-between gap-2">
-                <label htmlFor={`pengqurban-${i}`} className={i === 0 ? 'text-sm font-semibold text-body' : LABEL}>Pengqurban #{i + 1}</label>
-                {i === 0 && (
-                  <button type="button" onClick={() => { setNama((p) => [pendaftar.trim(), ...p.slice(1)]); setGalat(null) }}
-                    className="min-h-11 cursor-pointer rounded-lg px-2 text-sm font-semibold text-primary-text underline underline-offset-2 hover:bg-surface-2">Pakai nama pendaftar</button>
+                <label htmlFor={`pengqurban-${i}`} className={chip.length ? 'text-sm font-semibold text-body' : LABEL}>Pengqurban #{i + 1}</label>
+                {chip.length > 0 && (
+                  <button type="button" aria-expanded={terbuka === i} aria-controls={`permintaan-${i}`} onClick={() => setTerbuka(terbuka === i ? -1 : i)}
+                    className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-lg px-2 text-sm font-semibold text-primary-text hover:bg-surface-2">
+                    {terbuka === i ? <ChevronUp size={14} aria-hidden /> : <Plus size={14} aria-hidden />} Permintaan{kode.length > 0 && ` (${kode.length})`}<span className="sr-only"> untuk Pengqurban #{i + 1}</span>
+                  </button>
                 )}
               </div>
               <div className="flex gap-1">
                 <input id={`pengqurban-${i}`} type="text" placeholder="Fulan bin Fulan" required maxLength={150} autoComplete="off" autoFocus={i === barisBaru} value={n}
-                  onChange={(e) => setNama((p) => p.map((v, k) => k === i ? e.target.value : v))} className={INPUT} {...isian(`nama-${i}`)} />
+                  onChange={(e) => setOrang((p) => p.map((v, k) => k === i ? { ...v, nama: e.target.value } : v))} className={INPUT} {...isian(`nama-${i}`)} />
                 {nama.length > 1 && (
                   <button type="button" aria-label={`Hapus pengqurban #${i + 1}`} onClick={() => hapusNama(i)} className={TOMBOL_IKON}><Trash2 size={18} aria-hidden /></button>
                 )}
               </div>
+              {terbuka === i && (
+                <div id={`permintaan-${i}`} className="mt-2">
+                  <PilihPermintaan label={`Permintaan Pengqurban #${i + 1}`} chip={chip} nilai={kode} maks={maksPermintaan(info, hewan)}
+                    onUbah={(baru) => setOrang((p) => p.map((v, k) => k === i ? { ...v, kode: baru } : v))} />
+                </div>
+              )}
             </div>
           ))}
         </div>
         <div className="flex gap-2 empty:hidden">
           {nama.length < maks && (
-            <button type="button" onClick={() => { setBarisBaru(nama.length); setNama([...nama, '']) }} className={`${TOMBOL.sekunder} flex-1 whitespace-nowrap px-2`}><Plus size={16} aria-hidden /> Tambah Nama</button>
+            <button type="button" onClick={() => { setBarisBaru(nama.length); setOrang([...orang, KOSONG]) }} className={`${TOMBOL.sekunder} flex-1 whitespace-nowrap px-2`}><Plus size={16} aria-hidden /> Tambah Nama</button>
           )}
           {jenis !== 'KAMBING' && nama.length < 7 && (
-            <button type="button" onClick={() => { setBarisBaru(-1); setNama([...nama, ...Array<string>(7 - nama.length).fill('')]) }} className={`${TOMBOL.sekunder} flex-1 whitespace-nowrap px-2`}><Users size={16} aria-hidden /> Isi 7 Orang</button>
+            <button type="button" onClick={() => { setBarisBaru(-1); setOrang([...orang, ...Array<Orang>(7 - nama.length).fill(KOSONG)]) }} className={`${TOMBOL.sekunder} flex-1 whitespace-nowrap px-2`}><Users size={16} aria-hidden /> Isi 7 Orang</button>
           )}
         </div>
         {nama.length > maks && <p role="alert" className="text-sm font-semibold text-gagal">Paket ini maksimal {maks} nama. Hapus {nama.length - maks} nama.</p>}
-        <div>
-          <Isian label="Permintaan Khusus (opsional)" name="catatan_khusus" maxLength={500} placeholder="Minta 1 kaki & buntut" value={permintaan} onChange={(e) => setPermintaan(e.target.value)} />
-          <div role="group" aria-label="Tambah permintaan cepat" className="-mx-3 mt-2 flex gap-2 overflow-x-auto whitespace-nowrap px-3 py-1 [scrollbar-width:none] sm:-mx-4 sm:px-4">
-            {PERMINTAAN.map((p) => (
-              <button key={p} type="button" className={`${TOMBOL.sekunder} flex-shrink-0 rounded-full px-3.5`}
-                onClick={() => setPermintaan((t) => t.toLowerCase().includes(p.toLowerCase()) ? t : [t.trim(), p].filter(Boolean).join(', '))}>
-                <Plus size={14} aria-hidden /> {p}
-              </button>
-            ))}
-          </div>
+        <div role="status" className="space-y-2 empty:hidden">
+          {rebutan.map((i) => (
+            <p key={i.kode} className="rounded-xl border border-(--proses-line) bg-(--proses-soft) px-3 py-2 text-sm text-(--proses)">
+              Kuota {i.label} per sapi {i.kuota_per_hewan} buah — permintaan ke-{i.kuota_per_hewan! + 1} dst. otomatis masuk antrean cadangan{jenis === 'SAPI_A' && ' (diutamakan bila ada sisa stok sapi lain)'}.
+            </p>
+          ))}
         </div>
         {titipan && <>
           <PilihSatu label="Kedatangan Hewan (opsional)" nilai={sumber} onPilih={(s) => setSumber(s === sumber ? null : s)}
@@ -259,7 +276,7 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
         {jenis && (
           <div className="rounded-xl bg-surface-2 px-3 py-1.5 text-sm text-body">
             <BarisRingkas label="Paket" isi={infoPaket(jenis, info.kambing_is_penitipan).judul} onUbah={() => pindah(1)} />
-            <BarisRingkas label={`${nama.length} nama`} isi={nama.join(', ')} onUbah={() => pindah(2)} />
+            <BarisRingkas label={`${nama.length} nama`} isi={orang.map((o) => o.kode.length ? `${o.nama} (${chip.filter((c) => o.kode.includes(c.kode)).map((c) => c.label).join(', ')})` : o.nama).join(', ')} onUbah={() => pindah(2)} />
             <p className="border-t border-line py-2 font-bold text-heading">{rincianTagihan(info, jenis, nama.length)}</p>
           </div>
         )}

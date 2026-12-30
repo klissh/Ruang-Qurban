@@ -100,7 +100,7 @@ export interface Jamaah {
   alamat_lengkap: string | null
   kode_jamaah: string | null   // SAPI-A01-3; diisi trigger DB dan tidak bergeser selama di hewan yang sama
   metode_ambil: MetodeAmbil
-  catatan_khusus: string | null   // permintaan bagian, mis. "1 kaki & buntut"
+  catatan_khusus: string | null   // catatan internal panitia
   qr_token: string                // isi QR di label kantong
 }
 
@@ -118,8 +118,43 @@ export const JENIS_PILIHAN = ['SAPI_A', 'SAPI_B', 'KAMBING'] as const
 export type JenisPilihan = (typeof JENIS_PILIHAN)[number]
 export type StatusPendaftaran = 'MENUNGGU' | 'DISETUJUI' | 'DITOLAK'
 
+/** Satu chip di katalog permintaan milik masjid */
+export interface ItemPermintaan {
+  kode: string
+  label: string
+  aktif: boolean
+  punya_kuota: boolean             // false = preferensi, mis. "Tanpa Tulang"
+  kuota_per_hewan: number | null
+  berlaku_untuk: 'SEMUA' | JenisHewan
+}
+
+/** Batas = bagian berkuota per orang; null = bebas, 0 = tidak menerima. */
+export interface AturanPermintaan {
+  permintaan_aktif: boolean
+  maks_permintaan_sapi: number | null
+  maks_permintaan_kambing: number | null
+  katalog_permintaan: ItemPermintaan[]
+}
+
+/** Baris permintaan_bagian yang masih berlaku; status dan sumbernya dihitung database */
+export interface Permintaan {
+  id: string
+  id_hewan: string
+  id_jamaah: string
+  kode_item: string
+  label_item: string
+  status: 'TERKONFIRMASI' | 'CADANGAN' | 'TERPENUHI_SURPLUS'
+  id_hewan_sumber: string | null
+  urutan_antrean: number
+}
+
+export interface PermintaanTampil extends Pick<Permintaan, 'id' | 'kode_item' | 'label_item' | 'status'> {
+  nomor: number | null             // nomor antrean cadangan
+  sumber: string | null            // kode sapi lain asal bagiannya
+}
+
 /** Pengaturan pendaftaran online milik masjid. Harga null = belum diatur. */
-export interface PengaturanDaftar {
+export interface PengaturanDaftar extends AturanPermintaan {
   pendaftaran_dibuka: boolean
   sapi_a_aktif: boolean
   sapi_b_aktif: boolean
@@ -154,7 +189,7 @@ export interface PendaftaranMasuk {
   jenis_pilihan: JenisPilihan
   nama_lengkap: string
   atas_nama: string | null         // ringkasan: "nama1 (+3 lainnya)"
-  daftar_pengqurban: { atas_nama: string }[]
+  daftar_pengqurban: { atas_nama: string; permintaan_kode?: string[] }[]
   jumlah_slot: number
   no_hp: string
   alamat_lengkap: string | null
@@ -191,10 +226,11 @@ export interface JamaahQr extends Pick<Jamaah, 'id' | 'kode_jamaah' | 'nama_leng
   dipacking_oleh: string | null
   no_hp?: string | null           // hanya untuk petugas pengantaran atau data hewan
   alamat_lengkap?: string | null
+  permintaan?: PermintaanTampil[]
 }
 
-/** Jawaban /api/qr/resolve */
-export type HewanStation = HewanQr & { jamaah: JamaahQr[] }
+/** Jawaban /api/qr/resolve. `titipan`: bagian hewan ini yang dijanjikan ke jamaah sapi lain. */
+export type HewanStation = HewanQr & { jamaah: JamaahQr[]; titipan?: { id: string; label_item: string; nama: string; kode_resi: string }[] }
 export type HasilQr =
   | { tipe: 'hewan'; data: HewanStation }
   | { tipe: 'jamaah'; data: JamaahQr & { hewan: Pick<Hewan, 'id' | 'kode_resi' | 'jenis_hewan' | 'status'> | null } }
@@ -295,6 +331,7 @@ export interface JamaahFormData {
   alamat_lengkap?: string
   metode_ambil?: MetodeAmbil
   catatan_khusus?: string
+  permintaan_kode?: string[]
 }
 
 export interface HewanFormData {

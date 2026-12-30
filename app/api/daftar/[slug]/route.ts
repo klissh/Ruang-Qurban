@@ -6,6 +6,7 @@ import { BUCKET_BUKTI, bacaInfoDaftar, rupiahSchema } from '@/lib/daftar'
 import { LayananOfflineError } from '@/lib/errors'
 import { rapikanHp } from '@/lib/importParser'
 import { jenisGambar, MAKS_BUKTI, MAKS_NAMA, MIME_BUKTI, paketAktif, ringkasNama, totalTagihan } from '@/lib/pendaftaran'
+import { jenisHewan, MAKS_ITEM, periksaPermintaan } from '@/lib/permintaan'
 import { createServiceClient } from '@/lib/supabase/server'
 import { JENIS_PILIHAN } from '@/types'
 
@@ -27,7 +28,12 @@ const daftarNama = z.string().max(8000).transform((teks, ctx): unknown => {
     ctx.addIssue({ code: 'custom', message: 'Daftar nama tidak terbaca' })
     return z.NEVER
   }
-}).pipe(z.array(z.string().trim().min(1, 'Nama pengqurban wajib diisi').max(150, 'Nama pengqurban maksimal 150 karakter')).min(1, 'Isi minimal satu nama pengqurban'))
+}).pipe(z.array(z.preprocess((v) => typeof v === 'string' ? { atas_nama: v } : v, z.strictObject({
+  atas_nama: z.string('Nama pengqurban wajib diisi').trim().min(1, 'Nama pengqurban wajib diisi').max(150, 'Nama pengqurban maksimal 150 karakter'),
+  permintaan_kode: z.array(z.string().max(50)).max(MAKS_ITEM).default([]),
+}))).min(1, 'Isi minimal satu nama pengqurban'))
+// Permintaan hanya lewat chip; tulisan bebas ditolak, bukan dibuang diam-diam
+const tanpaTeks = z.string().trim().max(0, 'Permintaan khusus hanya bisa dipilih dari pilihan panitia').optional().transform(() => undefined)
 
 const schema = z.object({
   jenis_pilihan: z.enum(JENIS_PILIHAN, 'Pilih jenis hewan'),
@@ -36,7 +42,8 @@ const schema = z.object({
   no_hp: z.string().transform(hp('Nomor WhatsApp')),
   alamat_lengkap: teksOpsional(1000),
   metode_ambil: z.enum(['DIANTAR', 'AMBIL_SENDIRI', 'DISEDEKAHKAN']),
-  catatan_khusus: teksOpsional(500),
+  catatan_khusus: tanpaTeks,
+  catatan_bebas: tanpaTeks,
   sumber_hewan: z.enum(['PEDAGANG', 'BAWA_SENDIRI']).or(z.literal('')).optional().transform((v) => v || null),
   nama_pengirim: teksOpsional(255),
   no_hp_pengirim: z.string().trim().optional().transform((t, ctx) => t ? hp('Nomor HP pengirim')(t, ctx) : null),
@@ -77,7 +84,8 @@ export async function POST(request: NextRequest, { params }: Konteks) {
   const isian = schema.safeParse(Object.fromEntries([...form].filter(([, v]) => typeof v === 'string')))
   if (!isian.success) return tolak(pesanZod(isian.error), 400)
 
-  const { daftar_pengqurban: nama, sudah_transfer, ...data } = isian.data
+  const { daftar_pengqurban: orang, sudah_transfer, ...data } = isian.data
+  const nama = orang.map((o) => o.atas_nama)
   const berkas = form.get('bukti')
   const foto = sudah_transfer && berkas instanceof File && berkas.size > 0 ? berkas : null
   if (sudah_transfer && (!foto || !data.nominal_transfer)) return tolak('Isi nominal dan sertakan foto bukti transfer, atau pilih transfer nanti', 400)
@@ -100,6 +108,10 @@ export async function POST(request: NextRequest, { params }: Konteks) {
   if (!hasil) return tolak('Masjid tidak ditemukan', 404)
   if (!hasil.info.pendaftaran_dibuka || !hasil.periodeId) return tolak('Pendaftaran online sedang ditutup', 403)
   if (!paketAktif(hasil.info, data.jenis_pilihan)) return tolak('Pilihan hewan ini sedang tidak dibuka panitia', 400)
+  for (const o of orang) {
+    const salah = periksaPermintaan(hasil.info, jenisHewan(data.jenis_pilihan), o.permintaan_kode)
+    if (salah) return tolak(`${o.atas_nama}: ${salah}`, 400)
+  }
   const titipan = data.jenis_pilihan === 'SAPI_B' || (data.jenis_pilihan === 'KAMBING' && hasil.info.kambing_is_penitipan)
 
   const supabase = createServiceClient()
@@ -119,7 +131,7 @@ export async function POST(request: NextRequest, { params }: Konteks) {
       ...data,
       ...(!titipan && { sumber_hewan: null, nama_pengirim: null, no_hp_pengirim: null }),
       atas_nama: ringkasNama(nama),
-      daftar_pengqurban: nama.map((atas_nama) => ({ atas_nama })),
+      daftar_pengqurban: orang,
       jumlah_slot: nama.length,
       sudah_transfer,
       nominal_transfer: sudah_transfer ? data.nominal_transfer : 0,

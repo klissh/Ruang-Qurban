@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { dbErrorResponse, pesanZod, requireApiAccess } from '@/lib/access'
+import { dbErrorResponse, layananOffline, pesanZod, requireApiAccess } from '@/lib/access'
+import { permintaanHewan } from '@/lib/permintaanDb'
 
 const TOKEN = /^[0-9a-f]{24}$/i
 const schema = z.object({ token: z.string().trim().max(64).regex(/^[\w-]+$/, 'Kode QR tidak dikenal') })
@@ -48,16 +49,24 @@ export async function GET(request: NextRequest) {
 
     // Kambing: kode hewan dan kode jamaahnya sama, jadi hewan didahulukan dan jamaahnya ikut di dalam
     if (hewan.data) {
-      const { data: isi, error: isiError } = await supabase
+      const [{ data: isi, error: isiError }, minta] = await Promise.all([supabase
         .from('jamaah')
         .select(JAMAAH)
         .eq('id_hewan', hewan.data.id as string)
         .is('deleted_at', null)
         .order('kode_jamaah')
+        .returns<{ id: string }[]>(),
+      permintaanHewan(access, hewan.data.id as string).catch(() => null)])
       if (isiError) return dbErrorResponse(isiError, 'Gagal membaca daftar jamaah')
-      return NextResponse.json({ tipe: 'hewan', data: { ...hewan.data, jamaah: isi } })
+      if (!minta) return layananOffline()
+      return NextResponse.json({ tipe: 'hewan', data: { ...hewan.data, jamaah: isi.map((j) => ({ ...j, permintaan: minta.per.get(j.id) })), titipan: minta.titipan } })
     }
-    if (jamaah.data) return NextResponse.json({ tipe: 'jamaah', data: jamaah.data })
+    if (jamaah.data) {
+      const milik = jamaah.data.hewan as { id: string } | null
+      const minta = milik && await permintaanHewan(access, milik.id).catch(() => null)
+      if (milik && !minta) return layananOffline()
+      return NextResponse.json({ tipe: 'jamaah', data: { ...jamaah.data, permintaan: minta?.per.get(jamaah.data.id as string) } })
+    }
   }
   return NextResponse.json({ error: 'Kode tidak ditemukan di masjid ini pada periode aktif' }, { status: 404 })
 }

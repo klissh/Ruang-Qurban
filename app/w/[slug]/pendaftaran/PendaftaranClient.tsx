@@ -106,7 +106,7 @@ function KartuPendaftaran({ d, pengaturan, bisaUbah, onBuka }: {
         <p className="text-xs text-muted"><span className="font-mono">{d.kode_pendaftaran}</span> · {formatTanggal(d.created_at)}</p>
         <p className="text-body">Pengqurban:</p>
         <ol className="list-decimal pl-5 font-semibold text-heading">
-          {d.daftar_pengqurban.map((p, i) => <li key={i} className="break-words">{p.atas_nama}</li>)}
+          {d.daftar_pengqurban.map((p, i) => <li key={i} className="break-words">{p.atas_nama}{!!p.permintaan_kode?.length && <span className="font-semibold text-(--proses)"> ({p.permintaan_kode.map((k) => pengaturan.katalog_permintaan.find((i) => i.kode === k)?.label ?? k).join(', ')})</span>}</li>)}
         </ol>
         {d.sudah_transfer && <p className="text-body">Mengaku transfer: <strong className="text-heading">{rupiah(d.nominal_transfer)}</strong></p>}
         <p className="flex items-center gap-1.5 text-body"><Phone size={14} aria-hidden className="flex-shrink-0 text-muted" /> {d.no_hp}</p>

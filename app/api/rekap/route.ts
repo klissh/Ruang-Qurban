@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server'
 import * as XLSX from 'xlsx'
-import { dbErrorResponse, requireApiAccess } from '@/lib/access'
+import { dbErrorResponse, layananOffline, requireApiAccess } from '@/lib/access'
 import { fetchAllRows } from '@/lib/fetchAllRows'
+import { permintaanPerJamaah } from '@/lib/permintaan'
+import { bacaPermintaan } from '@/lib/permintaanDb'
 import { type HewanRekap, type JamaahRekap, susunRekap } from '@/lib/rekap'
 
 // GET: rekap periode aktif untuk laporan akhir DKM (.xlsx). Dibuat di server, jadi browser tidak mengunduh pustaka xlsx.
@@ -15,7 +17,7 @@ export async function GET() {
   if (periodeError) return dbErrorResponse(periodeError, 'Gagal membaca periode')
   if (!periode) return NextResponse.json({ error: 'Tidak ada periode aktif' }, { status: 409 })
 
-  const [hewan, jamaah] = await Promise.all([
+  const [hewan, jamaah, permintaan] = await Promise.all([
     fetchAllRows((dari, sampai) => supabase
       .from('hewan')
       .select('id, kode_resi, jenis_hewan, status')
@@ -23,19 +25,22 @@ export async function GET() {
       .order('kode_resi').order('id').range(dari, sampai)),
     fetchAllRows((dari, sampai) => supabase
       .from('jamaah')
-      .select('id_hewan, kode_jamaah, nama_lengkap, atas_nama, no_hp, alamat_lengkap, metode_ambil, catatan_khusus, nominal_tagihan, nominal_terbayar, status_bayar, diverifikasi_oleh, diverifikasi_pada, status_antar, waktu_antar, diantar_oleh')
+      .select('id, id_hewan, kode_jamaah, nama_lengkap, atas_nama, no_hp, alamat_lengkap, metode_ambil, catatan_khusus, nominal_tagihan, nominal_terbayar, status_bayar, diverifikasi_oleh, diverifikasi_pada, status_antar, waktu_antar, diantar_oleh')
       .eq('id_workspace', workspaceId).eq('periode_id', periode.id).is('deleted_at', null)
       .order('kode_jamaah').order('id').range(dari, sampai)),
+    bacaPermintaan(access, periode.id).catch(() => null),
   ])
   const error = hewan.error ?? jamaah.error
   if (error) return dbErrorResponse(error, 'Gagal menyusun rekap')
+  if (!permintaan) return layananOffline()
+  const per = permintaanPerJamaah(permintaan, new Map((hewan.data ?? []).map((h) => [h.id, h.kode_resi])))
 
   const lembar = susunRekap({
     masjid: workspace.nama,
     periode: periode.nama_event ?? `Qurban ${periode.tahun}`,
     dibuat: new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'long', timeStyle: 'short' }),
     hewan: (hewan.data ?? []) as HewanRekap[],
-    jamaah: (jamaah.data ?? []) as JamaahRekap[],
+    jamaah: (jamaah.data ?? []).map((j) => ({ ...j, permintaan: per.get(j.id) })) as JamaahRekap[],
   })
   const buku = XLSX.utils.book_new()
   for (const [nama, baris] of Object.entries(lembar)) {

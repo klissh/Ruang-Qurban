@@ -26,6 +26,7 @@ The landing page has a one-click demo. It signs the visitor in as an anonymous S
 | --- | --- |
 | Registration | Public form at `/daftar/[slug]` for one person or a group: up to 7 names for a cow, up to 5 goats. Families can upload a transfer receipt or register first and pay later. The treasurer approves or rejects each entry, and an approved group always stays together on one cow. |
 | Registration settings | Each mosque turns packages on or off and sets its own prices, bank account, meat portions, schedule, and up to 3 WhatsApp contacts. A shared cow is priced per person. An entrusted animal is a flat fee per animal, however many names it carries. |
+| Special requests | Families pick from the mosque's own list (legs, tail, boneless) for each name, never free text. Each part has a quota per animal. Requests over the quota wait in a first-come queue, and the committee can fill them with spare parts from other shared cows, never from entrusted ones. |
 | Payments | Amount due, amount paid, status, and who verified it. Unpaid balances are not hidden by someone else's overpayment. |
 | Animal check-in | Confirms each arriving animal, flags wrong deliveries, and records whether the name tag is attached. |
 | Slaughter stations | 10 stages from *Registered* to *Ready for distribution*, a checklist of animal parts, and a QR scanner that opens the right animal or bag. |
@@ -78,6 +79,7 @@ Decisions worth reading in the code:
 | `012_pendaftaran_dan_bayar` | Public registration queue and payments |
 | `013_demo_workspace` | Read-only demo workspace for anonymous visitors |
 | `014_pendaftaran_rombongan` | Group registration, flat fees, packages, bank account and committee contacts |
+| `015_penomoran_dan_kuota_permintaan` | Reuse of the lowest free animal number, request catalog, per-animal quotas and the surplus queue |
 
 ## Run it locally
 

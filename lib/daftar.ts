@@ -4,7 +4,8 @@ import { z } from 'zod'
 import { type Access, dataOrThrow, dbErrorResponse } from '@/lib/access'
 import { hpUntukTautan } from '@/lib/lapangan'
 import { createServiceClient } from '@/lib/supabase/server'
-import type { InfoDaftar, KontakPanitia } from '@/types'
+import { KOLOM_ATURAN_PERMINTAAN } from '@/lib/permintaanDb'
+import type { InfoDaftar, ItemPermintaan, KontakPanitia } from '@/types'
 
 /** Private bucket: tidak ada policy untuk anon maupun authenticated, hanya service_role di server. */
 export const BUCKET_BUKTI = 'bukti-transfer'
@@ -14,7 +15,7 @@ export const rupiahSchema = z.number().int('Nominal harus rupiah utuh').min(0, '
 
 /** Kolom workspaces untuk pengaturan pendaftaran (tipe PengaturanDaftar). */
 export const KOLOM_PENGATURAN =
-  'pendaftaran_dibuka, sapi_a_aktif, sapi_b_aktif, kambing_aktif, kambing_is_penitipan, harga_sapi_a, harga_sapi_b, harga_kambing, nama_bank, kode_bank, no_rekening, atas_nama_rekening, info_rekening, info_pelaksanaan, info_porsi, catatan_pendaftaran, cp_panitia'
+  `pendaftaran_dibuka, sapi_a_aktif, sapi_b_aktif, kambing_aktif, kambing_is_penitipan, harga_sapi_a, harga_sapi_b, harga_kambing, nama_bank, kode_bank, no_rekening, atas_nama_rekening, info_rekening, info_pelaksanaan, info_porsi, catatan_pendaftaran, cp_panitia, ${KOLOM_ATURAN_PERMINTAAN}` as const
 
 /** Info pendaftaran masjid untuk publik; null bila slug tidak ada. Id hanya untuk dipakai di server. */
 export async function bacaInfoDaftar(slug: string): Promise<{ info: InfoDaftar; workspaceId: string; periodeId: string | null } | null> {
@@ -35,8 +36,9 @@ export async function bacaInfoDaftar(slug: string): Promise<{ info: InfoDaftar; 
     const no_hp = hpUntukTautan(k.no_hp)
     return no_hp ? [{ ...k, no_hp }] : []
   })
+  const katalog_permintaan = (publik.katalog_permintaan as ItemPermintaan[]).filter((i) => i.aktif)
   return {
-    info: { ...publik, cp_panitia, periode_aktif: periode && { nama_event: periode.nama_event, tahun: periode.tahun } },
+    info: { ...publik, cp_panitia, katalog_permintaan, periode_aktif: periode && { nama_event: periode.nama_event, tahun: periode.tahun } },
     workspaceId: id, periodeId: periode?.id ?? null,
   }
 }

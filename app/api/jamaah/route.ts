@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { dbErrorResponse, parseBody, requireApiAccess } from '@/lib/access'
 import { rupiahSchema } from '@/lib/daftar'
-import { fetchAllRows } from '@/lib/fetchAllRows'
-import { generateKodeResi, getMaxJamaah } from '@/lib/utils'
+import { aturPermintaan, tolakKodePanitia } from '@/lib/permintaanDb'
+import { getMaxJamaah } from '@/lib/utils'
 
 const jamaahSchema = z.object({
   nama_lengkap:   z.string().trim().max(255),
@@ -11,7 +11,8 @@ const jamaahSchema = z.object({
   no_hp:          z.string().trim().max(20, 'No. HP maksimal 20 karakter').nullish(),
   alamat_lengkap: z.string().trim().max(1000).nullish(),
   metode_ambil:   z.enum(['DIANTAR', 'AMBIL_SENDIRI', 'DISEDEKAHKAN']).optional(),
-  catatan_khusus: z.string().trim().max(500, 'Permintaan khusus maksimal 500 karakter').nullish(),
+  catatan_khusus: z.string().trim().max(500, 'Catatan internal maksimal 500 karakter').nullish(),
+  permintaan_kode: z.array(z.string().max(50)).max(20).optional(), // daftar lengkapnya; tidak dikirim = jangan disentuh
 })
 // Baris form yang namanya kosong diabaikan
 const daftarSchema = z.array(jamaahSchema)
@@ -100,6 +101,9 @@ export async function POST(request: NextRequest) {
     if (hewanErr) return dbErrorResponse(hewanErr, 'Gagal membaca data hewan')
     if (!hewan) return NextResponse.json({ error: 'Hewan tidak ditemukan' }, { status: 404 })
 
+    const tolak = await tolakKodePanitia(access, hewan.jenis_hewan, jamaah.flatMap((j) => j.permintaan_kode ?? []))
+    if (tolak) return tolak
+
     const { data: inserted, error } = await supabase
       .from('jamaah')
       .insert(barisJamaah(jamaah, id_hewan, workspaceId, periodeId))
@@ -111,41 +115,19 @@ export async function POST(request: NextRequest) {
       .from('jamaah').select('*').in('id', inserted.map((j) => j.id)).order('created_at')
     if (bacaErr) return dbErrorResponse(bacaErr, 'Jamaah tersimpan, tetapi gagal dimuat ulang')
 
+    const gagal = await aturPermintaan(access, tersimpan.map((j, i) => [j.id, jamaah[i]?.permintaan_kode]))
+    if (gagal) return gagal
     return NextResponse.json({ hewan, jamaah: tersimpan })
   }
 
   // ── Mode A: buat hewan baru + jamaah ──
   const { jenis_hewan, tipe_sapi, jamaah } = body
-  const prefix = jenis_hewan === 'SAPI' ? `SAPI-${tipe_sapi ?? 'A'}` : 'KMB-'
+  const tolak = await tolakKodePanitia(access, jenis_hewan, jamaah.flatMap((j) => j.permintaan_kode ?? []))
+  if (tolak) return tolak
 
-  // Hewan terhapus ikut dihitung supaya nomornya tidak dipakai ulang
-  const { data: kodeRows, error: kodeErr } = await fetchAllRows((dari, sampai) => supabase
-    .from('hewan')
-    .select('kode_resi')
-    .eq('id_workspace', workspaceId)
-    .eq('periode_id', periodeId)
-    .like('kode_resi', `${prefix}%`)
-    .order('kode_resi')
-    .range(dari, sampai))
-  if (kodeErr) return dbErrorResponse(kodeErr, 'Gagal membaca nomor hewan terakhir')
-
-  const nomorTerakhir = Math.max(0, ...(kodeRows ?? []).map((r) => Number(r.kode_resi.match(/(\d+)$/)?.[1] ?? 0)))
-  const kode_resi = generateKodeResi(jenis_hewan, nomorTerakhir + 1, tipe_sapi ?? 'A')
-
+  // Nomor aktif terkecil yang kosong, dipilih di dalam transaksi database supaya dua panitia tidak bertabrakan
   const { data: hewan, error: hewanError } = await supabase
-    .from('hewan')
-    .insert({
-      id_workspace: workspaceId,
-      periode_id: periodeId,
-      kode_resi,
-      kode_publik: '',
-      jenis_hewan,
-    })
-    .select()
-    .single()
-
-  if (hewanError?.code === '23505')
-    return NextResponse.json({ error: `Nomor ${kode_resi} baru saja dipakai panitia lain. Coba simpan lagi.` }, { status: 409 })
+    .rpc('buat_hewan_baru', { p_periode_id: periodeId, p_jenis: jenis_hewan, p_tipe_sapi: tipe_sapi ?? 'A' })
   if (hewanError) return dbErrorResponse(hewanError, 'Gagal membuat data hewan')
 
   const { error: jamaahError } = await supabase
@@ -162,6 +144,9 @@ export async function POST(request: NextRequest) {
   const { data: tersimpan, error: bacaErr } = await supabase
     .from('jamaah').select('*').eq('id_hewan', hewan.id).is('deleted_at', null).order('created_at')
   if (bacaErr) return dbErrorResponse(bacaErr, 'Data tersimpan, tetapi gagal dimuat ulang')
+
+  const gagal = await aturPermintaan(access, tersimpan.map((j, i) => [j.id, jamaah[i]?.permintaan_kode]))
+  if (gagal) return gagal
 
   return NextResponse.json({ hewan: { ...hewan, jamaah: [{ count: tersimpan.length }] }, jamaah: tersimpan })
 }
@@ -193,6 +178,17 @@ export async function PATCH(request: NextRequest) {
   const { body, response: invalid } = await parseBody(request, editSchema)
   if (invalid) return invalid
 
+  if (body.permintaan_kode) {
+    const [{ data: lama, error: lamaErr }, { data: milik, error: milikErr }] = await Promise.all([
+      access.supabase.from('jamaah').select('kode_jamaah').eq('id', body.id).eq('id_workspace', access.workspaceId).is('deleted_at', null).maybeSingle(),
+      access.supabase.from('permintaan_bagian').select('kode_item').eq('id_jamaah', body.id).neq('status', 'DIBATALKAN'),
+    ])
+    if (lamaErr ?? milikErr) return dbErrorResponse((lamaErr ?? milikErr)!, 'Gagal membaca data jamaah')
+    if (!lama) return tidakBisaDiubah()
+    const tolak = await tolakKodePanitia(access, lama.kode_jamaah?.startsWith('KMB') ? 'KAMBING' : 'SAPI', body.permintaan_kode, milik!.map((m) => m.kode_item))
+    if (tolak) return tolak
+  }
+
   const { data, error } = await access.supabase
     .from('jamaah')
     .update({
@@ -210,6 +206,8 @@ export async function PATCH(request: NextRequest) {
 
   if (error) return dbErrorResponse(error, 'Gagal memperbarui data jamaah')
   if (!data) return tidakBisaDiubah()
+  const gagal = await aturPermintaan(access, [[data.id, body.permintaan_kode]], true)
+  if (gagal) return gagal
 
   return NextResponse.json({ jamaah: data })
 }

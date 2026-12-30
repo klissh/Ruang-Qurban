@@ -186,7 +186,7 @@ export default function PendaftaranOnline({ slug, awal }: { slug: string; awal: 
   )
 }
 
-function Saklar({ label, aktif, teks, utama, netral, terkunci, proses, onUbah }: {
+export function Saklar({ label, aktif, teks, utama, netral, terkunci, proses, onUbah }: {
   label: string; aktif: boolean; teks: [string, string]; utama?: boolean; netral?: boolean; terkunci: boolean; proses: boolean; onUbah: (tombol: HTMLButtonElement) => void
 }) {
   return (

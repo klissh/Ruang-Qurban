@@ -12,6 +12,7 @@ import { JUDUL, KARTU, TOMBOL } from '@/components/ui/gaya'
 import { pesanError } from '@/lib/errors'
 import type { WorkspacePermissions as Permissions } from '@/lib/permissions'
 import type { Kurir, PengaturanDaftar } from '@/types'
+import KatalogPermintaan from './KatalogPermintaan'
 import PendaftaranOnline from './PendaftaranOnline'
 
 interface WorkspaceRole {
@@ -143,6 +144,7 @@ function InfoMasjid({ workspace, pengaturanDaftar }: { workspace: Workspace; pen
       </section>
 
       <PendaftaranOnline slug={workspace.slug} awal={pengaturanDaftar} />
+      <KatalogPermintaan awal={pengaturanDaftar} />
 
       <section className={`${KARTU} flex flex-col gap-3 p-4 sm:flex-row sm:items-center`}>
         <div className="min-w-0 flex-1">

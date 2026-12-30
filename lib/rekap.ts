@@ -1,10 +1,11 @@
+import { teksPermintaanCatatan } from '@/lib/permintaan'
 import { BAYAR_CONFIG, METODE_AMBIL, STATUS_ANTAR_CONFIG, STATUS_CONFIG } from '@/lib/statusLabels'
-import type { Bayar, JenisHewan, MetodeAmbil, StatusAntar, StatusBayar, StatusHewan } from '@/types'
+import type { Bayar, JenisHewan, MetodeAmbil, PermintaanTampil, StatusAntar, StatusBayar, StatusHewan } from '@/types'
 
 export interface HewanRekap { id: string; kode_resi: string; jenis_hewan: JenisHewan; status: StatusHewan }
 export interface JamaahRekap extends Bayar {
   id_hewan: string | null; kode_jamaah: string | null; nama_lengkap: string; atas_nama: string | null; no_hp: string | null
-  alamat_lengkap: string | null; metode_ambil: MetodeAmbil; catatan_khusus: string | null; diverifikasi_pada: string | null
+  alamat_lengkap: string | null; metode_ambil: MetodeAmbil; catatan_khusus: string | null; permintaan?: PermintaanTampil[]; diverifikasi_pada: string | null
   status_antar: StatusAntar; waktu_antar: string | null; diantar_oleh: string | null
 }
 type Baris = (string | number | null)[]
@@ -55,7 +56,7 @@ export function susunRekap({ masjid, periode, dibuat, hewan, jamaah }: {
         'Tagihan', 'Terbayar', 'Status Bayar', 'Diverifikasi Oleh', 'Diverifikasi Pada', 'Status Pengambilan', 'Waktu', 'Oleh'],
       ...jamaah.map((j): Baris => [
         (j.id_hewan && kode.get(j.id_hewan)) ?? '', j.kode_jamaah, j.nama_lengkap, j.atas_nama, j.no_hp, j.alamat_lengkap,
-        METODE_AMBIL[j.metode_ambil].label, j.catatan_khusus, j.nominal_tagihan, j.nominal_terbayar, BAYAR_CONFIG[j.status_bayar].label,
+        METODE_AMBIL[j.metode_ambil].label, teksPermintaanCatatan(j) || null, j.nominal_tagihan, j.nominal_terbayar, BAYAR_CONFIG[j.status_bayar].label,
         j.diverifikasi_oleh, waktu(j.diverifikasi_pada),
         j.metode_ambil === 'DISEDEKAHKAN' ? '' : STATUS_ANTAR_CONFIG[j.status_antar].label, waktu(j.waktu_antar), j.diantar_oleh,
       ]),

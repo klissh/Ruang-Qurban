@@ -1,10 +1,13 @@
 import { dataOrThrow, getCachedActivePeriode, requirePageAccess } from '@/lib/access'
 import { fetchAllRows } from '@/lib/fetchAllRows'
+import { KOLOM_ATURAN_PERMINTAAN, permintaanPeriode } from '@/lib/permintaanDb'
+import type { AturanPermintaan } from '@/types'
 import TanpaPeriode from '@/components/ui/TanpaPeriode'
 import HewanClient from './HewanClient'
 
 export default async function HewanPage() {
-  const { supabase, workspace, workspaceId: wid, role, isSuperAdmin } = await requirePageAccess('data_hewan')
+  const access = await requirePageAccess('data_hewan')
+  const { supabase, workspace, workspaceId: wid, role, isSuperAdmin } = access
 
   const periode = dataOrThrow(await getCachedActivePeriode(wid))
 
@@ -14,7 +17,7 @@ export default async function HewanPage() {
   }
 
   // Query hewan & jamaah hanya untuk periode aktif
-  const [hewanRes, jamaahRes] = await Promise.all([
+  const [hewanRes, jamaahRes, permintaan, aturanRes] = await Promise.all([
     fetchAllRows((dari, sampai) => supabase
       .from('hewan')
       .select('id, kode_resi, kode_publik, jenis_hewan, status, sumber_hewan, status_penerimaan, nama_pengirim, no_hp_pengirim, ciri_fisik, nametag_terpasang, waktu_tiba, diterima_oleh, qr_token')
@@ -33,6 +36,8 @@ export default async function HewanPage() {
       .order('kode_jamaah')
       .order('id')
       .range(dari, sampai)),
+    permintaanPeriode(access, periode.id),
+    supabase.from('workspaces').select(KOLOM_ATURAN_PERMINTAAN).eq('id', wid).single(),
   ])
   const hewanList = dataOrThrow(hewanRes) ?? []
   const jamaahList = dataOrThrow(jamaahRes) ?? []
@@ -41,6 +46,9 @@ export default async function HewanPage() {
     <HewanClient
       hewanList={hewanList}
       jamaahList={jamaahList}
+      permintaan={Object.fromEntries(permintaan)}
+      jumlahCadangan={jamaahList.filter((j) => j.kode_jamaah?.startsWith('SAPI-A')).flatMap((j) => permintaan.get(j.id) ?? []).filter((p) => p.status === 'CADANGAN').length}
+      aturan={dataOrThrow(aturanRes) as AturanPermintaan}
       workspaceId={wid}
       namaWorkspace={workspace.nama}
       periode={periode}

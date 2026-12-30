@@ -4,7 +4,8 @@
 
 /* ─── Emerald Field Clarity ───
    Semua warna UI berasal dari sini. Teks di atas permukaan mana pun minimal 4.5:1.
-   Status hanya empat: idle (slate), proses (amber), selesai (emerald), gagal (rose). */
+   Status hanya empat: idle (slate), proses (amber), selesai (emerald), gagal (rose).
+   titip (biru) hanya untuk bagian yang diambil dari sapi lain. */
 :root {
   color-scheme: light;
 
@@ -35,6 +36,10 @@
   --proses-soft: #FFFBEB;
   --proses-line: #FCD34D;
   --proses-dot: #D97706;
+  --titip: #155E75;
+  --titip-soft: #ECFEFF;
+  --titip-line: #67E8F9;
+  --titip-dot: #0891B2;
   --selesai: var(--primary-text);
   --selesai-soft: var(--primary-soft);
   --selesai-line: var(--primary-line);
@@ -83,6 +88,10 @@
   --proses-soft: rgba(245, 158, 11, 0.14);
   --proses-line: rgba(245, 158, 11, 0.35);
   --proses-dot: #F59E0B;
+  --titip: #67E8F9;
+  --titip-soft: rgba(6, 182, 212, 0.14);
+  --titip-line: rgba(6, 182, 212, 0.35);
+  --titip-dot: #06B6D4;
   --gagal: #FDA4AF;
   --gagal-soft: rgba(244, 63, 94, 0.14);
   --gagal-line: rgba(244, 63, 94, 0.35);

@@ -5,13 +5,14 @@ import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
-  ArrowRightLeft, ChevronDown, ClipboardCheck, Copy, FileSpreadsheet, MapPin, MoreHorizontal, Pencil, Phone, Plus, Printer, Trash2, Upload,
+  ArrowRightLeft, ChevronDown, ClipboardCheck, ListOrdered, Copy, FileSpreadsheet, MapPin, MoreHorizontal, Pencil, Phone, Plus, Printer, Trash2, Upload,
 } from 'lucide-react'
 import { STATUS_ORDER } from '@/types'
 import { METODE_AMBIL, STATUS_CONFIG } from '@/lib/statusLabels'
-import type { Bayar, StatusHewan, JenisHewan, Hewan as HewanDasar, Jamaah as JamaahDasar, JamaahFormData, MetodeAmbil, Penerimaan, Role } from '@/types'
+import type { AturanPermintaan, Bayar, ItemPermintaan, PermintaanTampil, StatusHewan, JenisHewan, Hewan as HewanDasar, Jamaah as JamaahDasar, JamaahFormData, MetodeAmbil, Penerimaan, Role } from '@/types'
 import { generateKodeResi, getMaxJamaah } from '@/lib/utils'
 import { cocokJenis, cocokPenerimaan, nomorJamaah, type FilterJenis, type FilterPenerimaan } from '@/lib/lapangan'
+import { chipPanitia } from '@/lib/permintaan'
 import { pesanError } from '@/lib/errors'
 import { useWorkspace } from '@/context/WorkspaceContext'
 import Modal from '@/components/ui/Modal'
@@ -20,6 +21,8 @@ import { CustomSelect } from '@/components/ui/CustomSelect'
 import { AreaTeks, Isian, KotakCari, Paginasi, PilihJenis, salin } from '@/components/ui/kontrol'
 import { JUDUL, KARTU, LABEL, LENCANA, TOMBOL, TOMBOL_IKON } from '@/components/ui/gaya'
 import CetakPickerModal from '@/components/cetak/CetakPickerModal'
+import LencanaPermintaan from '@/components/permintaan/LencanaPermintaan'
+import PilihPermintaan from '@/components/permintaan/PilihPermintaan'
 import MemuatModal from '@/components/ui/MemuatModal'
 import { FormBayar, LencanaBayar, RingkasBayar } from '@/components/dashboard/Bayar'
 import { bolehCheckIn, CheckInModal, LencanaPenerimaan, PilihPenerimaan } from '@/components/dashboard/CheckIn'
@@ -32,9 +35,10 @@ const LabelPVCModal = dynamic(() => import('@/components/cetak/LabelPVCModal'), 
 const TagHewanModal = dynamic(() => import('@/components/cetak/TagHewanModal'), { ssr: false, loading: MemuatModal })
 const MarbotModal = dynamic(() => import('@/components/cetak/MarbotModal'), { ssr: false, loading: MemuatModal })
 const PenyembelihanModal = dynamic(() => import('@/components/cetak/PenyembelihanModal'), { ssr: false, loading: MemuatModal })
+const PanelKuota = dynamic(() => import('@/components/permintaan/PanelKuota'), { ssr: false, loading: MemuatModal })
 const ImportModal = dynamic(() => import('@/components/import/ImportModal'), { ssr: false, loading: MemuatModal })
 
-const EMPTY_JAMAAH: JamaahFormData = { nama_lengkap: '', atas_nama: '', no_hp: '', alamat_lengkap: '', metode_ambil: 'DIANTAR', catatan_khusus: '' }
+const EMPTY_JAMAAH: JamaahFormData = { nama_lengkap: '', atas_nama: '', no_hp: '', alamat_lengkap: '', metode_ambil: 'DIANTAR', catatan_khusus: '', permintaan_kode: [] }
 const PILIHAN_STATUS = [
   { value: 'SEMUA', label: 'Semua Status' },
   ...STATUS_ORDER.map((s) => ({ value: s, label: STATUS_CONFIG[s].labelShort })),
@@ -47,20 +51,20 @@ const PILIHAN_KELOMPOK = [
 
 type ModalType =
   | 'tambah' | 'editJamaah' | 'hapusJamaah' | 'hapusHewan' | 'pindahJamaah' | 'tambahKeHewan' | 'tukarKambing'
-  | 'checkIn' | 'cetakPicker' | 'label' | 'tag' | 'marbot' | 'penyembelihan' | 'import' | 'hapusSemua' | null
+  | 'checkIn' | 'cetakPicker' | 'label' | 'tag' | 'marbot' | 'penyembelihan' | 'import' | 'hapusSemua' | 'kuota' | null
 
-function FormJamaah({ nilai, onUbah }: { nilai: JamaahFormData; onUbah: (kolom: keyof JamaahFormData, v: string) => void }) {
+function FormJamaah({ nilai, chip, onUbah }: { nilai: JamaahFormData; chip: ItemPermintaan[]; onUbah: (isi: Partial<JamaahFormData>) => void }) {
   return (
     <div className="space-y-3">
-      <Isian label="Nama Lengkap *" required value={nilai.nama_lengkap} onChange={(e) => onUbah('nama_lengkap', e.target.value)} />
-      <Isian label="Atas Nama / Keluarga (opsional)" value={nilai.atas_nama ?? ''} onChange={(e) => onUbah('atas_nama', e.target.value)} />
-      <Isian label="No. HP untuk WhatsApp" type="tel" value={nilai.no_hp ?? ''} onChange={(e) => onUbah('no_hp', e.target.value)} placeholder="08xxxxxxxxxx" />
-      <AreaTeks label="Alamat Lengkap" value={nilai.alamat_lengkap ?? ''} onChange={(e) => onUbah('alamat_lengkap', e.target.value)} />
+      <Isian label="Nama Lengkap *" required value={nilai.nama_lengkap} onChange={(e) => onUbah({ nama_lengkap: e.target.value })} />
+      <Isian label="Atas Nama / Keluarga (opsional)" value={nilai.atas_nama ?? ''} onChange={(e) => onUbah({ atas_nama: e.target.value })} />
+      <Isian label="No. HP untuk WhatsApp" type="tel" value={nilai.no_hp ?? ''} onChange={(e) => onUbah({ no_hp: e.target.value })} placeholder="08xxxxxxxxxx" />
+      <AreaTeks label="Alamat Lengkap" value={nilai.alamat_lengkap ?? ''} onChange={(e) => onUbah({ alamat_lengkap: e.target.value })} />
       <div role="group" aria-label="Metode ambil">
         <p className={LABEL}>Metode Ambil</p>
         <div className="flex gap-1.5">
           {(Object.keys(METODE_AMBIL) as MetodeAmbil[]).map((m) => (
-            <button key={m} type="button" aria-pressed={nilai.metode_ambil === m} onClick={() => onUbah('metode_ambil', m)}
+            <button key={m} type="button" aria-pressed={nilai.metode_ambil === m} onClick={() => onUbah({ metode_ambil: m })}
               className={`min-h-11 flex-auto cursor-pointer rounded-xl border px-1.5 text-xs font-semibold ${nilai.metode_ambil === m
                 ? 'border-primary-line bg-primary-soft text-primary-text' : 'border-line-strong bg-surface text-body hover:bg-surface-2'}`}>
               {METODE_AMBIL[m].label}
@@ -68,8 +72,14 @@ function FormJamaah({ nilai, onUbah }: { nilai: JamaahFormData; onUbah: (kolom: 
           ))}
         </div>
       </div>
-      <Isian label="Permintaan Khusus (opsional)" maxLength={500} placeholder="Minta 1 kaki & buntut" value={nilai.catatan_khusus ?? ''}
-        onChange={(e) => onUbah('catatan_khusus', e.target.value)} />
+      {chip.length > 0 && (
+        <div>
+          <p className={LABEL}>Permintaan Khusus (opsional)</p>
+          <PilihPermintaan label="Permintaan khusus" chip={chip} nilai={nilai.permintaan_kode ?? []} maks={null} onUbah={(permintaan_kode) => onUbah({ permintaan_kode })} />
+        </div>
+      )}
+      <Isian label="Catatan Internal Panitia (opsional)" maxLength={500} placeholder="Titip lewat Pak RT" value={nilai.catatan_khusus ?? ''}
+        onChange={(e) => onUbah({ catatan_khusus: e.target.value })} />
     </div>
   )
 }
@@ -96,13 +106,16 @@ function PilihHewan({ daftar, nilai, onPilih, info, kosong }: {
 interface Props {
   hewanList: Hewan[]
   jamaahList: Jamaah[]
+  permintaan: Record<string, PermintaanTampil[]>
+  jumlahCadangan: number
+  aturan: AturanPermintaan
   workspaceId: string
   namaWorkspace: string
   periode: { tahun: number }
   userRole: Role
 }
 
-export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWorkspace, periode, userRole }: Props) {
+export default function HewanClient({ hewanList, jamaahList, permintaan, jumlahCadangan, aturan, workspaceId, namaWorkspace, periode, userRole }: Props) {
   const router = useRouter()
   const { permissions } = useWorkspace()
   const bisaUbah = permissions.data_hewan === 'full'
@@ -166,21 +179,25 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
       || h.kode_resi.toLowerCase().includes(q)
       || h.kode_publik.toLowerCase().includes(q)
       || getJamaahFor(h.id).some((j) => j.nama_lengkap.toLowerCase().includes(q) || j.atas_nama?.toLowerCase().includes(q))))
-  const cetakData = hewan.map((h) => ({ hewan: h, jamaah: getJamaahFor(h.id) }))
+  const cetakData = hewan.map((h) => ({ hewan: h, jamaah: getJamaahFor(h.id).map((j) => ({ ...j, permintaan: permintaan[j.id] })) }))
   const paginated = perPage === 0 ? filtered : filtered.slice((page - 1) * perPage, page * perPage)
 
   // ── Helpers form Tambah ──
-  function updateForm(idx: number, field: keyof JamaahFormData, val: string) {
-    setJamaahForms((p) => p.map((j, i) => i === idx ? { ...j, [field]: val } : j))
+  function updateForm(idx: number, isi: Partial<JamaahFormData>) {
+    setJamaahForms((p) => p.map((j, i) => i === idx ? { ...j, ...isi } : j))
   }
   function resetTambah() {
     setJenisHewan('SAPI'); setSapiTipe('A')
     setJamaahForms([{ ...EMPTY_JAMAAH }]); setModal(null)
   }
 
-  // ── Preview kode berikutnya ──
-  const nomorBerikut = (prefix: string) =>
-    Math.max(0, ...hewan.filter((h) => h.kode_resi.startsWith(prefix)).map((h) => parseInt(h.kode_resi.slice(prefix.length), 10))) + 1
+  // ── Preview kode berikutnya: nomor aktif terkecil yang kosong, sama dengan generate_next_kode_resi() ──
+  const nomorBerikut = (prefix: string) => {
+    const dipakai = new Set(hewan.filter((h) => h.kode_resi.startsWith(prefix)).map((h) => parseInt(h.kode_resi.slice(prefix.length), 10)))
+    let n = 1
+    while (dipakai.has(n)) n++
+    return n
+  }
   const nextKodeSapiA   = generateKodeResi('SAPI', nomorBerikut('SAPI-A'), 'A')
   const nextKodeSapiB   = generateKodeResi('SAPI', nomorBerikut('SAPI-B'), 'B')
   const nextKodeKambing = generateKodeResi('KAMBING', nomorBerikut('KMB-'))
@@ -233,12 +250,15 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
     if (!editForm.nama_lengkap.trim()) { toast.error('Nama lengkap wajib diisi'); return }
     // Pembayaran hanya dikirim bila diubah: edit alamat tidak boleh menimpa pembayaran yang baru dicatat orang lain
     const bayar = Object.fromEntries(Object.entries(editBayar).filter(([k, v]) => v !== selectedJamaah[k as keyof typeof editBayar]))
+    const { permintaan_kode = [], ...isi } = editForm
+    const lama = (permintaan[selectedJamaah.id] ?? []).map((p) => p.kode_item)
+    const samaPermintaan = lama.length === permintaan_kode.length && lama.every((k) => permintaan_kode.includes(k))
     setSaving(true)
     try {
       const res = await fetch('/api/jamaah', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: selectedJamaah.id, ...editForm, ...bayar }),
+        body: JSON.stringify({ id: selectedJamaah.id, ...isi, ...bayar, ...(!samaPermintaan && { permintaan_kode }) }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)
@@ -435,6 +455,12 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
         { label: 'Siap Distribusi', nilai: hewan.filter((h) => h.status === 'SELESAI').length, warna: 'var(--selesai)' },
       ]} />
       {hewan.length > 0 && <RingkasBayar jamaah={jamaah} bisaEkspor={bisaUbah} />}
+      {hewan.length > 0 && (
+        <button type="button" onClick={() => setModal('kuota')} className={`${TOMBOL.sekunder} w-full sm:w-auto`}>
+          <ListOrdered size={16} aria-hidden /> Kuota &amp; Antrean Permintaan
+          {jumlahCadangan > 0 && <span className={`${LENCANA} border-(--proses-line) bg-(--proses-soft) text-(--proses)`}>{jumlahCadangan} cadangan</span>}
+        </button>
+      )}
 
       {hewan.length === 0 ? (
         <section className={`${KARTU} px-4 py-8 text-center sm:px-8`}>
@@ -552,14 +578,15 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
                             {j.no_hp && <p className="mt-1 flex items-center gap-1.5 text-xs text-muted"><Phone size={12} aria-hidden className="flex-shrink-0" /> {j.no_hp}</p>}
                             {j.alamat_lengkap && <p className="mt-0.5 flex items-start gap-1.5 text-xs text-muted"><MapPin size={12} aria-hidden className="mt-0.5 flex-shrink-0" /> <span className="line-clamp-2">{j.alamat_lengkap}</span></p>}
                             {j.metode_ambil !== 'DIANTAR' && <p className="mt-1 text-xs font-semibold text-primary-text">{METODE_AMBIL[j.metode_ambil].label}</p>}
-                            {j.catatan_khusus && <p className="mt-1 break-words text-xs font-semibold text-(--proses)">Permintaan: {j.catatan_khusus}</p>}
+                            <LencanaPermintaan daftar={permintaan[j.id]} />
+                            {j.catatan_khusus && <p className="mt-1 break-words text-xs font-semibold text-(--proses)">Catatan: {j.catatan_khusus}</p>}
                           </div>
                           {bisaUbah && (
                             <div className="flex">
                               <button type="button" aria-label={`Edit ${j.nama_lengkap}`} className={TOMBOL_IKON} onClick={() => {
                                 setSelectedJamaah(j)
                                 setSelectedHewan(h)
-                                setEditForm({ nama_lengkap: j.nama_lengkap, atas_nama: j.atas_nama ?? '', no_hp: j.no_hp ?? '', alamat_lengkap: j.alamat_lengkap ?? '', metode_ambil: j.metode_ambil, catatan_khusus: j.catatan_khusus ?? '' })
+                                setEditForm({ nama_lengkap: j.nama_lengkap, atas_nama: j.atas_nama ?? '', no_hp: j.no_hp ?? '', alamat_lengkap: j.alamat_lengkap ?? '', metode_ambil: j.metode_ambil, catatan_khusus: j.catatan_khusus ?? '', permintaan_kode: (permintaan[j.id] ?? []).map((p) => p.kode_item) })
                                 setEditBayar({ nominal_tagihan: j.nominal_tagihan, nominal_terbayar: j.nominal_terbayar, status_bayar: j.status_bayar })
                                 setModal('editJamaah')
                               }}><Pencil size={16} aria-hidden /></button>
@@ -601,6 +628,8 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
               return (
                 <button key={label} type="button" aria-pressed={aktif}
                   onClick={() => {
+                    // Pilihan bagian sapi belum tentu ada untuk kambing
+                    if (jenis !== jenisHewan) setJamaahForms((p) => p.map((j) => ({ ...j, permintaan_kode: [] })))
                     setJenisHewan(jenis); setSapiTipe(tipe)
                     // Nama yang sudah diketik tetap ada; kambing hanya memuat satu orang
                     setJamaahForms((p) => p.slice(0, getMaxJamaah(jenis)))
@@ -619,7 +648,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
             {jamaahForms.map((j, idx) => (
               <fieldset key={idx} className="rounded-xl border border-line px-3.5 pb-3.5">
                 <legend className="px-1.5 text-sm font-bold text-heading">Jamaah {idx + 1}</legend>
-                <FormJamaah nilai={j} onUbah={(kolom, v) => updateForm(idx, kolom, v)} />
+                <FormJamaah nilai={j} chip={chipPanitia(aturan, jenisHewan)} onUbah={(isi) => updateForm(idx, isi)} />
                 {jamaahForms.length > 1 && (
                   <button type="button" onClick={() => setJamaahForms((p) => p.filter((_, i) => i !== idx))} className={`${TOMBOL.bahayaLembut} mt-3 w-full`}>
                     Hapus Jamaah {idx + 1}
@@ -643,7 +672,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
       {modal === 'editJamaah' && selectedJamaah && (
         <Modal kunci judul="Edit Jamaah" keterangan={`${selectedHewan?.kode_resi} · ${selectedJamaah.kode_jamaah ?? ''}`} onClose={tutup}
           kaki={<>{batal}<button type="button" onClick={handleEditJamaah} disabled={saving} className={TOMBOL.utama}>{saving ? 'Menyimpan...' : 'Simpan Perubahan'}</button></>}>
-          <FormJamaah nilai={editForm} onUbah={(kolom, v) => setEditForm((p) => ({ ...p, [kolom]: v }))} />
+          <FormJamaah nilai={editForm} chip={chipPanitia(aturan, selectedHewan?.jenis_hewan ?? 'SAPI', (permintaan[selectedJamaah.id] ?? []).map((p) => p.kode_item))} onUbah={(isi) => setEditForm((p) => ({ ...p, ...isi }))} />
           <FormBayar nilai={editBayar} onUbah={setEditBayar} diverifikasiOleh={selectedJamaah.diverifikasi_oleh} />
         </Modal>
       )}
@@ -652,7 +681,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
         <Modal kunci judul="Tambah Jamaah" onClose={tutup}
           keterangan={`${selectedHewan.kode_resi} · sisa ${getMaxJamaah(selectedHewan.jenis_hewan) - getJamaahFor(selectedHewan.id).length} slot`}
           kaki={<>{batal}<button type="button" onClick={handleTambahKeHewan} disabled={saving} className={TOMBOL.utama}>{saving ? 'Menyimpan...' : 'Tambahkan'}</button></>}>
-          <FormJamaah nilai={tambahKeHewanForm} onUbah={(kolom, v) => setTambahKeHewanForm((p) => ({ ...p, [kolom]: v }))} />
+          <FormJamaah nilai={tambahKeHewanForm} chip={chipPanitia(aturan, selectedHewan.jenis_hewan)} onUbah={(isi) => setTambahKeHewanForm((p) => ({ ...p, ...isi }))} />
         </Modal>
       )}
 
@@ -688,6 +717,12 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
           <p className="text-sm">
             <strong className="font-mono text-gagal">{selectedHewan.kode_resi}</strong> beserta <strong>{getJamaahFor(selectedHewan.id).length} jamaah</strong> di dalamnya akan dihapus. Tindakan ini tidak dapat dibatalkan.
           </p>
+          {selectedHewan.status !== 'TERDAFTAR' && (
+            <p role="alert" className="mt-3 rounded-xl border border-(--proses-line) bg-(--proses-soft) px-3.5 py-3 text-sm font-semibold text-(--proses)">
+              Hewan ini mungkin sudah diberi nametag/tag PVC fisik. Yakin hapus?
+              <span className="mt-1 block font-normal">Nomor {selectedHewan.kode_resi} akan dipakai lagi oleh hewan berikutnya. Lepas dan buang tag lamanya.</span>
+            </p>
+          )}
         </Modal>
       )}
 
@@ -702,6 +737,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
         </Modal>
       )}
 
+      {modal === 'kuota' && <PanelKuota bisaUbah={bisaUbah} onBerubah={() => router.refresh()} onClose={tutup} />}
       {modal === 'cetakPicker' && <CetakPickerModal onPilih={setModal} onClose={tutup} />}
       {modal === 'label' && <LabelPVCModal data={cetakData} onClose={tutup} onBack={() => setModal('cetakPicker')} />}
       {modal === 'tag' && <TagHewanModal data={cetakData} onClose={tutup} onBack={() => setModal('cetakPicker')} />}

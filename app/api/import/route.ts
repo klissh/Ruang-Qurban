@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { dbErrorResponse, parseBody, pesanDb, pesanZod, requireApiAccess } from '@/lib/access'
-import { generateKodeResi } from '@/lib/utils'
 import { pisahkanDuplikat } from '@/lib/importParser'
 import { fetchAllRows } from '@/lib/fetchAllRows'
 
@@ -87,59 +86,19 @@ export async function POST(request: NextRequest) {
     }, { status: 409 })
   }
 
-  // ── Hitung nomor terakhir yang sudah ada — scope ke periode aktif saja ───
-  // Ini memastikan tiap periode baru mulai dari SAPI-A01, KMB-001, dst.
-  const kode = await fetchAllRows((dari, sampai) => supabase
-    .from('hewan')
-    .select('kode_resi')
-    .eq('id_workspace', workspaceId)
-    .eq('periode_id', periodeId)
-    .order('kode_resi')
-    .range(dari, sampai))
-  if (kode.error) return dbErrorResponse(kode.error, 'Gagal membaca nomor hewan terakhir')
-
-  const nomorTerakhir = (prefix: string) => (kode.data ?? []).reduce((maks, { kode_resi }) =>
-    kode_resi.startsWith(prefix) ? Math.max(maks, Number(kode_resi.match(/(\d+)$/)?.[1] ?? 0)) : maks, 0)
-
-  let sapiACount   = nomorTerakhir('SAPI-A')
-  let sapiBCount   = nomorTerakhir('SAPI-B')
-  let kambingCount = nomorTerakhir('KMB-')
-
-  for (const kelompok of baru) {
-    let kode_resi   : string
-    let jenis_hewan : 'SAPI' | 'KAMBING'
-
-    if (kelompok.tipe === 'SAPI-A') {
-      sapiACount++
-      kode_resi   = generateKodeResi('SAPI', sapiACount, 'A')
-      jenis_hewan = 'SAPI'
-    } else if (kelompok.tipe === 'SAPI-B') {
-      sapiBCount++
-      kode_resi   = generateKodeResi('SAPI', sapiBCount, 'B')
-      jenis_hewan = 'SAPI'
-    } else {
-      kambingCount++
-      kode_resi   = generateKodeResi('KAMBING', kambingCount)
-      jenis_hewan = 'KAMBING'
-    }
-
-    const { data: hewan, error: hewanErr } = await supabase
-      .from('hewan')
-      .insert({
-        id_workspace: workspaceId,
-        periode_id:   periodeId,
-        kode_resi,
-        kode_publik: '',
-        jenis_hewan,
-      })
-      .select('id')
-      .single()
-
-    if (hewanErr || !hewan) {
-      if (hewanErr) console.error('[import]', hewanErr.code, hewanErr.message)
-      errors.push(`Gagal membuat ${kode_resi}: ${hewanErr ? pesanDb(hewanErr, 'coba import lagi') : 'coba import lagi'}`)
+  for (const [i, kelompok] of baru.entries()) {
+    // Nomor aktif terkecil yang kosong; tiap periode mulai dari SAPI-A01, SAPI-B01, dan KMB-001
+    const { data: hewan, error: hewanErr } = await supabase.rpc('buat_hewan_baru', {
+      p_periode_id: periodeId,
+      p_jenis: kelompok.tipe === 'KAMBING' ? 'KAMBING' : 'SAPI',
+      p_tipe_sapi: kelompok.tipe === 'SAPI-B' ? 'B' : 'A',
+    })
+    if (hewanErr) {
+      console.error('[import]', hewanErr.code, hewanErr.message)
+      errors.push(`Gagal membuat ${kelompok.tipe} ke-${i + 1}: ${pesanDb(hewanErr, 'coba import lagi')}`)
       continue
     }
+    const kode_resi: string = hewan.kode_resi
 
     const jamaahRows = kelompok.jamaahList
       .map((j) => ({

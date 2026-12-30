@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { AlertTriangle, ArrowRight } from 'lucide-react'
 import Modal from '@/components/ui/Modal'
 import { TOMBOL } from '@/components/ui/gaya'
+import LencanaPermintaan from '@/components/permintaan/LencanaPermintaan'
 import { LencanaMetode } from './bagian'
 import { tandaiKantong } from '@/lib/cariQr'
 import { pesanError } from '@/lib/errors'
@@ -17,16 +18,17 @@ const nadaCentang = (ya: boolean) => ya ? 'border-primary-line bg-primary-soft' 
 const KOTAK = 'h-6 w-6 flex-shrink-0 cursor-pointer accent-(--primary-solid)'
 
 function PermintaanKhusus({ jamaah }: { jamaah: JamaahQr[] }) {
-  const ada = jamaah.map((j, i) => ({ ...j, nomor: nomorJamaah(j, i) })).filter((j) => j.catatan_khusus)
+  const ada = jamaah.map((j, i) => ({ ...j, nomor: nomorJamaah(j, i) })).filter((j) => j.catatan_khusus || j.permintaan?.length)
   return (
     <section aria-labelledby="judul-permintaan">
       <h3 id="judul-permintaan" className="mb-2 text-sm font-bold text-heading">Permintaan Khusus Jamaah</h3>
       {ada.length === 0 ? <p className="text-sm text-muted">Tidak ada permintaan khusus.</p> : (
         <ul className="space-y-2">
           {ada.map((j) => (
-            <li key={j.id} className="rounded-xl border border-(--proses-line) bg-(--proses-soft) px-3 py-2 text-(--proses)">
-              <p className="break-words text-base font-bold leading-snug">{j.catatan_khusus}</p>
-              <p className="mt-0.5 break-words text-xs font-semibold">#{j.nomor} {j.nama_lengkap}</p>
+            <li key={j.id} className="rounded-xl border border-line-strong px-3 py-2">
+              <p className="break-words text-sm font-bold text-heading">#{j.nomor} {j.nama_lengkap}</p>
+              <LencanaPermintaan daftar={j.permintaan} />
+              {j.catatan_khusus && <p className="mt-1 break-words text-sm font-bold leading-snug text-(--proses)">Catatan: {j.catatan_khusus}</p>}
             </li>
           ))}
         </ul>
@@ -102,7 +104,17 @@ export default function StationModal({ awal, menyimpan, onLanjut, onClose }: {
             ))}
           </div>
         </fieldset>
-        <PermintaanKhusus jamaah={jamaah} />
+        <div className="space-y-4">
+          {!!awal.titipan?.length && (
+            <section aria-labelledby="judul-titipan" className="rounded-xl border-2 border-(--titip-line) bg-(--titip-soft) px-3 py-2.5 text-(--titip)">
+              <h3 id="judul-titipan" className="text-sm font-extrabold">Titipan Surplus untuk Sapi Lain:</h3>
+              <ul className="mt-1 space-y-1">
+                {awal.titipan.map((t) => <li key={t.id} className="break-words text-base font-bold leading-snug">1 {t.label_item} → {t.nama} ({t.kode_resi})</li>)}
+              </ul>
+            </section>
+          )}
+          <PermintaanKhusus jamaah={jamaah} />
+        </div>
       </div>
     </Modal>
   )
@@ -129,7 +141,8 @@ export default function StationModal({ awal, menyimpan, onLanjut, onClose }: {
               <input id={`kantong-${j.id}`} type="checkbox" checked={j.sudah_dipacking} disabled={proses.has(j.id)} onChange={() => centangKantong(j)} className={KOTAK} />
               <span className="min-w-0 flex-1">
                 <span className="block break-words text-sm font-bold text-heading">#{nomorJamaah(j, i)} {j.nama_lengkap}</span>
-                {j.catatan_khusus && <span className="block break-words text-sm font-bold text-(--proses)">Permintaan: {j.catatan_khusus}</span>}
+                <LencanaPermintaan daftar={j.permintaan} />
+                {j.catatan_khusus && <span className="block break-words text-sm font-bold text-(--proses)">Catatan: {j.catatan_khusus}</span>}
               </span>
               <LencanaMetode metode={j.metode_ambil} />
             </label>

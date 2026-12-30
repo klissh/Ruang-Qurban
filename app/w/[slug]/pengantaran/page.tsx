@@ -1,8 +1,9 @@
 import { dataOrThrow, getCachedActivePeriode, requirePageAccess } from '@/lib/access'
 import { fetchAllRows } from '@/lib/fetchAllRows'
+import { permintaanPeriode } from '@/lib/permintaanDb'
 import TanpaPeriode from '@/components/ui/TanpaPeriode'
 import PengantaranClient from './PengantaranClient'
-import type { StatusAntar, JenisHewan, Kurir, MetodeAmbil } from '@/types'
+import type { StatusAntar, JenisHewan, Kurir, MetodeAmbil, PermintaanTampil } from '@/types'
 
 interface JamaahRow {
   id: string
@@ -17,18 +18,20 @@ interface JamaahRow {
   keterangan_gagal: string | null
   metode_ambil: MetodeAmbil
   catatan_khusus: string | null
+  permintaan?: PermintaanTampil[]
   id_hewan: string | null
   hewan: { id: string; kode_resi: string; jenis_hewan: JenisHewan; status: string } | { id: string; kode_resi: string; jenis_hewan: JenisHewan; status: string }[] | null
 }
 
 export default async function PengantaranPage() {
-  const { supabase, workspaceId, workspace, isSuperAdmin } = await requirePageAccess('pengantaran')
+  const access = await requirePageAccess('pengantaran')
+  const { supabase, workspaceId, workspace, isSuperAdmin } = access
 
   const periodeAktif = dataOrThrow(await getCachedActivePeriode(workspaceId))
 
   if (!periodeAktif) return <TanpaPeriode judul="Pengantaran" slug={workspace.slug} bisaBuat={isSuperAdmin} />
 
-  const [jamaahRes, kurirRes] = await Promise.all([
+  const [jamaahRes, kurirRes, permintaan] = await Promise.all([
     fetchAllRows((dari, sampai) => supabase
       .from('jamaah')
       .select(`
@@ -48,11 +51,12 @@ export default async function PengantaranPage() {
       .select('id, nama, no_hp')
       .eq('id_workspace', workspaceId)
       .order('nama'),
+    permintaanPeriode(access, periodeAktif.id),
   ])
 
   return (
     <PengantaranClient
-      jamaahList={(dataOrThrow(jamaahRes) as unknown as JamaahRow[]) ?? []}
+      jamaahList={((dataOrThrow(jamaahRes) as unknown as JamaahRow[]) ?? []).map((j) => ({ ...j, permintaan: permintaan.get(j.id) }))}
       kurirList={(dataOrThrow(kurirRes) as Kurir[]) ?? []}
       isSuperAdmin={isSuperAdmin}
     />

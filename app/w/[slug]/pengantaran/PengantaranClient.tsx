@@ -8,10 +8,11 @@ import { toast } from 'sonner'
 import { AlertTriangle, ArrowRight, ChevronDown, Clock, MapPin, MessageCircle, Phone, UserCheck } from 'lucide-react'
 import { METODE_AMBIL, STATUS_ANTAR_CONFIG } from '@/lib/statusLabels'
 import { cocokPengantaran, hpUntukTautan } from '@/lib/lapangan'
-import type { StatusAntar, JenisHewan, Kurir, MetodeAmbil } from '@/types'
+import type { StatusAntar, JenisHewan, Kurir, MetodeAmbil, PermintaanTampil } from '@/types'
 import RiwayatAntar from './RiwayatAntar'
 import { CustomSelect } from '@/components/ui/CustomSelect'
 import MemuatModal from '@/components/ui/MemuatModal'
+import LencanaPermintaan from '@/components/permintaan/LencanaPermintaan'
 import Modal from '@/components/ui/Modal'
 import Strip from '@/components/ui/Strip'
 import { BarisChip, BilahMassal, Centang, Isian, KotakCari, Paginasi, TombolScan } from '@/components/ui/kontrol'
@@ -30,7 +31,7 @@ interface JamaahItem {
   kode_jamaah: string | null; status_antar: StatusAntar
   waktu_antar: string | null; diantar_oleh: string | null
   keterangan_gagal: string | null
-  metode_ambil: MetodeAmbil; catatan_khusus: string | null
+  metode_ambil: MetodeAmbil; catatan_khusus: string | null; permintaan?: PermintaanTampil[]
   id_hewan: string | null; hewan: HewanRef | HewanRef[] | null
 }
 function getHewan(j: JamaahItem): HewanRef | null {
@@ -307,8 +308,9 @@ export default function PengantaranClient({ jamaahList, kurirList, isSuperAdmin 
                             {j.diantar_oleh && <p className="flex items-center gap-1.5"><UserCheck size={13} aria-hidden />{j.diantar_oleh}</p>}
                             {diBrowser && j.waktu_antar && <p className="flex items-center gap-1.5"><Clock size={13} aria-hidden />{waktu(j.waktu_antar)}</p>}
                           </div>
+                          <LencanaPermintaan daftar={j.permintaan} />
                           {j.catatan_khusus && (
-                            <p className="mt-1.5 break-words rounded-lg border border-(--proses-line) bg-(--proses-soft) px-2 py-1 text-xs font-bold text-(--proses)">Permintaan: {j.catatan_khusus}</p>
+                            <p className="mt-1.5 break-words rounded-lg border border-(--proses-line) bg-(--proses-soft) px-2 py-1 text-xs font-bold text-(--proses)">Catatan: {j.catatan_khusus}</p>
                           )}
                           {j.status_antar === 'GAGAL_DIANTAR' && (
                             <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-gagal">
@@ -364,8 +366,9 @@ export default function PengantaranClient({ jamaahList, kurirList, isSuperAdmin 
             <button type="button" onClick={() => setModal(null)} className={TOMBOL.sekunder}>Batal</button>
             <button type="button" onClick={applyStatus} disabled={loading || (koreksi && !modal.koreksi.trim())} className={TOMBOL.utama}>{loading ? 'Menyimpan...' : 'Simpan'}</button>
           </>}>
+          {satu && <div className="mb-3 empty:hidden"><LencanaPermintaan daftar={satu.permintaan} /></div>}
           {satu?.catatan_khusus && (
-            <p className="mb-3 break-words rounded-xl border border-(--proses-line) bg-(--proses-soft) px-3 py-2 text-sm font-bold text-(--proses)">Permintaan: {satu.catatan_khusus}</p>
+            <p className="mb-3 break-words rounded-xl border border-(--proses-line) bg-(--proses-soft) px-3 py-2 text-sm font-bold text-(--proses)">Catatan: {satu.catatan_khusus}</p>
           )}
           {modal.konflik && (
             <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-(--proses-line) bg-(--proses-soft) px-3.5 py-3 text-sm font-semibold text-(--proses)">

@@ -1,7 +1,7 @@
 -- ============================================================
 -- DATA CONTOH: Masjid Al-Ikhlas (Demo)
 -- ============================================================
--- Jalankan setelah migrasi 014. Boleh dijalankan ulang kapan saja untuk mengembalikan demo ke awal.
+-- Jalankan setelah migrasi 015. Boleh dijalankan ulang kapan saja untuk mengembalikan demo ke awal.
 -- Seluruh nama, alamat, dan nomor di sini karangan. Awalan 0800-0000 dipakai supaya tidak menghubungi siapa pun.
 -- Hanya workspace demo yang disentuh; data masjid lain tidak pernah dibaca maupun diubah.
 -- ============================================================
@@ -18,8 +18,8 @@ DECLARE
   c_belakang CONSTANT TEXT[] := ARRAY['Hidayat', 'Rahmawati', 'Santoso', 'Azizah', 'Firmansyah', 'Lestari', 'Pratama',
     'Maulana', 'Wibowo', 'Anggraini', 'Ramadhan', 'Kurniawan', 'Permata', 'Setiawan'];
   c_jalan CONSTANT TEXT[] := ARRAY['Melati', 'Kenanga', 'Anggrek', 'Mawar', 'Cempaka', 'Flamboyan', 'Dahlia'];
-  c_catatan CONSTANT TEXT[] := ARRAY['Minta 1 kaki dan buntut', 'Kepala dan kaki untuk keluarga', 'Tulang iga dipisah',
-    'Tanpa jeroan', 'Hati dan paru dipisah'];
+  c_catatan CONSTANT TEXT[] := ARRAY['Daging dibagi dua kantong', 'Hubungi dulu sebelum diantar', 'Tanpa jeroan',
+    'Titip ke tetangga bila rumah kosong', 'Hati dan paru dipisah'];
   c_kurir CONSTANT TEXT[] := ARRAY['Pak Joko', 'Mas Andi', 'Pak Rahmat'];
   c_antar CONSTANT TEXT[] := ARRAY['SUDAH_DIANTAR', 'SEDANG_DIANTAR', 'SUDAH_DIANTAR', 'GAGAL_DIANTAR', 'SEDANG_DIANTAR',
     'SUDAH_DIANTAR', 'BELUM_DIANTAR'];
@@ -59,7 +59,18 @@ BEGIN
     info_porsi = 'Tiap pengqurban menerima 2 kg daging dan 5 paket untuk dibagikan. Sisanya dibagikan ke warga sekitar masjid (contoh).',
     catatan_pendaftaran = 'Data ini hanya contoh.',
     cp_panitia = '[{"nama": "Pak Ridwan", "no_hp": "0800-0000-9001", "peran": "Ketua panitia"},
-                   {"nama": "Bu Aminah", "no_hp": "0800-0000-9002", "peran": "Bendahara"}]'
+                   {"nama": "Bu Aminah", "no_hp": "0800-0000-9002", "peran": "Bendahara"}]',
+    permintaan_aktif = true, maks_permintaan_sapi = 2, maks_permintaan_kambing = NULL,
+    -- Bawaan migrasi 015, ditambah satu pilihan buatan masjid
+    katalog_permintaan = '[
+      {"kode":"kaki","label":"Kaki","aktif":true,"punya_kuota":true,"kuota_per_hewan":4,"berlaku_untuk":"SEMUA"},
+      {"kode":"buntut","label":"Buntut","aktif":true,"punya_kuota":true,"kuota_per_hewan":1,"berlaku_untuk":"SEMUA"},
+      {"kode":"kepala","label":"Kepala","aktif":true,"punya_kuota":true,"kuota_per_hewan":1,"berlaku_untuk":"SEMUA"},
+      {"kode":"iga","label":"Iga","aktif":true,"punya_kuota":true,"kuota_per_hewan":4,"berlaku_untuk":"SAPI"},
+      {"kode":"tanpa_tulang","label":"Tanpa Tulang","aktif":true,"punya_kuota":false,"kuota_per_hewan":null,"berlaku_untuk":"SEMUA"},
+      {"kode":"sembelih_sendiri","label":"Sembelih Sendiri","aktif":true,"punya_kuota":false,"kuota_per_hewan":null,"berlaku_untuk":"SEMUA"},
+      {"kode":"kulit_utuh","label":"Kulit Utuh","aktif":true,"punya_kuota":true,"kuota_per_hewan":1,"berlaku_untuk":"KAMBING"}
+    ]'
     WHERE id = v_ws;
 
   DELETE FROM pendaftaran_masuk WHERE id_workspace = v_ws;
@@ -181,25 +192,43 @@ BEGIN
     END LOOP;
   END LOOP;
 
+  -- Permintaan per orang. Statusnya dihitung trigger migrasi 015 dari kuota katalog.
+  INSERT INTO permintaan_bagian (id_jamaah, kode_item)
+    SELECT j.id, x.item FROM (VALUES
+      ('SAPI-A03-1', 'kaki'), ('SAPI-A03-2', 'kaki'), ('SAPI-A03-3', 'kaki'), ('SAPI-A03-4', 'kaki'),
+      ('SAPI-A03-5', 'kaki'),    -- kaki kelima: mendapat sisa SAPI-A04 di bawah
+      ('SAPI-A03-1', 'tanpa_tulang'), ('SAPI-A03-6', 'buntut'),
+      ('SAPI-A04-1', 'kaki'), ('SAPI-A04-2', 'buntut'), ('SAPI-A04-3', 'iga'), ('SAPI-A04-3', 'tanpa_tulang'),
+      ('SAPI-A05-1', 'kepala'), ('SAPI-A05-1', 'sembelih_sendiri'),
+      ('SAPI-A05-2', 'kepala'),  -- kepala kedua: menunggu di antrean cadangan
+      ('SAPI-A06-1', 'kaki'), ('SAPI-B01-1', 'kepala'), ('SAPI-B01-2', 'kaki'),
+      ('KMB-006', 'kaki'), ('KMB-006', 'kulit_utuh'), ('KMB-009', 'sembelih_sendiri')
+    ) x(kode, item)
+    JOIN jamaah j ON j.periode_id = v_aktif AND j.kode_jamaah = x.kode
+    ORDER BY x.kode, x.item;
+  UPDATE permintaan_bagian SET status = 'TERPENUHI_SURPLUS',
+      id_hewan_sumber = (SELECT id FROM hewan WHERE periode_id = v_aktif AND kode_resi = 'SAPI-A04')
+    WHERE status = 'CADANGAN' AND kode_item = 'kaki' AND periode_id = v_aktif;
+
   -- Tanpa foto bukti: demo tidak menyimpan berkas apa pun di storage
   INSERT INTO pendaftaran_masuk (id_workspace, periode_id, kode_pendaftaran, jenis_pilihan, nama_lengkap, atas_nama, daftar_pengqurban,
                                  jumlah_slot, no_hp, alamat_lengkap, metode_ambil, catatan_khusus, sumber_hewan, nama_pengirim,
                                  no_hp_pengirim, sudah_transfer, nominal_transfer, created_at)
   SELECT v_ws, v_aktif, x.kode, x.jenis, x.pendaftar, x.nama[1] || CASE WHEN cardinality(x.nama) > 1 THEN format(' (+%s lainnya)', cardinality(x.nama) - 1) ELSE '' END,
-         (SELECT jsonb_agg(jsonb_build_object('atas_nama', n) ORDER BY i) FROM unnest(x.nama) WITH ORDINALITY u(n, i)),
-         cardinality(x.nama), x.hp, x.alamat, x.metode, x.catatan, x.sumber, x.pengirim, x.hp_pengirim, x.transfer > 0, x.transfer,
+         (SELECT jsonb_agg(jsonb_strip_nulls(jsonb_build_object('atas_nama', n, 'permintaan_kode', x.minta -> n)) ORDER BY i) FROM unnest(x.nama) WITH ORDINALITY u(n, i)),
+         cardinality(x.nama), x.hp, x.alamat, x.metode, NULL, x.sumber, x.pengirim, x.hp_pengirim, x.transfer > 0, x.transfer,
          now() - make_interval(mins => x.menit)
   FROM (VALUES
     ('REG-DEMO-0001', 'SAPI_A', 'Hamzah Nugroho', ARRAY['Hamzah Nugroho'], '0800-0000-0201',
-     'Jl. Melati No. 88, RT 02/RW 01 (alamat contoh)', 'DIANTAR', 'Minta 1 kaki', NULL, NULL, NULL, 3500000, 300),
+     'Jl. Melati No. 88, RT 02/RW 01 (alamat contoh)', 'DIANTAR', '{"Hamzah Nugroho": ["kaki"]}'::JSONB, NULL, NULL, NULL, 3500000, 300),
     ('REG-DEMO-0002', 'KAMBING', 'Aminah Puspita', ARRAY['Aminah Puspita'], '0800-0000-0202',
-     NULL, 'AMBIL_SENDIRI', NULL, 'BAWA_SENDIRI', NULL, NULL, 100000, 180),
+     NULL, 'AMBIL_SENDIRI', '{"Aminah Puspita": ["sembelih_sendiri"]}', 'BAWA_SENDIRI', NULL, NULL, 100000, 180),
     ('REG-DEMO-0003', 'SAPI_A', 'Fauzan Hakim', ARRAY['Fauzan Hakim', 'Mira Hakim', 'Rafi Hakim', 'Nadia Hakim'], '0800-0000-0203',
-     'Jl. Kenanga No. 17, RT 03/RW 02 (alamat contoh)', 'DIANTAR', 'Kaki, Tanpa Tulang', NULL, NULL, NULL, 14000000, 95),
+     'Jl. Kenanga No. 17, RT 03/RW 02 (alamat contoh)', 'DIANTAR', '{"Fauzan Hakim": ["kaki", "tanpa_tulang"], "Mira Hakim": ["kaki"]}', NULL, NULL, NULL, 14000000, 95),
     ('REG-DEMO-0004', 'SAPI_B', 'Lukman Harahap', ARRAY['Lukman Harahap', 'Yuni Harahap', 'Ilham Harahap', 'Tiara Harahap',
      'Galih Harahap', 'Putri Harahap', 'Damar Harahap'], '0800-0000-0204',
-     'Jl. Anggrek No. 5, RT 01/RW 03 (alamat contoh)', 'DIANTAR', NULL, 'PEDAGANG', 'Kandang Contoh Jaya', '0800-0000-9900', 0, 40)
-  ) x(kode, jenis, pendaftar, nama, hp, alamat, metode, catatan, sumber, pengirim, hp_pengirim, transfer, menit);
+     'Jl. Anggrek No. 5, RT 01/RW 03 (alamat contoh)', 'DIANTAR', '{}', 'PEDAGANG', 'Kandang Contoh Jaya', '0800-0000-9900', 0, 40)
+  ) x(kode, jenis, pendaftar, nama, hp, alamat, metode, minta, sumber, pengirim, hp_pengirim, transfer, menit);
 END $$;
 
 COMMIT;
