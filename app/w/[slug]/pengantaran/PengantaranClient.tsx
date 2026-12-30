@@ -140,8 +140,8 @@ export default function PengantaranClient({ jamaahList, kurirList, isSuperAdmin 
       setList((prev) => prev.map((j) => ({ ...j, ...berubah.get(j.id) })))
       setModal(null)
       setSelected(new Set())
+      router.refresh()
       if (berubah.size !== ids.length) {
-        router.refresh()
         throw new Error(`${berubah.size} dari ${ids.length} jamaah berubah. Data dimuat ulang.`)
       }
       toast.success(`${ids.length} jamaah: ${STATUS_ANTAR_CONFIG[statusAntar].label}`)

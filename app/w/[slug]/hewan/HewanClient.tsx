@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
@@ -8,7 +9,7 @@ import {
 } from 'lucide-react'
 import { STATUS_ORDER } from '@/types'
 import { STATUS_CONFIG } from '@/lib/statusLabels'
-import type { StatusHewan, JenisHewan, Hewan, Jamaah, JamaahFormData, Periode, Role } from '@/types'
+import type { StatusHewan, JenisHewan, Hewan, Jamaah, JamaahFormData, Role } from '@/types'
 import { generateKodeResi, getMaxJamaah } from '@/lib/utils'
 import { cocokJenis, type FilterJenis } from '@/lib/lapangan'
 import { pesanError } from '@/lib/errors'
@@ -19,10 +20,23 @@ import { CustomSelect } from '@/components/ui/CustomSelect'
 import { AreaTeks, Isian, KotakCari, Paginasi, PilihJenis, salin } from '@/components/ui/kontrol'
 import { JUDUL, KARTU, LENCANA, TOMBOL, TOMBOL_IKON } from '@/components/ui/gaya'
 import CetakPickerModal from '@/components/cetak/CetakPickerModal'
-import LabelPVCModal from '@/components/cetak/LabelPVCModal'
-import MarbotModal from '@/components/cetak/MarbotModal'
-import PenyembelihanModal from '@/components/cetak/PenyembelihanModal'
-import ImportModal from '@/components/import/ImportModal'
+import ModalPortal from '@/components/ui/ModalPortal'
+
+function MemuatModal() {
+  return (
+    <ModalPortal>
+      <div role="status" className="fixed inset-0 z-[9999] grid place-items-center bg-(--overlay)">
+        <p className="rounded-2xl border border-line bg-surface px-5 py-4 text-sm font-semibold text-body">Memuat...</p>
+      </div>
+    </ModalPortal>
+  )
+}
+
+// Berat dan jarang dipakai (xlsx saja lebih dari 400 KB), jadi baru diunduh saat dibuka
+const LabelPVCModal = dynamic(() => import('@/components/cetak/LabelPVCModal'), { ssr: false, loading: MemuatModal })
+const MarbotModal = dynamic(() => import('@/components/cetak/MarbotModal'), { ssr: false, loading: MemuatModal })
+const PenyembelihanModal = dynamic(() => import('@/components/cetak/PenyembelihanModal'), { ssr: false, loading: MemuatModal })
+const ImportModal = dynamic(() => import('@/components/import/ImportModal'), { ssr: false, loading: MemuatModal })
 
 const EMPTY_JAMAAH: JamaahFormData = { nama_lengkap: '', atas_nama: '', no_hp: '', alamat_lengkap: '' }
 const PILIHAN_STATUS = [
@@ -74,7 +88,7 @@ interface Props {
   jamaahList: Jamaah[]
   workspaceId: string
   namaWorkspace: string
-  periode: Periode
+  periode: { tahun: number }
   userRole: Role
 }
 
@@ -191,6 +205,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
       setHewan((p) => [...p, data.hewan])
       setJamaah((p) => [...p, ...data.jamaah])
       toast.success(`${data.hewan.kode_resi} berhasil ditambahkan`)
+      router.refresh()
       resetTambah()
     } catch (e) {
       toast.error(pesanError(e, 'Gagal menyimpan'))
@@ -213,6 +228,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
       if (!res.ok) throw new Error(data.error)
       setJamaah((p) => p.map((j) => j.id === data.jamaah.id ? data.jamaah : j))
       toast.success('Data jamaah diperbarui')
+      router.refresh()
       setModal(null); setSelectedJamaah(null)
     } catch (e) {
       toast.error(pesanError(e, 'Gagal memperbarui'))
@@ -250,6 +266,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
       setJamaah((p) => p.filter((j) => j.id_hewan !== selectedHewan.id))
       if (expandedId === selectedHewan.id) setExpandedId(null)
       toast.success(`${data.kode_resi} dan semua jamaahnya dihapus`)
+      router.refresh()
       setModal(null); setSelectedHewan(null)
     } catch (e) {
       toast.error(pesanError(e, 'Gagal menghapus hewan'))
@@ -296,6 +313,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
       if (!res.ok) throw new Error(data.error)
       setJamaah((p) => [...p, ...data.jamaah])
       toast.success(`${tambahKeHewanForm.nama_lengkap} ditambahkan ke ${selectedHewan.kode_resi}`)
+      router.refresh()
       setModal(null); setSelectedHewan(null); setTambahKeHewanForm(EMPTY_JAMAAH)
     } catch (e) {
       toast.error(pesanError(e, 'Gagal menambah jamaah'))
@@ -339,6 +357,7 @@ export default function HewanClient({ hewanList, jamaahList, workspaceId, namaWo
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)
       toast.success(`${data.deleted} hewan & ${data.jamaahDeleted} jamaah berhasil dihapus`)
+      router.refresh()
       setHewan([])
       setJamaah([])
       setModal(null)

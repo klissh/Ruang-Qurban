@@ -2,9 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { dbErrorResponse, parseBody, pesanZod, requireApiAccess } from '@/lib/access'
 import { generateKodeResi } from '@/lib/utils'
-import { pisahkanDuplikat, type JamaahTerdaftar } from '@/lib/importParser'
-
-const BARIS_PER_AMBIL = 1000
+import { pisahkanDuplikat } from '@/lib/importParser'
+import { fetchAllRows } from '@/lib/fetchAllRows'
 
 const bodySchema = z.object({
   kelompokList: z.array(z.unknown()).min(1, 'Tidak ada data untuk diimport').max(1000, 'Maksimal 1000 kelompok per file'),
@@ -67,22 +66,16 @@ export async function POST(request: NextRequest) {
   const periodeId = periodeAktif.id
 
   // ── Lewati jamaah yang sudah terdaftar, misalnya berkas yang sama diunggah ulang ──
-  const terdaftar: JamaahTerdaftar[] = []
-  for (;;) {
-    const dari = terdaftar.length
-    const { data, error } = await supabase
-      .from('jamaah')
-      .select('nama_lengkap, no_hp, kode_jamaah')
-      .eq('id_workspace', workspaceId)
-      .eq('periode_id', periodeId)
-      .is('deleted_at', null)
-      .order('id')
-      .range(dari, dari + BARIS_PER_AMBIL - 1)
-    if (error) return dbErrorResponse(error, 'Gagal memeriksa jamaah yang sudah terdaftar')
-    // Berhenti di halaman kosong, bukan halaman pendek: batas baris proyek Supabase bisa di bawah 1000
-    if (!data.length) break
-    terdaftar.push(...data.map((j) => ({ ...j, tipe: tipeDariKode(j.kode_jamaah) })))
-  }
+  const jamaahLama = await fetchAllRows((dari, sampai) => supabase
+    .from('jamaah')
+    .select('nama_lengkap, no_hp, kode_jamaah')
+    .eq('id_workspace', workspaceId)
+    .eq('periode_id', periodeId)
+    .is('deleted_at', null)
+    .order('id')
+    .range(dari, sampai))
+  if (jamaahLama.error) return dbErrorResponse(jamaahLama.error, 'Gagal memeriksa jamaah yang sudah terdaftar')
+  const terdaftar = (jamaahLama.data ?? []).map((j) => ({ ...j, tipe: tipeDariKode(j.kode_jamaah) }))
   const { baru, dilewati, peringatan } = pisahkanDuplikat(validList, terdaftar)
 
   if (body.periksa) return NextResponse.json({ sisa: baru.length, dilewati, peringatan })
@@ -94,26 +87,21 @@ export async function POST(request: NextRequest) {
 
   // ── Hitung nomor terakhir yang sudah ada — scope ke periode aktif saja ───
   // Ini memastikan tiap periode baru mulai dari SAPI-A01, KMB-001, dst.
-  const [sapiA, sapiB, kambing] = await Promise.all([
-    supabase.from('hewan').select('kode_resi').eq('id_workspace', workspaceId).eq('periode_id', periodeId).like('kode_resi', 'SAPI-A%'),
-    supabase.from('hewan').select('kode_resi').eq('id_workspace', workspaceId).eq('periode_id', periodeId).like('kode_resi', 'SAPI-B%'),
-    supabase.from('hewan').select('kode_resi').eq('id_workspace', workspaceId).eq('periode_id', periodeId).like('kode_resi', 'KMB-%'),
-  ])
+  const kode = await fetchAllRows((dari, sampai) => supabase
+    .from('hewan')
+    .select('kode_resi')
+    .eq('id_workspace', workspaceId)
+    .eq('periode_id', periodeId)
+    .order('kode_resi')
+    .range(dari, sampai))
+  if (kode.error) return dbErrorResponse(kode.error, 'Gagal membaca nomor hewan terakhir')
 
-  const nomorErr = sapiA.error ?? sapiB.error ?? kambing.error
-  if (nomorErr) return dbErrorResponse(nomorErr, 'Gagal membaca nomor hewan terakhir')
+  const nomorTerakhir = (prefix: string) => (kode.data ?? []).reduce((maks, { kode_resi }) =>
+    kode_resi.startsWith(prefix) ? Math.max(maks, Number(kode_resi.match(/(\d+)$/)?.[1] ?? 0)) : maks, 0)
 
-  function maxKodeNum(rows: { kode_resi: string }[] | null): number {
-    if (!rows || rows.length === 0) return 0
-    return Math.max(0, ...rows.map((r) => {
-      const m = r.kode_resi.match(/(\d+)$/)
-      return m ? parseInt(m[1], 10) : 0
-    }))
-  }
-
-  let sapiACount   = maxKodeNum(sapiA.data)
-  let sapiBCount   = maxKodeNum(sapiB.data)
-  let kambingCount = maxKodeNum(kambing.data)
+  let sapiACount   = nomorTerakhir('SAPI-A')
+  let sapiBCount   = nomorTerakhir('SAPI-B')
+  let kambingCount = nomorTerakhir('KMB-')
 
   for (const kelompok of baru) {
     let kode_resi   : string

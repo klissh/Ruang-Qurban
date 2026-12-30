@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { UserPlus, Trash2, ShieldCheck, Pencil } from 'lucide-react'
 import { CustomSelect } from '@/components/ui/CustomSelect'
@@ -25,6 +26,7 @@ interface Props {
 }
 
 export default function PanitiaClient({ anggotaList, workspaceRoles, currentUserId, isSuperAdmin, slug }: Props) {
+  const router = useRouter()
   const [list, setList]             = useState<AnggotaRow[]>(anggotaList)
   const [showAdd, setShowAdd]       = useState(false)
   const [showEdit, setShowEdit]     = useState(false)
@@ -61,6 +63,7 @@ export default function PanitiaClient({ anggotaList, workspaceRoles, currentUser
       setList((p) => [...p, { ...data.profile, workspace_roles: wr ? { id:wr.id, nama:wr.nama } : null }])
       setShowAdd(false); setEmailInput('')
       toast.success('Anggota berhasil ditambahkan')
+      router.refresh()
     } catch (e) { toast.error(pesanError(e, 'Gagal')) }
     finally { setSaving(false) }
   }
@@ -83,6 +86,7 @@ export default function PanitiaClient({ anggotaList, workspaceRoles, currentUser
       ))
       setShowEdit(false); setEditTarget(null)
       toast.success('Role berhasil diperbarui')
+      router.refresh()
     } catch (e) { toast.error(pesanError(e, 'Gagal')) }
     finally { setUpdating(null) }
   }
@@ -100,6 +104,7 @@ export default function PanitiaClient({ anggotaList, workspaceRoles, currentUser
       if (!res.ok) throw new Error(data.error)
       setList((p) => p.filter((a) => a.id !== userId))
       toast.success(`${nama} telah dikeluarkan dari workspace`)
+      router.refresh()
     } catch (e) { toast.error(pesanError(e, 'Gagal')) }
     finally { setRemoving(null) }
   }

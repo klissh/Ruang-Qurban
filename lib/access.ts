@@ -71,6 +71,17 @@ export const loadSesi = cache(async (): Promise<Sesi> => {
   }
 })
 
+/** Periode aktif workspace; hasilnya dipakai bersama oleh layout dan halaman. */
+export const getCachedActivePeriode = cache(async (workspaceId: string) => {
+  const { supabase } = await requireMember()
+  return supabase
+    .from('periode_qurban')
+    .select('id, tahun, nama_event')
+    .eq('id_workspace', workspaceId)
+    .eq('status', 'aktif')
+    .maybeSingle()
+})
+
 // ─── Halaman ──────────────────────────────────────────────────────────────
 
 export async function requireMember(): Promise<Access> {

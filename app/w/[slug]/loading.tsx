@@ -1,39 +1,20 @@
-// loading.tsx — ditampilkan oleh Next.js saat server component
-// di halaman workspace sedang fetch data (navigasi antar menu dashboard)
+import { KARTU } from '@/components/ui/gaya'
 
+/** Kerangka halaman selama data server dimuat, supaya ketukan menu langsung terasa. */
 export default function WorkspaceLoading() {
+  const balok = 'rounded-lg bg-surface-3'
   return (
-    <div
-      style={{
-        display:        'flex',
-        alignItems:     'center',
-        justifyContent: 'center',
-        height:         '100%',
-        minHeight:      '60vh',
-      }}
-    >
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
-        {/* Spinner cincin */}
-        <div
-          style={{
-            width:  44,
-            height: 44,
-            border: '3px solid var(--primary-line)',
-            borderTop: '3px solid var(--primary)',
-            borderRadius: '50%',
-            animation: 'spin 0.7s linear infinite',
-          }}
-        />
-        <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0 }}>
-          Memuat data…
-        </p>
-      </div>
-
-      <style>{`
-        @keyframes spin {
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
+    <div role="status" className="space-y-3 motion-safe:animate-pulse">
+      <span className="sr-only">Memuat data...</span>
+      <div className={`${balok} h-8 w-48`} />
+      <div className={`${KARTU} h-14`} />
+      <div className={`${KARTU} h-11`} />
+      {Array.from({ length: 5 }, (_, i) => (
+        <div key={i} className={`${KARTU} space-y-3 p-4`}>
+          <div className={`${balok} h-4 w-1/3`} />
+          <div className={`${balok} h-3 w-2/3`} />
+        </div>
+      ))}
     </div>
   )
 }

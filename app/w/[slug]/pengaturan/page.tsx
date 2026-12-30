@@ -14,7 +14,7 @@ export default async function PengaturanPage({ searchParams }: { searchParams: P
       .order('created_at'),
     supabase
       .from('kurir')
-      .select('id, nama, no_hp, created_at, updated_at')
+      .select('id, nama, no_hp')
       .eq('id_workspace', workspaceId)
       .order('nama'),
   ])

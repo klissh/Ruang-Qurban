@@ -1,4 +1,5 @@
-import { dataOrThrow, requirePageAccess } from '@/lib/access'
+import { dataOrThrow, getCachedActivePeriode, requirePageAccess } from '@/lib/access'
+import { fetchAllRows } from '@/lib/fetchAllRows'
 import TanpaPeriode from '@/components/ui/TanpaPeriode'
 import PengantaranClient from './PengantaranClient'
 import type { StatusAntar, JenisHewan, Kurir } from '@/types'
@@ -21,17 +22,12 @@ interface JamaahRow {
 export default async function PengantaranPage() {
   const { supabase, workspaceId, workspace, isSuperAdmin } = await requirePageAccess('pengantaran')
 
-  const periodeAktif = dataOrThrow(await supabase
-    .from('periode_qurban')
-    .select('id')
-    .eq('id_workspace', workspaceId)
-    .eq('status', 'aktif')
-    .maybeSingle())
+  const periodeAktif = dataOrThrow(await getCachedActivePeriode(workspaceId))
 
   if (!periodeAktif) return <TanpaPeriode judul="Pengantaran" slug={workspace.slug} bisaBuat={isSuperAdmin} />
 
   const [jamaahRes, kurirRes] = await Promise.all([
-    supabase
+    fetchAllRows((dari, sampai) => supabase
       .from('jamaah')
       .select(`
         id, nama_lengkap, atas_nama, no_hp, alamat_lengkap,
@@ -42,10 +38,12 @@ export default async function PengantaranPage() {
       .eq('periode_id', periodeAktif.id)
       .is('deleted_at', null)
       .eq('hewan.status', 'SELESAI')
-      .order('kode_jamaah'),
+      .order('kode_jamaah')
+      .order('id')
+      .range(dari, sampai)),
     supabase
       .from('kurir')
-      .select('id, nama, no_hp, created_at, updated_at')
+      .select('id, nama, no_hp')
       .eq('id_workspace', workspaceId)
       .order('nama'),
   ])

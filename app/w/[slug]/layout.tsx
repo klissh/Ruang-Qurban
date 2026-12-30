@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { requireMember } from '@/lib/access'
+import { getCachedActivePeriode, requireMember } from '@/lib/access'
 import Sidebar from '@/components/dashboard/Sidebar'
 import { WorkspaceProvider } from '@/context/WorkspaceContext'
 
@@ -13,7 +13,7 @@ export default async function WorkspaceLayout({
   const { slug: rawSlug } = await params
   const slug = decodeURIComponent(rawSlug)
 
-  const { supabase, workspace, workspaceId, userId, namaUser, role, roleName: customRole, permissions } = await requireMember()
+  const { workspace, workspaceId, userId, namaUser, role, roleName: customRole, permissions } = await requireMember()
 
   if (decodeURIComponent(workspace.slug) !== slug) redirect(`/w/${workspace.slug}`)
 
@@ -22,12 +22,7 @@ export default async function WorkspaceLayout({
   const roleName = customRole ?? (role === 'SUPER_ADMIN' ? 'Super Admin' : 'Belum ada role')
 
   // Hanya untuk lencana tahun di header HP; bila gagal, lencana tidak tampil
-  const { data: periode } = await supabase
-    .from('periode_qurban')
-    .select('tahun')
-    .eq('id_workspace', workspaceId)
-    .eq('status', 'aktif')
-    .maybeSingle()
+  const { data: periode } = await getCachedActivePeriode(workspaceId)
 
   const contextValue = {
     workspaceId,

@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { ArrowRight, ChevronDown } from 'lucide-react'
-import { dataOrThrow, requirePageAccess } from '@/lib/access'
+import { dataOrThrow, getCachedActivePeriode, requirePageAccess } from '@/lib/access'
+import { fetchAllRows } from '@/lib/fetchAllRows'
 import { FASE_SEMBELIH, persen, sudahDisembelih } from '@/lib/lapangan'
 import { STATUS_ANTAR_CONFIG, STATUS_CONFIG } from '@/lib/statusLabels'
 import { JUDUL, KARTU } from '@/components/ui/gaya'
@@ -31,21 +32,18 @@ function KartuProgres({ judul, bagian, total, satuan }: { judul: string; bagian:
 export default async function AnalitikPage() {
   const { supabase, workspaceId: wid, workspace, isSuperAdmin, permissions } = await requirePageAccess('analitik')
 
-  const periode = dataOrThrow(await supabase
-    .from('periode_qurban')
-    .select('id, tahun, nama_event')
-    .eq('id_workspace', wid)
-    .eq('status', 'aktif')
-    .maybeSingle())
+  const periode = dataOrThrow(await getCachedActivePeriode(wid))
   if (!periode) return <TanpaPeriode judul="Ringkasan" slug={workspace.slug} bisaBuat={isSuperAdmin} />
 
   const [hewanRes, jamaahRes, antarRes] = await Promise.all([
-    supabase
+    fetchAllRows((dari, sampai) => supabase
       .from('hewan')
       .select('jenis_hewan, status')
       .eq('id_workspace', wid)
       .eq('periode_id', periode.id)
-      .is('deleted_at', null),
+      .is('deleted_at', null)
+      .order('id')
+      .range(dari, sampai)),
     supabase
       .from('jamaah')
       .select('id', { count: 'exact', head: true })
@@ -53,13 +51,15 @@ export default async function AnalitikPage() {
       .eq('periode_id', periode.id)
       .is('deleted_at', null),
     // Hanya hewan SELESAI, supaya angkanya sama dengan daftar di halaman Pengantaran
-    supabase
+    fetchAllRows((dari, sampai) => supabase
       .from('jamaah')
       .select('status_antar, hewan!inner(status)')
       .eq('id_workspace', wid)
       .eq('periode_id', periode.id)
       .is('deleted_at', null)
-      .eq('hewan.status', 'SELESAI'),
+      .eq('hewan.status', 'SELESAI')
+      .order('id')
+      .range(dari, sampai)),
   ])
   dataOrThrow(jamaahRes)
   const hewan = (dataOrThrow(hewanRes) ?? []) as { jenis_hewan: string; status: StatusHewan }[]

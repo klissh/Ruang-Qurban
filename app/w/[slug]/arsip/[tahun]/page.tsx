@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation'
-import { dataOrThrow, requirePageAccess } from '@/lib/access'
+import { dataOrThrow, getCachedActivePeriode, requirePageAccess } from '@/lib/access'
+import { fetchAllRows } from '@/lib/fetchAllRows'
 import ArsipDetailClient from './ArsipDetailClient'
 import type { Periode } from '@/types'
 
@@ -14,45 +15,47 @@ export default async function ArsipDetailPage({ params }: Props) {
 
   const { supabase, workspaceId, workspace, role } = await requirePageAccess('arsip')
 
-  const periodeData = dataOrThrow(await supabase
-    .from('periode_qurban')
-    .select('*')
-    .eq('id_workspace', workspaceId)
-    .eq('tahun', tahun)
-    .maybeSingle())
+  const [periodeRes, aktifRes] = await Promise.all([
+    supabase
+      .from('periode_qurban')
+      .select('id, tahun, nama_event, status, diarsipkan_pada')
+      .eq('id_workspace', workspaceId)
+      .eq('tahun', tahun)
+      .maybeSingle(),
+    getCachedActivePeriode(workspaceId),
+  ])
+  const periodeData = dataOrThrow(periodeRes)
 
   if (!periodeData) notFound()
 
   const periode = periodeData as Periode
 
   // Cek apakah ada periode aktif lain (untuk tombol "Buka Kembali")
-  const aktifLain = dataOrThrow(await supabase
-    .from('periode_qurban')
-    .select('id')
-    .eq('id_workspace', workspaceId)
-    .eq('status', 'aktif')
-    .neq('id', periode.id)
-    .maybeSingle())
-
-  const adaPeriodeAktifLain = !!aktifLain
+  const aktif = dataOrThrow(aktifRes)
+  const adaPeriodeAktifLain = !!aktif && aktif.id !== periode.id
 
   // Query hewan & jamaah untuk periode ini (read-only view)
   const [hewanRes, jamaahRes] = await Promise.all([
-    supabase
-    .from('hewan')
-    .select('*')
-    .eq('id_workspace', workspaceId)
-    .eq('periode_id', periode.id)
-    .is('deleted_at', null)
-    .order('jenis_hewan')
-    .order('kode_resi'),
-    supabase
-    .from('jamaah')
-    .select('*')
-    .eq('id_workspace', workspaceId)
-    .eq('periode_id', periode.id)
-    .is('deleted_at', null)
-    .order('created_at'),
+    fetchAllRows((dari, sampai) => supabase
+      .from('hewan')
+      .select('id, kode_resi, kode_publik, jenis_hewan, status')
+      .eq('id_workspace', workspaceId)
+      .eq('periode_id', periode.id)
+      .is('deleted_at', null)
+      .order('jenis_hewan')
+      .order('kode_resi')
+      .range(dari, sampai)),
+    fetchAllRows((dari, sampai) => supabase
+      .from('jamaah')
+      .select('id, id_hewan, nama_lengkap, atas_nama, no_hp, alamat_lengkap, kode_jamaah')
+      .eq('id_workspace', workspaceId)
+      .eq('periode_id', periode.id)
+      .is('deleted_at', null)
+      // Satu kelompok disimpan bersamaan, jadi created_at-nya sama: kode_jamaah menjaga urutannya
+      .order('created_at')
+      .order('kode_jamaah')
+      .order('id')
+      .range(dari, sampai)),
   ])
 
   return (

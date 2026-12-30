@@ -184,6 +184,7 @@ function InfoMasjid({ workspace }: { workspace: Workspace }) {
 export default function PengaturanClient({ tab, workspace, roles: initialRoles, kurirList: initialKurirList }: {
   tab: 'info' | 'role' | 'kurir'; workspace: Workspace; roles: WorkspaceRole[]; kurirList: Kurir[]
 }) {
+  const router = useRouter()
   const [roles, setRoles]         = useState<WorkspaceRole[]>(initialRoles)
   const [modalRole, setModalRole] = useState<Partial<WorkspaceRole> | null>(null)
   const [showModal, setShowModal] = useState(false)
@@ -209,6 +210,7 @@ export default function PengaturanClient({ tab, workspace, roles: initialRoles, 
       if (!res.ok) throw new Error(data.error)
       setRoles((p) => p.filter((x) => x.id !== r.id))
       toast.success(`Role "${r.nama}" dihapus`)
+      router.refresh()
     } catch (e) { toast.error(pesanError(e, 'Gagal menghapus role')) }
     finally { setDeleting(null) }
   }
@@ -220,6 +222,7 @@ export default function PengaturanClient({ tab, workspace, roles: initialRoles, 
       return [...p, saved]
     })
     setShowModal(false)
+    router.refresh()
   }
 
   // ── Kurir CRUD ───────────────────────────────────────────────────────────────
@@ -247,6 +250,7 @@ export default function PengaturanClient({ tab, workspace, roles: initialRoles, 
         toast.success('Kurir ditambahkan')
       }
       setShowKurirModal(false)
+      router.refresh()
     } catch (e) { toast.error(pesanError(e, 'Gagal')) }
     finally { setSavingKurir(false) }
   }
@@ -259,6 +263,7 @@ export default function PengaturanClient({ tab, workspace, roles: initialRoles, 
       if (!res.ok) throw new Error()
       setKurirList((p) => p.filter((k) => k.id !== id))
       toast.success(`${nama} dihapus`)
+      router.refresh()
     } catch { toast.error('Gagal menghapus kurir') }
     finally { setDeletingKurir(null) }
   }

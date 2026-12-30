@@ -10,10 +10,8 @@
     "test": "node --test \"lib/*.test.mjs\""
   },
   "dependencies": {
-    "@react-pdf/renderer": "^4.5.1",
     "@supabase/ssr": "^0.12.0",
     "@supabase/supabase-js": "^2.109.0",
-    "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.22.0",
     "next": "^16.5.3",

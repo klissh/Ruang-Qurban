@@ -5,11 +5,20 @@ import type { AnggotaRow } from './PanitiaClient'
 export default async function PanitiaPage() {
   const { supabase, workspaceId, workspace, userId, isSuperAdmin } = await requirePageAccess('manajemen_anggota')
 
-  const anggotaRaw = dataOrThrow(await supabase
-    .from('profiles')
-    .select('id, nama_lengkap, role, email, created_at, workspace_role_id, workspace_roles(id, nama)')
-    .eq('id_workspace', workspaceId)
-    .order('nama_lengkap'))
+  const [anggotaRes, rolesRes] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('id, nama_lengkap, role, email, created_at, workspace_role_id, workspace_roles(id, nama)')
+      .eq('id_workspace', workspaceId)
+      .order('nama_lengkap'),
+    supabase
+      .from('workspace_roles')
+      .select('id, nama, is_super_admin')
+      .eq('workspace_id', workspaceId)
+      .order('created_at'),
+  ])
+  const anggotaRaw = dataOrThrow(anggotaRes)
+  const workspaceRoles = dataOrThrow(rolesRes)
 
   // Supabase mengembalikan relasi sebagai array — normalkan ke single object | null
   const anggota: AnggotaRow[] = (anggotaRaw ?? []).map((a) => ({
@@ -18,12 +27,6 @@ export default async function PanitiaPage() {
       ? (a.workspace_roles[0] ?? null)
       : (a.workspace_roles ?? null),
   }))
-
-  const workspaceRoles = dataOrThrow(await supabase
-    .from('workspace_roles')
-    .select('id, nama, is_super_admin')
-    .eq('workspace_id', workspaceId)
-    .order('created_at'))
 
   return (
     <PanitiaClient

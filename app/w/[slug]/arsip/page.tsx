@@ -7,7 +7,7 @@ export default async function ArsipPage() {
 
   const allPeriode = dataOrThrow(await supabase
     .from('periode_qurban')
-    .select('*')
+    .select('id, tahun, nama_event, status, diarsipkan_pada')
     .eq('id_workspace', workspaceId)
     .order('tahun', { ascending: false }))
 

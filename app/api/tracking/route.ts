@@ -52,49 +52,51 @@ async function cariResi(raw: string) {
 
   // Ambil daftar jamaah — hanya field yang diperlukan untuk display publik
   // (no_hp dan alamat_lengkap sengaja tidak diambil)
-  const jamaah = dataOrThrow(await supabase
-    .from('jamaah')
-    .select('id, nama_lengkap, atas_nama, kode_jamaah, status_antar, diantar_oleh, keterangan_gagal')
-    .eq('id_hewan', hewan.id)
-    .is('deleted_at', null)
-    .order('created_at', { ascending: true }))
-
-  // Ambil nama workspace
-  const workspace = dataOrThrow(await supabase
-    .from('workspaces')
-    .select('nama')
-    .eq('id', hewan.id_workspace)
-    .maybeSingle())
-
-  // Ambil periode aktif workspace ini (untuk scope stats)
-  const periode = dataOrThrow(await supabase
-    .from('periode_qurban')
-    .select('id, tahun, nama_event')
-    .eq('id_workspace', hewan.id_workspace)
-    .eq('status', 'aktif')
-    .maybeSingle())
+  const [jamaahRes, workspaceRes, periodeRes] = await Promise.all([
+    supabase
+      .from('jamaah')
+      .select('id, nama_lengkap, atas_nama, kode_jamaah, status_antar, diantar_oleh, keterangan_gagal')
+      .eq('id_hewan', hewan.id)
+      .is('deleted_at', null)
+      .order('created_at', { ascending: true })
+      .order('kode_jamaah'),
+    supabase
+      .from('workspaces')
+      .select('nama')
+      .eq('id', hewan.id_workspace)
+      .maybeSingle(),
+    // Periode aktif workspace ini (untuk scope stats)
+    supabase
+      .from('periode_qurban')
+      .select('id, tahun, nama_event')
+      .eq('id_workspace', hewan.id_workspace)
+      .eq('status', 'aktif')
+      .maybeSingle(),
+  ])
+  const jamaah = dataOrThrow(jamaahRes)
+  const workspace = dataOrThrow(workspaceRes)
+  const periode = dataOrThrow(periodeRes)
 
   // Hitung total hewan + jamaah di workspace (periode aktif)
   let workspaceStats = { totalSapi: 0, totalKambing: 0, totalJamaah: 0, labelPeriode: '' }
   if (periode) {
-    const { data: allHewan } = await supabase
-      .from('hewan')
-      .select('jenis_hewan')
-      .eq('id_workspace', hewan.id_workspace)
-      .eq('periode_id', periode.id)
-      .is('deleted_at', null)
-
-    const { count: jmlJamaah } = await supabase
-      .from('jamaah')
+    // Dihitung di database: tidak terkena batas 1.000 baris dan tidak mengirim satu baris pun
+    const hitung = (tabel: 'hewan' | 'jamaah') => supabase
+      .from(tabel)
       .select('id', { count: 'exact', head: true })
       .eq('id_workspace', hewan.id_workspace)
       .eq('periode_id', periode.id)
       .is('deleted_at', null)
+    const [sapi, kambing, jamaahSemua] = await Promise.all([
+      hitung('hewan').eq('jenis_hewan', 'SAPI'),
+      hitung('hewan').eq('jenis_hewan', 'KAMBING'),
+      hitung('jamaah'),
+    ])
 
     workspaceStats = {
-      totalSapi:    (allHewan ?? []).filter((h: { jenis_hewan: string }) => h.jenis_hewan === 'SAPI').length,
-      totalKambing: (allHewan ?? []).filter((h: { jenis_hewan: string }) => h.jenis_hewan === 'KAMBING').length,
-      totalJamaah:  jmlJamaah ?? 0,
+      totalSapi:    sapi.count ?? 0,
+      totalKambing: kambing.count ?? 0,
+      totalJamaah:  jamaahSemua.count ?? 0,
       labelPeriode: periode.nama_event ?? `Qurban ${periode.tahun}`,
     }
   }

@@ -24,11 +24,8 @@ export type StatusAntar =
 
 export interface Kurir {
   id: string
-  id_workspace: string
   nama: string
   no_hp: string | null
-  created_at: string
-  updated_at: string
 }
 
 export type StatusPeriode = 'aktif' | 'arsip'
@@ -37,17 +34,14 @@ export type StatusPeriode = 'aktif' | 'arsip'
 // Database Row Types
 // ============================================================
 
+// Periode, Hewan, Jamaah: hanya kolom yang diambil halaman, supaya data yang dikirim ke HP tetap kecil
+
 export interface Periode {
   id: string
-  id_workspace: string
   tahun: number
   nama_event: string | null
-  tanggal_penyembelihan: string | null
   status: StatusPeriode
-  diarsipkan_oleh: string | null
   diarsipkan_pada: string | null
-  created_at: string
-  updated_at: string
 }
 
 export interface Workspace {
@@ -70,35 +64,20 @@ export interface Profile {
 
 export interface Hewan {
   id: string
-  id_workspace: string
-  periode_id: string
   kode_resi: string        // SAPI-A01 (internal, untuk panitia)
   kode_publik: string      // X7KQ-2M9R (acak, untuk jamaah)
   jenis_hewan: JenisHewan
   status: StatusHewan
-  url_dokumentasi: string | null
-  created_at: string
-  updated_at: string
-  deleted_at: string | null
 }
 
 export interface Jamaah {
   id: string
-  id_workspace: string
-  periode_id: string
   id_hewan: string | null
   nama_lengkap: string
   atas_nama: string | null   // nama keluarga jika mewakili
   no_hp: string | null
   alamat_lengkap: string | null
   kode_jamaah: string | null   // kode resi per-orang, auto-generate via trigger DB
-  status_antar: StatusAntar
-  waktu_antar: string | null
-  diantar_oleh: string | null
-  keterangan_gagal: string | null
-  created_at: string
-  updated_at: string
-  deleted_at: string | null
 }
 
 export interface StatusLog {

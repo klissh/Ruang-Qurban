@@ -189,10 +189,11 @@ function TrackingPageContent() {
 
   // Auto-refresh diam-diam tiap 30 detik selagi ada hasil aktif, supaya
   // perubahan status pengantaran dari panitia langsung kelihatan tanpa
-  // jamaah harus pencet "Cek" ulang
+  // jamaah harus pencet "Cek" ulang. Berhenti selama tab tersembunyi, lalu langsung segar saat dibuka lagi.
   useEffect(() => {
     if (!activeCode) return
-    const interval = setInterval(async () => {
+    const segarkan = async () => {
+      if (document.visibilityState === 'hidden') return
       try {
         const res = await fetch(`/api/tracking?kode=${encodeURIComponent(activeCode)}`)
         if (res.ok) {
@@ -202,8 +203,13 @@ function TrackingPageContent() {
       } catch {
         // diamkan — biarkan data lama tetap tampil, coba lagi 30 detik berikutnya
       }
-    }, 30000)
-    return () => clearInterval(interval)
+    }
+    const interval = setInterval(segarkan, 30_000)
+    document.addEventListener('visibilitychange', segarkan)
+    return () => {
+      clearInterval(interval)
+      document.removeEventListener('visibilitychange', segarkan)
+    }
   }, [activeCode])
 
   const statusPengantaran = result ? computeStatusPengantaran(result.jamaah) : null

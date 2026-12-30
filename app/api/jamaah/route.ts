@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { dbErrorResponse, parseBody, requireApiAccess } from '@/lib/access'
+import { fetchAllRows } from '@/lib/fetchAllRows'
 import { generateKodeResi, getMaxJamaah } from '@/lib/utils'
 
 const jamaahSchema = z.object({
@@ -108,15 +109,17 @@ export async function POST(request: NextRequest) {
   const prefix = jenis_hewan === 'SAPI' ? `SAPI-${tipe_sapi ?? 'A'}` : 'KMB-'
 
   // Hewan terhapus ikut dihitung supaya nomornya tidak dipakai ulang
-  const { data: kodeRows, error: kodeErr } = await supabase
+  const { data: kodeRows, error: kodeErr } = await fetchAllRows((dari, sampai) => supabase
     .from('hewan')
     .select('kode_resi')
     .eq('id_workspace', workspaceId)
     .eq('periode_id', periodeId)
     .like('kode_resi', `${prefix}%`)
+    .order('kode_resi')
+    .range(dari, sampai))
   if (kodeErr) return dbErrorResponse(kodeErr, 'Gagal membaca nomor hewan terakhir')
 
-  const nomorTerakhir = Math.max(0, ...kodeRows.map((r) => Number(r.kode_resi.match(/(\d+)$/)?.[1] ?? 0)))
+  const nomorTerakhir = Math.max(0, ...(kodeRows ?? []).map((r) => Number(r.kode_resi.match(/(\d+)$/)?.[1] ?? 0)))
   const kode_resi = generateKodeResi(jenis_hewan, nomorTerakhir + 1, tipe_sapi ?? 'A')
 
   const { data: hewan, error: hewanError } = await supabase

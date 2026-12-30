@@ -134,7 +134,6 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
       body: JSON.stringify(body),
     })
     if (res.ok) return
-    if (res.status === 409) router.refresh()
     throw new Error((await res.json()).error)
   }
 
@@ -147,6 +146,7 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
     } catch (e) {
       toast.error(pesanError(e, 'Gagal memperbarui status'))
     } finally {
+      router.refresh()
       setTimeout(() => setMaju(null), JEDA_SENTUH_GANDA)
     }
   }
@@ -174,6 +174,7 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
     setSelected(new Set(pilihan.map((h) => h.id).filter((id) => !berhasil.includes(id))))
     setBulkModal(null)
     setBulkLoading(false)
+    router.refresh()
   }
 
   async function handleSimpan() {
@@ -198,6 +199,7 @@ export default function StatusClient({ hewanList }: { hewanList: HewanItem[] }) 
     } catch (e) {
       toast.error(pesanError(e, 'Gagal memperbarui status'))
     } finally {
+      router.refresh()
       setLoading(false)
     }
   }

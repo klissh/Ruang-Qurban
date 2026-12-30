@@ -86,5 +86,10 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
+  matcher: [
+    '/((?!w/|_next/static|_next/image|favicon.ico|.*\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    // Prefetch menu hanya mengambil kerangka loading.tsx, jadi tidak perlu getUser per tautan.
+    // Halaman tetap memeriksa sesi dan izin sendiri lewat requirePageAccess().
+    { source: '/w/:path*', missing: [{ type: 'header', key: 'next-router-prefetch' }] },
+  ],
 }
