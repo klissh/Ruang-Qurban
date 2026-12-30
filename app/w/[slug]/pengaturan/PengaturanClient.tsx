@@ -6,7 +6,7 @@ import { Check, Copy, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import Modal from '@/components/ui/Modal'
 import ThemeToggle from '@/components/ui/ThemeToggle'
-import TabKelola from '@/components/dashboard/TabKelola'
+import TabKelola, { type TabKunci } from '@/components/dashboard/TabKelola'
 import { Isian, salin } from '@/components/ui/kontrol'
 import { JUDUL, KARTU, TOMBOL } from '@/components/ui/gaya'
 import { pesanError } from '@/lib/errors'
@@ -105,7 +105,7 @@ function RoleModal({ role, onClose, onSave }: {
 }
 
 // ── Info masjid ────────────────────────────────────────────────────────────────
-function InfoMasjid({ workspace, pengaturanDaftar }: { workspace: Workspace; pengaturanDaftar: PengaturanDaftar }) {
+function InfoMasjid({ workspace }: { workspace: Workspace }) {
   const router = useRouter()
   const [nama, setNama]         = useState(workspace.nama)
   const [saving, setSaving]     = useState(false)
@@ -143,9 +143,6 @@ function InfoMasjid({ workspace, pengaturanDaftar }: { workspace: Workspace; pen
         <button type="button" onClick={handleSimpanNama} disabled={!berubah || saving} className={TOMBOL.utama}>{saving ? 'Menyimpan...' : 'Simpan Nama'}</button>
       </section>
 
-      <PendaftaranOnline slug={workspace.slug} awal={pengaturanDaftar} />
-      <KatalogPermintaan awal={pengaturanDaftar} />
-
       <section className={`${KARTU} flex flex-col gap-3 p-4 sm:flex-row sm:items-center`}>
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold text-body">Link Tracking Publik</h2>
@@ -165,29 +162,29 @@ function InfoMasjid({ workspace, pengaturanDaftar }: { workspace: Workspace; pen
         <div className="rounded-xl border border-line-strong sm:min-w-52"><ThemeToggle denganLabel /></div>
       </section>
 
-      <details className={`${KARTU} px-4`}>
-        <summary className="flex min-h-12 cursor-pointer items-center text-sm font-semibold text-body">Info Teknis</summary>
-        <dl className="pb-3 text-sm">
+      <section className={`${KARTU} p-4`}>
+        <h2 className="mb-2 text-sm font-semibold text-body">Info Workspace</h2>
+        <dl className="text-sm">
           {[
-            ['ID Workspace', workspace.id],
             ['Slug (URL)', workspace.slug],
             ['URL Dashboard', `/w/${workspace.slug}`],
+            ['ID Workspace', workspace.id],
             ['Dibuat', new Date(workspace.created_at).toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' })],
           ].map(([label, nilai]) => (
-            <div key={label} className="flex flex-col border-t border-line py-2 sm:flex-row sm:justify-between sm:gap-4">
+            <div key={label} className="flex flex-col border-t border-line py-2 last:pb-0 sm:flex-row sm:justify-between sm:gap-4">
               <dt className="text-muted">{label}</dt>
               <dd className="break-all font-medium text-body">{nilai}</dd>
             </div>
           ))}
         </dl>
-      </details>
+      </section>
     </div>
   )
 }
 
 // ── PengaturanClient ───────────────────────────────────────────────────────────
 export default function PengaturanClient({ tab, workspace, pengaturanDaftar, roles: initialRoles, kurirList: initialKurirList }: {
-  tab: 'info' | 'role' | 'kurir'; workspace: Workspace; pengaturanDaftar: PengaturanDaftar; roles: WorkspaceRole[]; kurirList: Kurir[]
+  tab: Exclude<TabKunci, 'anggota'>; workspace: Workspace; pengaturanDaftar: PengaturanDaftar; roles: WorkspaceRole[]; kurirList: Kurir[]
 }) {
   const router = useRouter()
   const [roles, setRoles]         = useState<WorkspaceRole[]>(initialRoles)
@@ -281,7 +278,14 @@ export default function PengaturanClient({ tab, workspace, pengaturanDaftar, rol
       <TabKelola aktif={tab} slug={workspace.slug} />
       <h1 className={JUDUL}>Pengaturan</h1>
 
-      {tab === 'info' && <InfoMasjid key={workspace.nama} workspace={workspace} pengaturanDaftar={pengaturanDaftar} />}
+      {tab === 'info' && <InfoMasjid key={workspace.nama} workspace={workspace} />}
+
+      {tab === 'pendaftaran' && (
+        <div className="space-y-3">
+          <PendaftaranOnline slug={workspace.slug} awal={pengaturanDaftar} />
+          <KatalogPermintaan awal={pengaturanDaftar} />
+        </div>
+      )}
 
       {tab === 'role' && <>
         <div className="flex flex-wrap items-center justify-between gap-3">

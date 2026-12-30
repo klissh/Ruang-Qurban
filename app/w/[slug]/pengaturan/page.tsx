@@ -27,7 +27,7 @@ export default async function PengaturanPage({ searchParams }: { searchParams: P
 
   return (
     <PengaturanClient
-      tab={tab === 'role' || tab === 'kurir' ? tab : 'info'}
+      tab={tab === 'role' || tab === 'kurir' || tab === 'pendaftaran' ? tab : 'info'}
       workspace={{ id: workspaceId, ...workspace }}
       pengaturanDaftar={dataOrThrow(daftarRes) as PengaturanDaftar}
       roles={dataOrThrow(rolesRes) ?? []}

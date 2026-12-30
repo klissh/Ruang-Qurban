@@ -48,6 +48,7 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
   const nama = orang.map((o) => o.nama)
   const hewan = jenisHewan(jenis ?? 'SAPI_A')
   const chip = chipPublik(info, hewan)
+  const labelPilihan = (kode: string[]) => chip.filter((c) => kode.includes(c.kode)).map((c) => c.label)
   const rebutan = lewatKuota(info, hewan, orang.map((o) => o.kode))
   const maks = jenis ? MAKS_NAMA[jenis] : 7
   const total = jenis && totalTagihan(info, jenis, nama.length)
@@ -143,7 +144,7 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
       const res = await fetch(`/api/daftar/${encodeURIComponent(info.slug)}`, { method: 'POST', body: isi })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)
-      setSelesai({ ...data, pendaftar: pendaftar.trim() })
+      setSelesai({ ...data, pendaftar: pendaftar.trim(), permintaan: orang.map((o) => labelPilihan(o.kode)) })
       window.scrollTo({ top: 0 })
     } catch (err) {
       setGalat({ pesan: err instanceof TypeError || err instanceof SyntaxError ? 'Koneksi gagal. Isian Anda masih ada, silakan coba kirim lagi.' : pesanError(err, 'Pendaftaran gagal dikirim') })
@@ -276,7 +277,7 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
         {jenis && (
           <div className="rounded-xl bg-surface-2 px-3 py-1.5 text-sm text-body">
             <BarisRingkas label="Paket" isi={infoPaket(jenis, info.kambing_is_penitipan).judul} onUbah={() => pindah(1)} />
-            <BarisRingkas label={`${nama.length} nama`} isi={orang.map((o) => o.kode.length ? `${o.nama} (${chip.filter((c) => o.kode.includes(c.kode)).map((c) => c.label).join(', ')})` : o.nama).join(', ')} onUbah={() => pindah(2)} />
+            <BarisRingkas label={`${nama.length} nama`} isi={orang.map((o) => o.kode.length ? `${o.nama} (${labelPilihan(o.kode).join(', ')})` : o.nama).join(', ')} onUbah={() => pindah(2)} />
             <p className="border-t border-line py-2 font-bold text-heading">{rincianTagihan(info, jenis, nama.length)}</p>
           </div>
         )}

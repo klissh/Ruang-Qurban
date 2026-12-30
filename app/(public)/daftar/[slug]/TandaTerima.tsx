@@ -4,14 +4,14 @@ import { useEffect, useRef } from 'react'
 import { CheckCircle2, Copy, MessageCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { salin } from '@/components/ui/kontrol'
-import { KARTU, TOMBOL } from '@/components/ui/gaya'
+import { KARTU, LENCANA, TOMBOL } from '@/components/ui/gaya'
 import { nomorRekening, rupiah } from '@/lib/pendaftaran'
 import type { InfoDaftar, JenisPilihan } from '@/types'
 
-/** Jawaban POST /api/daftar/[slug], ditambah nama pendaftar dari formulir. */
+/** Jawaban POST /api/daftar/[slug], ditambah nama pendaftar dan label permintaan tiap nama dari formulir. */
 export interface HasilDaftar {
   kode_pendaftaran: string; total_tagihan: number | null; jumlah_slot: number; jenis_pilihan: JenisPilihan
-  daftar_pengqurban: string[]; sudah_transfer: boolean; pendaftar: string
+  daftar_pengqurban: string[]; sudah_transfer: boolean; pendaftar: string; permintaan: string[][]
 }
 
 async function salinKe(teks: string, pesan: string) {
@@ -83,7 +83,19 @@ Total tagihan: ${biaya}`
         ))}
         <div>
           <dt className="text-muted">Pengqurban ({nama.length} nama)</dt>
-          <dd><ol className="mt-1 list-decimal space-y-0.5 pl-5 font-semibold text-heading">{nama.map((n, i) => <li key={i} className="break-words">{n}</li>)}</ol></dd>
+          <dd><ol className="mt-1 list-decimal space-y-1.5 pl-5 font-semibold text-heading">
+            {nama.map((n, i) => (
+              <li key={i} className="break-words">
+                {n}
+                {hasil.permintaan[i]?.length > 0 && (
+                  <ul aria-label={`Permintaan ${n}`} className="mt-1 flex flex-wrap gap-1.5">
+                    {hasil.permintaan[i].map((p) => <li key={p} className={`${LENCANA} max-w-full whitespace-normal! border-primary-line bg-primary-soft text-primary-text`}>{p}</li>)}
+                  </ul>
+                )}
+              </li>
+            ))}
+          </ol></dd>
+          {hasil.permintaan.some((p) => p.length) && <dd className="mt-2 text-xs text-muted">Bagian yang kuotanya terbatas mengikuti urutan persetujuan panitia.</dd>}
         </div>
       </dl>
       {!hasil.sudah_transfer && total !== 0 && <div className="mt-4"><KartuRekening info={info} /></div>}

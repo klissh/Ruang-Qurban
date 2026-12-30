@@ -64,7 +64,7 @@ export default function PendaftaranClient({ menunggu, slotHewan, pengaturan, isS
       <h1 className={JUDUL}>Pendaftaran Masuk</h1>
       <p className={`${KARTU} px-4 py-3 text-sm text-body`}>
         Pendaftaran online sedang <strong className={pengaturan.pendaftaran_dibuka ? 'text-primary-text' : 'text-heading'}>{pengaturan.pendaftaran_dibuka ? 'dibuka' : 'ditutup'}</strong>.
-        {isSuperAdmin && <> <Link href={`/w/${slug}/pengaturan?tab=info`} className="inline-flex min-h-11 items-center font-semibold text-primary-text underline">Atur pendaftaran</Link></>}
+        {isSuperAdmin && <> <Link href={`/w/${slug}/pengaturan?tab=pendaftaran`} className="inline-flex min-h-11 items-center font-semibold text-primary-text underline">Atur pendaftaran</Link></>}
       </p>
       <BarisChip label="Status pendaftaran" nilai={tab} onPilih={bukaTab}
         pilihan={TAB.map((t) => t.key === 'MENUNGGU' ? { ...t, jumlah: menunggu.length } : t)} />
