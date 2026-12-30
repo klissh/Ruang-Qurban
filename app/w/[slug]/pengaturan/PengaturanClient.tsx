@@ -187,6 +187,9 @@ export default function PengaturanClient({ tab, workspace, pengaturanDaftar, rol
   tab: Exclude<TabKunci, 'anggota'>; workspace: Workspace; pengaturanDaftar: PengaturanDaftar; roles: WorkspaceRole[]; kurirList: Kurir[]
 }) {
   const router = useRouter()
+  const [formKotor, setFormKotor] = useState(false)
+  const [chipKotor, setChipKotor] = useState(false)
+  const [tujuan, setTujuan]       = useState<string | null>(null) // tab yang diklik saat ada isian belum disimpan
   const [roles, setRoles]         = useState<WorkspaceRole[]>(initialRoles)
   const [modalRole, setModalRole] = useState<Partial<WorkspaceRole> | null>(null)
   const [showModal, setShowModal] = useState(false)
@@ -275,15 +278,15 @@ export default function PengaturanClient({ tab, workspace, pengaturanDaftar, rol
 
   return (
     <div className="animate-slide-up space-y-4">
-      <TabKelola aktif={tab} slug={workspace.slug} />
+      <TabKelola aktif={tab} slug={workspace.slug} onCegat={formKotor || chipKotor ? setTujuan : undefined} />
       <h1 className={JUDUL}>Pengaturan</h1>
 
       {tab === 'info' && <InfoMasjid key={workspace.nama} workspace={workspace} />}
 
       {tab === 'pendaftaran' && (
         <div className="space-y-3">
-          <PendaftaranOnline slug={workspace.slug} awal={pengaturanDaftar} />
-          <KatalogPermintaan awal={pengaturanDaftar} />
+          <PendaftaranOnline slug={workspace.slug} awal={pengaturanDaftar} onKotor={setFormKotor} />
+          <KatalogPermintaan awal={pengaturanDaftar} onKotor={setChipKotor} />
         </div>
       )}
 
@@ -335,6 +338,16 @@ export default function PengaturanClient({ tab, workspace, pengaturanDaftar, rol
           </ul>
         )}
       </>}
+
+      {tujuan && (
+        <Modal judul="Perubahan Belum Disimpan" onClose={() => setTujuan(null)}
+          kaki={<div className="flex flex-wrap gap-2.5 *:flex-auto">
+            <button type="button" onClick={() => setTujuan(null)} className={TOMBOL.sekunder}>Tetap di Sini</button>
+            <button type="button" onClick={() => { setTujuan(null); router.push(tujuan) }} className={TOMBOL.bahaya}>Buang Perubahan &amp; Pindah</button>
+          </div>}>
+          <p className="text-sm">Isian di tab Pendaftaran belum disimpan dan akan hilang bila Anda pindah tab.</p>
+        </Modal>
+      )}
 
       {showModal && <RoleModal role={modalRole} onClose={() => setShowModal(false)} onSave={handleSaved} />}
 

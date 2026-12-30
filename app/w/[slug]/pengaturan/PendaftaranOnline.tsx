@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { Check, Copy, Loader2, Plus, Trash2, TriangleAlert } from 'lucide-react'
@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { AreaTeks, Isian, IsianRupiah, PilihSatu, salin } from '@/components/ui/kontrol'
 import { KARTU, TOMBOL } from '@/components/ui/gaya'
 import { pesanError } from '@/lib/errors'
+import { MAX_RUPIAH } from '@/lib/pendaftaran'
 import type { KontakPanitia, PengaturanDaftar } from '@/types'
 
 const PAKET = [
@@ -28,7 +29,7 @@ const isiForm = (p: PengaturanDaftar) => ({
 })
 
 /** Buka atau tutup formulir publik, dan atur harga serta rekening yang tampil di sana. */
-export default function PendaftaranOnline({ slug, awal }: { slug: string; awal: PengaturanDaftar }) {
+export default function PendaftaranOnline({ slug, awal, onKotor }: { slug: string; awal: PengaturanDaftar; onKotor: (kotor: boolean) => void }) {
   const router = useRouter()
   const [tersimpan, setTersimpan] = useState(awal)
   const [form, setForm] = useState(awal)
@@ -38,6 +39,8 @@ export default function PendaftaranOnline({ slug, awal }: { slug: string; awal: 
   const dibuka = tersimpan.pendaftaran_dibuka
   const paketAktif = PAKET.filter(({ kolom }) => tersimpan[kolom]).length
   const belumDisimpan = JSON.stringify(isiForm(form)) !== JSON.stringify(isiForm(tersimpan))
+  const hargaLewat = [form.harga_sapi_a, form.harga_sapi_b, form.harga_kambing].some((n) => (n ?? 0) > MAX_RUPIAH)
+  useEffect(() => { onKotor(belumDisimpan); return () => onKotor(false) }, [belumDisimpan, onKotor])
   const ubah = (isi: Partial<PengaturanDaftar>) => setForm((p) => ({ ...p, ...isi }))
   const teks = (kolom: (typeof TEKS)[number]) => ({
     value: form[kolom] ?? '', onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => ubah({ [kolom]: e.target.value }),
@@ -129,7 +132,7 @@ export default function PendaftaranOnline({ slug, awal }: { slug: string; awal: 
           <h3 className={SUBJUDUL}>Biaya</h3>
           <PilihSatu label="Label Kambing" nilai={form.kambing_is_penitipan ? 'titip' : 'paket'} onPilih={(v) => ubah({ kambing_is_penitipan: v === 'titip' })}
             pilihan={[{ key: 'titip', label: 'Penitipan Kambing' }, { key: 'paket', label: 'Paket Masjid' }]} />
-          <div className="grid items-end gap-3 sm:grid-cols-3">
+          <div className={`grid gap-3 sm:grid-cols-3 ${hargaLewat ? '' : 'items-end'}`}>
             <IsianRupiah label="Sapi A: harga per 1/7 (per orang)" nilai={form.harga_sapi_a} onUbah={(n) => ubah({ harga_sapi_a: n })} />
             <IsianRupiah label="Sapi B: biaya pemotongan per ekor" nilai={form.harga_sapi_b} onUbah={(n) => ubah({ harga_sapi_b: n })} />
             <IsianRupiah label={form.kambing_is_penitipan ? 'Kambing: biaya pemotongan per ekor' : 'Kambing: harga per ekor'} nilai={form.harga_kambing} onUbah={(n) => ubah({ harga_kambing: n })} />
@@ -179,7 +182,7 @@ export default function PendaftaranOnline({ slug, awal }: { slug: string; awal: 
         <div className={`flex flex-col gap-2 sm:flex-row-reverse sm:items-center sm:justify-end sm:gap-3 ${belumDisimpan
           ? 'sticky bottom-[calc(var(--nav-bawah)+0.5rem)] z-10 rounded-xl border border-(--proses-line) bg-surface p-2.5 shadow-(--shadow-modal) lg:bottom-3' : ''}`}>
           <p role="status" className="text-sm font-semibold text-(--proses) empty:hidden">{belumDisimpan && 'Perubahan belum disimpan'}</p>
-          <button type="submit" disabled={menyimpan} className={`${TOMBOL.utama} w-full sm:w-auto`}>{menyimpan ? 'Menyimpan...' : 'Simpan Pengaturan Pendaftaran'}</button>
+          <button type="submit" disabled={menyimpan || hargaLewat} className={`${TOMBOL.utama} w-full sm:w-auto`}>{menyimpan ? 'Menyimpan...' : 'Simpan Pengaturan Pendaftaran'}</button>
         </div>
       </form>
     </section>

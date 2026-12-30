@@ -8,9 +8,10 @@ import { toast } from 'sonner'
 import { useWorkspace } from '@/context/WorkspaceContext'
 import Modal from '@/components/ui/Modal'
 import { AreaTeks, BarisChip, IsianRupiah, PilihSatu } from '@/components/ui/kontrol'
+import { TombolSesuai } from '@/components/dashboard/Bayar'
 import { JUDUL, KARTU, LENCANA, TOMBOL } from '@/components/ui/gaya'
 import { pesanError } from '@/lib/errors'
-import { labelRombongan, rincianTagihan, rupiah, totalTagihan } from '@/lib/pendaftaran'
+import { galatBayar, labelRombongan, nominalAwal, rincianTagihan, rupiah, totalTagihan } from '@/lib/pendaftaran'
 import { METODE_AMBIL } from '@/lib/statusLabels'
 import { formatTanggal } from '@/lib/utils'
 import type { PendaftaranMasuk, PengaturanDaftar, StatusBayar, StatusPendaftaran } from '@/types'
@@ -163,22 +164,21 @@ function ModalSetujui({ d, pengaturan, slot, onClose, onSelesai }: {
   d: PendaftaranMasuk; pengaturan: PengaturanDaftar; slot: SlotHewan[]; onClose: () => void; onSelesai: () => void
 }) {
   const [tujuan, setTujuan] = useState(slot[0]?.id ?? '')
-  const [nominal, setNominal] = useState<number | null>(d.nominal_transfer || null)
-  const [pilihan, setPilihan] = useState<StatusBayar | null>(null)
   const [kirimWa, setKirimWa] = useState(false)
   const [menyimpan, setMenyimpan] = useState(false)
-  // Saran dari nominal, sampai bendahara memilih sendiri
   const total = totalTagihan(pengaturan, d.jenis_pilihan, d.jumlah_slot)
-  const statusBayar = pilihan ?? (total === 0 ? 'LUNAS' : !d.sudah_transfer ? 'BELUM_BAYAR' : total !== null && (nominal ?? 0) >= total ? 'LUNAS' : 'DP')
-  const perluNominal = statusBayar === 'DP' || (statusBayar === 'LUNAS' && total !== 0)
+  // Saran dari pengakuan pendaftar. Setelah itu status hanya berubah bila bendahara memilihnya.
+  const [statusBayar, setStatusBayar] = useState<StatusBayar>(
+    total === 0 ? 'LUNAS' : !d.sudah_transfer ? 'BELUM_BAYAR' : total !== null && d.nominal_transfer >= total ? 'LUNAS' : 'DP')
+  const [nominal, setNominal] = useState<number | null>(total === 0 || !d.sudah_transfer ? 0 : d.nominal_transfer || null)
+  const galat = galatBayar(statusBayar, nominal, total, d.jenis_pilihan === 'SAPI_B' ? 1 : d.jumlah_slot)
 
   async function setujui() {
-    if (perluNominal && !nominal) { toast.error('Isi nominal yang benar-benar diterima'); return }
     setMenyimpan(true)
     try {
       const hasil = await kirimAksi(`/api/pendaftaran/${d.id}/setujui`, {
         mode_penempatan: tujuan ? 'EKSISTING' : 'BARU', id_hewan_target: tujuan || null,
-        status_bayar: statusBayar, nominal_terbayar: perluNominal ? nominal : 0, kirim_wa: kirimWa,
+        status_bayar: statusBayar, nominal_terbayar: nominal ?? 0, kirim_wa: kirimWa,
       })
       const kode = [...new Set(hasil.jamaah.map((j: { kode_resi: string }) => j.kode_resi))].join(', ')
       toast.success(`${d.nama_lengkap}: ${d.jumlah_slot} nama masuk ke ${kode}`, { duration: 8000 })
@@ -194,7 +194,7 @@ function ModalSetujui({ d, pengaturan, slot, onClose, onSelesai }: {
     <Modal kunci judul="Setujui & Tempatkan" keterangan={`${d.nama_lengkap} · ${labelRombongan(d.jenis_pilihan, d.jumlah_slot, pengaturan.kambing_is_penitipan)}`} onClose={onClose}
       kaki={<>
         <button type="button" onClick={onClose} className={TOMBOL.sekunder}>Batal</button>
-        <button type="button" onClick={setujui} disabled={menyimpan} className={TOMBOL.utama}>{menyimpan ? 'Menyimpan...' : 'Setujui'}</button>
+        <button type="button" onClick={setujui} disabled={menyimpan || !!galat} className={TOMBOL.utama}>{menyimpan ? 'Menyimpan...' : 'Setujui'}</button>
       </>}>
       <div className="space-y-4">
         {d.jenis_pilihan !== 'SAPI_A' ? (
@@ -214,12 +214,11 @@ function ModalSetujui({ d, pengaturan, slot, onClose, onSelesai }: {
           </div>
         </fieldset>}
         <p className="text-sm text-body">Tagihan: <strong className="text-heading">{total === null ? 'harga belum diatur' : rincianTagihan(pengaturan, d.jenis_pilihan, d.jumlah_slot)}</strong></p>
-        <PilihSatu label="Status Bayar" nilai={statusBayar} onPilih={setPilihan}
-          pilihan={[{ key: 'LUNAS', label: 'Lunas' }, { key: 'DP', label: 'DP' }, { key: 'BELUM_BAYAR', label: 'Belum Bayar' }]} />
-        {perluNominal && <IsianRupiah label="Uang yang Diterima untuk Seluruh Nama (Rp)" nilai={nominal} onUbah={setNominal} petunjuk="Sesuaikan dengan mutasi rekening." />}
-        {statusBayar === 'LUNAS' && total !== null && nominal !== null && nominal < total && (
-          <p className="text-sm font-semibold text-(--proses)">Nominal masih kurang {rupiah(total - nominal)} dari tagihan.</p>
-        )}
+        <PilihSatu label="Status Bayar" nilai={statusBayar} onPilih={(s) => { setStatusBayar(s); setNominal(nominalAwal(s, total, d.nominal_transfer)) }}
+          pilihan={total === 0 ? [{ key: 'LUNAS', label: 'Lunas' }] : [{ key: 'LUNAS', label: 'Lunas' }, { key: 'DP', label: 'DP' }, { key: 'BELUM_BAYAR', label: 'Belum Bayar' }]} />
+        <IsianRupiah label="Uang yang Diterima untuk Seluruh Nama (Rp)" nilai={nominal} onUbah={setNominal} placeholder="0" galat={galat} disabled={total === 0 || statusBayar === 'BELUM_BAYAR'}
+          petunjuk={total === 0 ? 'Paket ini tanpa biaya.' : statusBayar === 'BELUM_BAYAR' ? 'Pilih DP atau Lunas untuk mengisi.' : 'Sesuaikan dengan mutasi rekening.'} />
+        {statusBayar === 'LUNAS' && total !== null && (nominal ?? 0) < total && <TombolSesuai onClick={() => setNominal(total)} />}
         <label htmlFor="kirim-wa" className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-semibold text-body">
           <input id="kirim-wa" type="checkbox" checked={kirimWa} onChange={(e) => setKirimWa(e.target.checked)} className="h-5 w-5 flex-shrink-0 accent-(--primary-solid)" />
           Kirim WhatsApp konfirmasi berisi kode tracking

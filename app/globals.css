@@ -153,6 +153,8 @@ input:focus, select:focus, textarea:focus {
   box-shadow: 0 0 0 3px var(--primary-soft) !important;
   outline: none;
 }
+/* Setelah aturan fokus: isian yang salah tetap merah selama diketik */
+:is(input, select, textarea)[aria-invalid=true] { border-color: var(--gagal) !important; box-shadow: 0 0 0 1px var(--gagal) !important; }
 :is(a, button, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--primary) !important;
   outline-offset: 2px;

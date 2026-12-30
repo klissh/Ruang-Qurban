@@ -37,9 +37,11 @@ export function periksaPermintaan(a: AturanPermintaan, jenis: JenisHewan, kode: 
   return null
 }
 
-/** Item yang jumlah peminatnya dalam satu sapi melebihi kuota. Kambing satu ekor per nama, jadi tidak pernah berebut. */
-export const lewatKuota = (a: AturanPermintaan, jenis: JenisHewan, perOrang: string[][]): ItemPermintaan[] =>
-  jenis === 'KAMBING' ? [] : chipPublik(a, jenis).filter((i) => i.punya_kuota && perOrang.filter((k) => k.includes(i.kode)).length > (i.kuota_per_hewan ?? 0))
+/** Bagian berkuota yang diminta dalam satu sapi, dengan jumlah peminatnya. Kambing satu ekor per nama, jadi tidak pernah berebut. */
+export const rekapKuota = (a: AturanPermintaan, jenis: JenisHewan, perOrang: string[][]): { kode: string; label: string; kuota: number; jumlah: number }[] =>
+  jenis === 'KAMBING' ? [] : chipPublik(a, jenis).filter((i) => i.punya_kuota)
+    .map((i) => ({ kode: i.kode, label: i.label, kuota: i.kuota_per_hewan ?? 0, jumlah: perOrang.filter((k) => k.includes(i.kode)).length }))
+    .filter((i) => i.jumlah > 0)
 
 const sapiA = (kode: string | undefined) => !!kode?.startsWith('SAPI-A')
 

@@ -5,7 +5,7 @@ import { FileDown } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Bayar, StatusBayar } from '@/types'
 import { pesanError } from '@/lib/errors'
-import { rupiah } from '@/lib/pendaftaran'
+import { galatBayar, nominalAwal, rupiah } from '@/lib/pendaftaran'
 import { BAYAR_CONFIG } from '@/lib/statusLabels'
 import { IsianRupiah, PilihSatu } from '@/components/ui/kontrol'
 import { KARTU, LENCANA, TOMBOL } from '@/components/ui/gaya'
@@ -63,19 +63,33 @@ export function RingkasBayar({ jamaah, bisaEkspor }: { jamaah: IsiBayar[]; bisaE
   )
 }
 
-export function FormBayar({ nilai, onUbah, diverifikasiOleh }: {
-  nilai: IsiBayar; onUbah: (n: IsiBayar) => void; diverifikasiOleh: string | null
+/** `asal` = pembayaran yang tersimpan. Data lama yang tidak konsisten baru diperiksa saat pembayarannya diubah. */
+export function FormBayar({ nilai, asal, galat, onUbah, diverifikasiOleh }: {
+  nilai: IsiBayar; asal: IsiBayar; galat: string | null; onUbah: (n: IsiBayar) => void; diverifikasiOleh: string | null
 }) {
+  const { nominal_tagihan: tagihan, nominal_terbayar: terbayar, status_bayar: status } = nilai
   return (
     <fieldset className="mt-4 space-y-3 rounded-xl border border-line px-3.5 pb-3.5">
       <legend className="px-1.5 text-sm font-bold text-heading">Pembayaran</legend>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <IsianRupiah label="Tagihan (Rp)" nilai={nilai.nominal_tagihan || null} placeholder="0" onUbah={(n) => onUbah({ ...nilai, nominal_tagihan: n ?? 0 })} />
-        <IsianRupiah label="Terbayar (Rp)" nilai={nilai.nominal_terbayar || null} placeholder="0" onUbah={(n) => onUbah({ ...nilai, nominal_terbayar: n ?? 0 })} />
-      </div>
-      <PilihSatu label="Status Bayar" nilai={nilai.status_bayar} onPilih={(s) => onUbah({ ...nilai, status_bayar: s })}
+      <PilihSatu label="Status Bayar" nilai={status} onPilih={(s) => onUbah({ ...nilai, status_bayar: s, nominal_terbayar: nominalAwal(s, tagihan, asal.nominal_terbayar) ?? 0 })}
         pilihan={(['BELUM_BAYAR', 'DP', 'LUNAS'] as const).map((key) => ({ key, label: BAYAR_CONFIG[key].label }))} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <IsianRupiah label="Tagihan (Rp)" nilai={tagihan || null} placeholder="0" onUbah={(n) => onUbah({ ...nilai, nominal_tagihan: n ?? 0 })} />
+        <IsianRupiah label="Terbayar (Rp)" nilai={terbayar || null} placeholder="0" galat={galat} onUbah={(n) => onUbah({ ...nilai, nominal_terbayar: n ?? 0 })}
+          disabled={status === 'BELUM_BAYAR' || (tagihan === 0 && terbayar === 0)}
+          petunjuk={status === 'BELUM_BAYAR' ? 'Pilih DP atau Lunas untuk mengisi.' : tagihan === 0 ? 'Isi Tagihan lebih dulu.' : undefined} />
+      </div>
+      {galat && status === 'LUNAS' && terbayar < tagihan && <TombolSesuai onClick={() => onUbah({ ...nilai, nominal_terbayar: tagihan })} />}
       {diverifikasiOleh && <p className="text-xs text-muted">Terakhir diverifikasi oleh {diverifikasiOleh}</p>}
     </fieldset>
   )
 }
+
+/** Galat pembayaran di formulir edit; null juga bila pembayarannya tidak diubah. */
+export const galatEditBayar = (nilai: IsiBayar, asal: IsiBayar): string | null =>
+  nilai.nominal_tagihan === asal.nominal_tagihan && nilai.nominal_terbayar === asal.nominal_terbayar && nilai.status_bayar === asal.status_bayar
+    ? null : galatBayar(nilai.status_bayar, nilai.nominal_terbayar, nilai.nominal_tagihan)
+
+export const TombolSesuai = ({ onClick }: { onClick: () => void }) => (
+  <button type="button" onClick={onClick} className={`${TOMBOL.sekunder} w-full`}>Sesuai Tagihan</button>
+)

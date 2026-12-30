@@ -5,7 +5,7 @@ import { dbErrorResponse, layananOffline, pesanZod } from '@/lib/access'
 import { BUCKET_BUKTI, bacaInfoDaftar, rupiahSchema } from '@/lib/daftar'
 import { LayananOfflineError } from '@/lib/errors'
 import { rapikanHp } from '@/lib/importParser'
-import { jenisGambar, MAKS_BUKTI, MAKS_NAMA, MIME_BUKTI, paketAktif, ringkasNama, totalTagihan } from '@/lib/pendaftaran'
+import { galatTransfer, jenisGambar, MAKS_BUKTI, MAKS_NAMA, MIME_BUKTI, paketAktif, ringkasNama, totalTagihan } from '@/lib/pendaftaran'
 import { jenisHewan, MAKS_ITEM, periksaPermintaan } from '@/lib/permintaan'
 import { createServiceClient } from '@/lib/supabase/server'
 import { JENIS_PILIHAN } from '@/types'
@@ -48,7 +48,7 @@ const schema = z.object({
   nama_pengirim: teksOpsional(255),
   no_hp_pengirim: z.string().trim().optional().transform((t, ctx) => t ? hp('Nomor HP pengirim')(t, ctx) : null),
   sudah_transfer: z.enum(['true', 'false']).transform((v) => v === 'true'),
-  nominal_transfer: z.string().regex(/^\d{0,10}$/, 'Isi dengan angka').default('').transform(Number).pipe(rupiahSchema),
+  nominal_transfer: z.string().regex(/^\d{0,20}$/, 'Isi dengan angka').default('').transform(Number).pipe(rupiahSchema),
   akad_disetujui: z.literal('true', 'Centang akad lebih dulu').transform(() => true),
 })
   .refine((d) => d.metode_ambil !== 'DIANTAR' || (d.alamat_lengkap?.length ?? 0) >= 5, { path: ['alamat_lengkap'], message: 'Alamat minimal 5 karakter bila daging diantar' })
@@ -108,6 +108,9 @@ export async function POST(request: NextRequest, { params }: Konteks) {
   if (!hasil) return tolak('Masjid tidak ditemukan', 404)
   if (!hasil.info.pendaftaran_dibuka || !hasil.periodeId) return tolak('Pendaftaran online sedang ditutup', 403)
   if (!paketAktif(hasil.info, data.jenis_pilihan)) return tolak('Pilihan hewan ini sedang tidak dibuka panitia', 400)
+  const total = totalTagihan(hasil.info, data.jenis_pilihan, nama.length) // null = harga belum diatur
+  const galat = sudah_transfer && (total === 0 ? 'Paket ini tanpa biaya, jadi tidak perlu transfer' : galatTransfer(data.nominal_transfer, total))
+  if (galat) return tolak(galat, 400)
   for (const o of orang) {
     const salah = periksaPermintaan(hasil.info, jenisHewan(data.jenis_pilihan), o.permintaan_kode)
     if (salah) return tolak(`${o.atas_nama}: ${salah}`, 400)
@@ -149,7 +152,7 @@ export async function POST(request: NextRequest, { params }: Konteks) {
   }
   return NextResponse.json({
     kode_pendaftaran: baris.kode_pendaftaran,
-    total_tagihan: totalTagihan(hasil.info, data.jenis_pilihan, nama.length), // null = harga belum diatur
+    total_tagihan: total,
     jumlah_slot: nama.length,
     jenis_pilihan: data.jenis_pilihan,
     daftar_pengqurban: nama,

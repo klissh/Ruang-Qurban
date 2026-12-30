@@ -12,6 +12,7 @@ import { METODE_AMBIL, STATUS_CONFIG } from '@/lib/statusLabels'
 import type { AturanPermintaan, Bayar, ItemPermintaan, PermintaanTampil, StatusHewan, JenisHewan, Hewan as HewanDasar, Jamaah as JamaahDasar, JamaahFormData, MetodeAmbil, Penerimaan, Role } from '@/types'
 import { generateKodeResi, getMaxJamaah } from '@/lib/utils'
 import { cocokJenis, cocokPenerimaan, nomorJamaah, type FilterJenis, type FilterPenerimaan } from '@/lib/lapangan'
+import { MAX_RUPIAH } from '@/lib/pendaftaran'
 import { chipPanitia } from '@/lib/permintaan'
 import { pesanError } from '@/lib/errors'
 import { useWorkspace } from '@/context/WorkspaceContext'
@@ -24,7 +25,7 @@ import CetakPickerModal from '@/components/cetak/CetakPickerModal'
 import LencanaPermintaan from '@/components/permintaan/LencanaPermintaan'
 import PilihPermintaan from '@/components/permintaan/PilihPermintaan'
 import MemuatModal from '@/components/ui/MemuatModal'
-import { FormBayar, LencanaBayar, RingkasBayar } from '@/components/dashboard/Bayar'
+import { FormBayar, galatEditBayar, LencanaBayar, RingkasBayar } from '@/components/dashboard/Bayar'
 import { bolehCheckIn, CheckInModal, LencanaPenerimaan, PilihPenerimaan } from '@/components/dashboard/CheckIn'
 
 type Hewan = HewanDasar & Penerimaan
@@ -157,6 +158,7 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, jumlahC
   const [selectedHewan, setSelectedHewan] = useState<Hewan | null>(null)
   const [editForm, setEditForm] = useState<JamaahFormData>(EMPTY_JAMAAH)
   const [editBayar, setEditBayar] = useState<Pick<Bayar, 'nominal_tagihan' | 'nominal_terbayar' | 'status_bayar'>>({ nominal_tagihan: 0, nominal_terbayar: 0, status_bayar: 'BELUM_BAYAR' })
+  const galatPembayaran = selectedJamaah && galatEditBayar(editBayar, selectedJamaah)
   const [pindahTargetId, setPindahTargetId] = useState<string>('')
   const [tambahKeHewanForm, setTambahKeHewanForm] = useState<JamaahFormData>(EMPTY_JAMAAH)
   const [konfirmasiHapus, setKonfirmasiHapus] = useState('')
@@ -671,9 +673,9 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, jumlahC
 
       {modal === 'editJamaah' && selectedJamaah && (
         <Modal kunci judul="Edit Jamaah" keterangan={`${selectedHewan?.kode_resi} · ${selectedJamaah.kode_jamaah ?? ''}`} onClose={tutup}
-          kaki={<>{batal}<button type="button" onClick={handleEditJamaah} disabled={saving} className={TOMBOL.utama}>{saving ? 'Menyimpan...' : 'Simpan Perubahan'}</button></>}>
+          kaki={<>{batal}<button type="button" onClick={handleEditJamaah} disabled={saving || !!galatPembayaran || editBayar.nominal_tagihan > MAX_RUPIAH} className={TOMBOL.utama}>{saving ? 'Menyimpan...' : 'Simpan Perubahan'}</button></>}>
           <FormJamaah nilai={editForm} chip={chipPanitia(aturan, selectedHewan?.jenis_hewan ?? 'SAPI', (permintaan[selectedJamaah.id] ?? []).map((p) => p.kode_item))} onUbah={(isi) => setEditForm((p) => ({ ...p, ...isi }))} />
-          <FormBayar nilai={editBayar} onUbah={setEditBayar} diverifikasiOleh={selectedJamaah.diverifikasi_oleh} />
+          <FormBayar nilai={editBayar} asal={selectedJamaah} galat={galatPembayaran} onUbah={setEditBayar} diverifikasiOleh={selectedJamaah.diverifikasi_oleh} />
         </Modal>
       )}
 

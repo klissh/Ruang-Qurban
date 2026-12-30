@@ -17,8 +17,8 @@ export default function NavigationProgress() {
       const anchor = (e.target as HTMLElement).closest('a')
       if (!anchor) return
       const href = anchor.getAttribute('href')
-      // Skip: anchor link, external link, link ke halaman yang sama
-      if (!href || href.startsWith('#') || href.startsWith('http') || href === pathname) return
+      // Skip: anchor link, external link, link ke halaman yang sama (juga bila hanya ?tab= yang beda: pathname tidak berubah, bilahnya tidak pernah selesai)
+      if (!href || href.startsWith('#') || href.startsWith('http') || href.split('?')[0] === pathname) return
 
       // Reset timer sebelumnya
       if (intervalRef.current) clearInterval(intervalRef.current)

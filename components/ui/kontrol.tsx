@@ -5,28 +5,29 @@ import { ChevronLeft, ChevronRight, ScanLine, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Nada } from '@/lib/statusLabels'
 import type { FilterJenis } from '@/lib/lapangan'
-import { bacaRupiah } from '@/lib/pendaftaran'
+import { bacaRupiah, MAX_RUPIAH, PESAN_MAKS_RUPIAH } from '@/lib/pendaftaran'
 import ModalPortal from './ModalPortal'
 import { INPUT, LABEL, TOMBOL, TOMBOL_IKON } from './gaya'
 
-export function Isian({ label, petunjuk, ...props }: { label: string; petunjuk?: string } & React.ComponentProps<'input'>) {
+/** `galat` menggantikan petunjuk di bawah isian dan menandainya salah. */
+export function Isian({ label, petunjuk, galat, ...props }: { label: string; petunjuk?: string; galat?: string | null } & React.ComponentProps<'input'>) {
   const id = useId()
   return (
     <div>
       <label htmlFor={id} className={LABEL}>{label}</label>
-      <input id={id} type="text" aria-describedby={petunjuk ? `${id}-p` : undefined} {...props} className={INPUT} />
-      {petunjuk && <p id={`${id}-p`} className="mt-1 text-xs text-muted">{petunjuk}</p>}
+      <input id={id} type="text" aria-describedby={petunjuk || galat ? `${id}-p` : undefined} aria-invalid={galat ? true : undefined} {...props} className={`${INPUT} disabled:cursor-not-allowed disabled:bg-surface-2`} />
+      <p id={`${id}-p`} aria-live="polite" className={`mt-1 empty:mt-0 ${galat ? 'text-sm font-semibold text-gagal' : 'text-xs text-muted'}`}>{galat || petunjuk}</p>
     </div>
   )
 }
 
 /** Nominal rupiah: titik ribuan muncul sendiri. Dengan `name`, yang terkirim ke formulir hanya angkanya. */
-export function IsianRupiah({ label, nilai, onUbah, name, ...props }: {
-  label: string; petunjuk?: string; nilai: number | null; onUbah: (n: number | null) => void; name?: string; required?: boolean; placeholder?: string
+export function IsianRupiah({ label, nilai, onUbah, name, galat, ...props }: {
+  label: string; petunjuk?: string; galat?: string | null; nilai: number | null; onUbah: (n: number | null) => void; name?: string; disabled?: boolean; placeholder?: string
 }) {
   return (
     <>
-      <Isian label={label} inputMode="numeric" autoComplete="off" maxLength={16} {...props}
+      <Isian label={label} inputMode="numeric" autoComplete="off" {...props} galat={galat || ((nilai ?? 0) > MAX_RUPIAH ? PESAN_MAKS_RUPIAH : null)}
         value={nilai === null ? '' : nilai.toLocaleString('id-ID')} onChange={(e) => onUbah(bacaRupiah(e.target.value))} />
       {name && <input type="hidden" name={name} value={nilai ?? 0} />}
     </>

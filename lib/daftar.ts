@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { type Access, dataOrThrow, dbErrorResponse } from '@/lib/access'
 import { hpUntukTautan } from '@/lib/lapangan'
+import { MAX_RUPIAH, PESAN_MAKS_RUPIAH } from '@/lib/pendaftaran'
 import { createServiceClient } from '@/lib/supabase/server'
 import { KOLOM_ATURAN_PERMINTAAN } from '@/lib/permintaanDb'
 import type { InfoDaftar, ItemPermintaan, KontakPanitia } from '@/types'
@@ -10,8 +11,7 @@ import type { InfoDaftar, ItemPermintaan, KontakPanitia } from '@/types'
 /** Private bucket: tidak ada policy untuk anon maupun authenticated, hanya service_role di server. */
 export const BUCKET_BUKTI = 'bukti-transfer'
 
-// Batas kolom INTEGER di database
-export const rupiahSchema = z.number().int('Nominal harus rupiah utuh').min(0, 'Nominal tidak boleh negatif').max(2_000_000_000, 'Nominal terlalu besar')
+export const rupiahSchema = z.number().int('Nominal harus rupiah utuh').min(0, 'Nominal tidak boleh negatif').max(MAX_RUPIAH, PESAN_MAKS_RUPIAH)
 
 /** Kolom workspaces untuk pengaturan pendaftaran (tipe PengaturanDaftar). */
 export const KOLOM_PENGATURAN =

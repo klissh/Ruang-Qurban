@@ -2,15 +2,15 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Check, ChevronUp, Plus, Trash2, Users } from 'lucide-react'
+import { Check, Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { AreaTeks, Isian, IsianRupiah, PilihSatu } from '@/components/ui/kontrol'
 import { INPUT, KARTU, LABEL, TOMBOL, TOMBOL_IKON } from '@/components/ui/gaya'
 import PilihPermintaan from '@/components/permintaan/PilihPermintaan'
 import { pesanError } from '@/lib/errors'
 import { rapikanHp } from '@/lib/importParser'
 import { kompresGambar } from '@/lib/kompresGambar'
-import { hargaPilihan, MAKS_NAMA, rincianTagihan, rupiah, totalTagihan } from '@/lib/pendaftaran'
-import { chipPublik, jenisHewan, lewatKuota, maksPermintaan } from '@/lib/permintaan'
+import { galatTransfer, hargaPilihan, MAKS_NAMA, rincianTagihan, rupiah, totalTagihan } from '@/lib/pendaftaran'
+import { chipPublik, jenisHewan, maksPermintaan, rekapKuota } from '@/lib/permintaan'
 import type { InfoDaftar, JenisPilihan, MetodeAmbil, SumberHewan } from '@/types'
 import TandaTerima, { infoPaket, KartuRekening, type HasilDaftar } from './TandaTerima'
 
@@ -49,12 +49,13 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
   const hewan = jenisHewan(jenis ?? 'SAPI_A')
   const chip = chipPublik(info, hewan)
   const labelPilihan = (kode: string[]) => chip.filter((c) => kode.includes(c.kode)).map((c) => c.label)
-  const rebutan = lewatKuota(info, hewan, orang.map((o) => o.kode))
+  const rekap = rekapKuota(info, hewan, orang.map((o) => o.kode))
   const maks = jenis ? MAKS_NAMA[jenis] : 7
   const total = jenis && totalTagihan(info, jenis, nama.length)
   const gratis = jenis !== null && total === 0
   const nominal = nominalDiubah === undefined ? total : nominalDiubah // terisi total tagihan sampai pendaftar mengubahnya
   const sudah = !gratis && transfer === 'sudah'
+  const galatNominal = sudah ? galatTransfer(nominal, total) : null
   const titipan = jenis === 'SAPI_B' || (jenis === 'KAMBING' && info.kambing_is_penitipan)
 
   // Pratinjau memegang salinan foto di memori sampai dilepas
@@ -84,7 +85,6 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
     }
     if (langkah === 3) {
       if (!gratis && !transfer) return { di: 'transfer', pesan: 'Pilih Sudah Transfer atau Transfer Nanti.' }
-      if (sudah && !nominal) return { di: 'nominal', pesan: 'Isi nominal yang ditransfer, atau pilih Transfer Nanti.' }
       if (sudah && !bukti) return { di: 'bukti', pesan: 'Sertakan foto bukti transfer, atau pilih Transfer Nanti.' }
       if (!isi.get('akad_disetujui')) return { di: 'akad', pesan: 'Centang akad lebih dulu.' }
     }
@@ -216,15 +216,21 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
           <button type="button" onClick={() => { setOrang((p) => [{ ...p[0], nama: pendaftar.trim() }, ...p.slice(1)]); setGalat(null) }}
             className="min-h-11 flex-shrink-0 cursor-pointer rounded-lg px-2 text-sm font-semibold text-primary-text underline underline-offset-2 hover:bg-surface-2">Pakai nama pendaftar</button>
         </div>
+        {chip.length > 0 && nama.length > 1 && (
+          <p className="text-xs text-body">Ingin minta bagian (mis. {chip.slice(0, 3).map((c) => c.label).join(', ')})? Pilih lewat tombol di tiap nama.</p>
+        )}
         <div role="group" aria-label="Daftar nama pengqurban" className="grid grid-cols-1 items-start gap-x-3 gap-y-2 sm:grid-cols-2">
           {orang.map(({ nama: n, kode }, i) => (
             <div key={i}>
               <div className="flex items-center justify-between gap-2">
-                <label htmlFor={`pengqurban-${i}`} className={chip.length ? 'text-sm font-semibold text-body' : LABEL}>Pengqurban #{i + 1}</label>
-                {chip.length > 0 && (
+                <label htmlFor={`pengqurban-${i}`} className={chip.length && nama.length > 1 ? 'flex-shrink-0 text-sm font-semibold text-body' : LABEL}>Pengqurban #{i + 1}</label>
+                {chip.length > 0 && nama.length > 1 && (
                   <button type="button" aria-expanded={terbuka === i} aria-controls={`permintaan-${i}`} onClick={() => setTerbuka(terbuka === i ? -1 : i)}
-                    className="inline-flex min-h-11 cursor-pointer items-center gap-1 rounded-lg px-2 text-sm font-semibold text-primary-text hover:bg-surface-2">
-                    {terbuka === i ? <ChevronUp size={14} aria-hidden /> : <Plus size={14} aria-hidden />} Permintaan{kode.length > 0 && ` (${kode.length})`}<span className="sr-only"> untuk Pengqurban #{i + 1}</span>
+                    className="mb-1 inline-flex min-h-11 min-w-0 cursor-pointer items-center gap-1.5 rounded-full border border-primary-line bg-primary-soft px-3.5 text-sm font-semibold text-primary-text hover:border-primary">
+                    {kode.length === 0 && <Plus size={14} aria-hidden className="flex-shrink-0" />}
+                    <span className="truncate">{kode.length ? labelPilihan(kode).join(', ') : 'Minta Bagian'}</span>
+                    {kode.length > 0 && <Pencil size={14} aria-hidden className="flex-shrink-0" />}
+                    <span className="sr-only">{kode.length > 0 && ', ubah permintaan'} untuk Pengqurban #{i + 1}</span>
                   </button>
                 )}
               </div>
@@ -235,13 +241,24 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
                   <button type="button" aria-label={`Hapus pengqurban #${i + 1}`} onClick={() => hapusNama(i)} className={TOMBOL_IKON}><Trash2 size={18} aria-hidden /></button>
                 )}
               </div>
-              {terbuka === i && (
+              {chip.length > 0 && (terbuka === i || nama.length === 1) && (
                 <div id={`permintaan-${i}`} className="mt-2">
+                  {nama.length === 1 && <p className={LABEL}>Permintaan bagian / khusus (opsional):</p>}
                   <PilihPermintaan label={`Permintaan Pengqurban #${i + 1}`} chip={chip} nilai={kode} maks={maksPermintaan(info, hewan)}
                     onUbah={(baru) => setOrang((p) => p.map((v, k) => k === i ? { ...v, kode: baru } : v))} />
                 </div>
               )}
             </div>
+          ))}
+        </div>
+        <div role="status" className="space-y-2 empty:hidden">
+          {nama.length > 1 && rekap.length > 0 && (
+            <p className="rounded-xl bg-surface-2 px-3 py-2 text-sm text-body">Rombongan ini: <strong className="text-heading">{rekap.map((r) => `${r.label} ${r.jumlah}/${r.kuota}`).join(' · ')}</strong></p>
+          )}
+          {rekap.filter((r) => r.jumlah > r.kuota).map((r) => (
+            <p key={r.kode} className="rounded-xl border border-(--proses-line) bg-(--proses-soft) px-3 py-2 text-sm text-(--proses)">
+              Kuota {r.label} per sapi {r.kuota} buah — permintaan ke-{r.kuota + 1} dst. otomatis masuk antrean cadangan{jenis === 'SAPI_A' && ' (diutamakan bila ada sisa stok sapi lain)'}.
+            </p>
           ))}
         </div>
         <div className="flex gap-2 empty:hidden">
@@ -253,13 +270,6 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
           )}
         </div>
         {nama.length > maks && <p role="alert" className="text-sm font-semibold text-gagal">Paket ini maksimal {maks} nama. Hapus {nama.length - maks} nama.</p>}
-        <div role="status" className="space-y-2 empty:hidden">
-          {rebutan.map((i) => (
-            <p key={i.kode} className="rounded-xl border border-(--proses-line) bg-(--proses-soft) px-3 py-2 text-sm text-(--proses)">
-              Kuota {i.label} per sapi {i.kuota_per_hewan} buah — permintaan ke-{i.kuota_per_hewan! + 1} dst. otomatis masuk antrean cadangan{jenis === 'SAPI_A' && ' (diutamakan bila ada sisa stok sapi lain)'}.
-            </p>
-          ))}
-        </div>
         {titipan && <>
           <PilihSatu label="Kedatangan Hewan (opsional)" nilai={sumber} onPilih={(s) => setSumber(s === sumber ? null : s)}
             pilihan={[{ key: 'BAWA_SENDIRI', label: 'Bawa Sendiri' }, { key: 'PEDAGANG', label: 'Dikirim Pedagang' }]} />
@@ -289,7 +299,7 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
         </>}
         {sudah && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <IsianRupiah label="Nominal Transfer (Rp, boleh DP)" name="nominal_transfer" nilai={nominal} onUbah={setNominalDiubah} placeholder="0" {...isian('nominal')} />
+            <IsianRupiah label="Nominal Transfer (Rp, boleh DP)" name="nominal_transfer" nilai={nominal} onUbah={setNominalDiubah} placeholder="0" galat={galatNominal} />
             <div>
               <label htmlFor={idBukti} className={LABEL}>Foto Bukti Transfer</label>
               <div className="flex gap-2">
@@ -324,7 +334,7 @@ export default function DaftarClient({ info, paket }: { info: InfoDaftar; paket:
             Total Tagihan <strong className="text-base text-heading">{tagihan}</strong>
           </p>
           {langkah > 1 && <button type="button" disabled={mengirim} onClick={() => pindah(langkah - 1)} className={TOMBOL.sekunder}>Kembali</button>}
-          <button type="submit" disabled={mengirim || memproses} className={`${TOMBOL.utama} flex-1 sm:flex-none sm:px-8`}>
+          <button type="submit" disabled={mengirim || memproses || (langkah === 3 && !!galatNominal)} className={`${TOMBOL.utama} flex-1 sm:flex-none sm:px-8`}>
             {mengirim ? 'Mengirim...' : langkah < 3 ? 'Lanjut' : 'Kirim Pendaftaran'}
           </button>
         </div>

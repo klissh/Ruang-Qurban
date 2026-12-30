@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { Plus, Trash2 } from 'lucide-react'
@@ -24,7 +24,7 @@ const kodeDariNama = (nama: string) => nama.toLowerCase().replace(/[^a-z0-9]+/g,
 const kuotaSah = (teks: string) => { const n = Number(teks); return Number.isInteger(n) && n >= 1 && n <= 20 ? n : null }
 
 /** Aturan dan daftar chip permintaan di formulir publik. Setiap perubahan langsung tersimpan. */
-export default function KatalogPermintaan({ awal }: { awal: AturanPermintaan }) {
+export default function KatalogPermintaan({ awal, onKotor }: { awal: AturanPermintaan; onKotor: (kotor: boolean) => void }) {
   const router = useRouter()
   const [aturan, setAturan] = useState<AturanPermintaan>({
     permintaan_aktif: awal.permintaan_aktif, maks_permintaan_sapi: awal.maks_permintaan_sapi,
@@ -33,6 +33,8 @@ export default function KatalogPermintaan({ awal }: { awal: AturanPermintaan }) 
   const [proses, setProses] = useState<string | null>(null) // kunci kontrol yang sedang disimpan
   const [baru, setBaru] = useState<typeof ITEM_BARU | null>(null)
   const { permintaan_aktif: aktif, katalog_permintaan: katalog } = aturan
+  const adaKetikan = !!baru?.label.trim()
+  useEffect(() => { onKotor(adaKetikan); return () => onKotor(false) }, [adaKetikan, onKotor])
 
   // Tampil lebih dulu, dikembalikan bila server menolak. Semua kontrol terkunci selama proses supaya katalog tidak saling menimpa.
   async function simpan(kunci: string, isi: Partial<AturanPermintaan>, pesan: string, tombol?: HTMLElement): Promise<boolean> {

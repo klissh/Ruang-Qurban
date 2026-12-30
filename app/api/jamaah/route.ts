@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { dbErrorResponse, parseBody, requireApiAccess } from '@/lib/access'
 import { rupiahSchema } from '@/lib/daftar'
+import { galatBayar } from '@/lib/pendaftaran'
 import { aturPermintaan, tolakKodePanitia } from '@/lib/permintaanDb'
 import { getMaxJamaah } from '@/lib/utils'
 
@@ -189,6 +190,19 @@ export async function PATCH(request: NextRequest) {
     if (tolak) return tolak
   }
 
+  // Yang dikirim bisa hanya sebagian, jadi dicocokkan bersama nilai yang tersimpan
+  const ubahBayar = body.nominal_tagihan !== undefined || body.nominal_terbayar !== undefined || body.status_bayar !== undefined
+  let bayarLama = {}
+  if (ubahBayar) {
+    const { data: lama, error: lamaErr } = await access.supabase.from('jamaah').select('nominal_tagihan, nominal_terbayar, status_bayar')
+      .eq('id', body.id).eq('id_workspace', access.workspaceId).is('deleted_at', null).maybeSingle()
+    if (lamaErr) return dbErrorResponse(lamaErr, 'Gagal membaca pembayaran')
+    if (!lama) return tidakBisaDiubah()
+    const galat = galatBayar(body.status_bayar ?? lama.status_bayar, body.nominal_terbayar ?? lama.nominal_terbayar, body.nominal_tagihan ?? lama.nominal_tagihan)
+    if (galat) return NextResponse.json({ error: galat }, { status: 400 })
+    bayarLama = lama
+  }
+
   const { data, error } = await access.supabase
     .from('jamaah')
     .update({
@@ -200,11 +214,13 @@ export async function PATCH(request: NextRequest) {
     })
     .eq('id', body.id)
     .eq('id_workspace', access.workspaceId)
+    .match(bayarLama) // pembayaran yang berubah sejak dibaca di atas tidak ditimpa
     .is('deleted_at', null)
     .select()
     .maybeSingle()
 
   if (error) return dbErrorResponse(error, 'Gagal memperbarui data jamaah')
+  if (!data && ubahBayar) return NextResponse.json({ error: 'Pembayaran baru saja diubah panitia lain, atau periodenya sudah diarsipkan. Muat ulang halaman ini.' }, { status: 409 })
   if (!data) return tidakBisaDiubah()
   const gagal = await aturPermintaan(access, [[data.id, body.permintaan_kode]], true)
   if (gagal) return gagal
