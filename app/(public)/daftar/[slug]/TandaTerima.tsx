@@ -6,6 +6,7 @@ import { CheckCircle2, Copy, Hourglass, MessageCircle, Search } from 'lucide-rea
 import { toast } from 'sonner'
 import { salin } from '@/components/ui/kontrol'
 import { KARTU, TOMBOL } from '@/components/ui/gaya'
+import { WARNA_AKTIVITAS } from '@/components/permintaan/PilihPermintaan'
 import { tautanWa } from '@/lib/lapangan'
 import { isiNyata, jatahDaging, nomorRekening, rupiah } from '@/lib/pendaftaran'
 import type { Pengajuan } from '@/lib/permintaan'
@@ -56,13 +57,13 @@ export function KartuRekening({ info }: { info: InfoDaftar }) {
   )
 }
 
-/** Permintaan satu orang sebagai tag kecil. Arti tag Antre dijelaskan sekali oleh KeteranganAntre. */
+/** Permintaan satu orang sebagai tag kecil: bagian hewan dulu, lalu aktivitas dengan warnanya sendiri. Arti tag Antre dijelaskan sekali oleh KeteranganAntre. */
 export function DaftarPengajuan({ nama, isi }: { nama: string; isi: Pengajuan[] }) {
   if (isi.length === 0) return null
   return (
     <ul aria-label={`Permintaan ${nama}`} className="mt-1 flex flex-wrap gap-1">
-      {isi.map((p) => (
-        <li key={p.kode} className={`inline-flex max-w-full items-center gap-1 break-words rounded-md border px-1.5 py-0.5 text-xs font-semibold ${p.tunggu ? 'border-(--proses-line) bg-(--proses-soft) text-(--proses)' : 'border-primary-line bg-primary-soft text-primary-text'}`}>
+      {[...isi].sort((a, b) => Number(b.berkuota) - Number(a.berkuota)).map((p) => (
+        <li key={p.kode} className={`inline-flex max-w-full items-center gap-1 break-words rounded-md border px-1.5 py-0.5 text-xs font-semibold ${p.tunggu ? 'border-(--proses-line) bg-(--proses-soft) text-(--proses)' : p.berkuota ? 'border-primary-line bg-primary-soft text-primary-text' : WARNA_AKTIVITAS}`}>
           {p.tunggu && <Hourglass size={12} aria-hidden className="flex-shrink-0" />}{p.label}{p.tunggu && ' (Antre)'}
         </li>
       ))}

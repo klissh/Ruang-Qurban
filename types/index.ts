@@ -123,7 +123,7 @@ export interface ItemPermintaan {
   kode: string
   label: string
   aktif: boolean
-  punya_kuota: boolean             // false = preferensi, mis. "Tanpa Tulang"
+  punya_kuota: boolean             // false = aktivitas & pengolahan, mis. "Tanpa Tulang"
   kuota_per_hewan: number | null
   berlaku_untuk: 'SEMUA' | JenisHewan
 }

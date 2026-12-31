@@ -18,6 +18,7 @@ const BERLAKU: { value: ItemPermintaan['berlaku_untuk']; label: string }[] = [
 ]
 const BATAS = [{ key: '0', label: 'Nonaktif' }, { key: '1', label: '1' }, { key: '2', label: '2' }, { key: '3', label: '3' }, { key: 'bebas', label: 'Bebas' }]
 const kunciBatas = (n: number | null) => n === null ? 'bebas' : String(n)
+const JENIS_ITEM = { kuota: 'Bagian Hewan (Berkuota)', bebas: 'Aktivitas & Pengolahan (Tanpa Kuota)' }
 const ITEM_BARU = { label: '', punya_kuota: true, kuota: '1', berlaku_untuk: 'SEMUA' as ItemPermintaan['berlaku_untuk'] }
 
 const kodeDariNama = (nama: string) => nama.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 50)
@@ -109,13 +110,14 @@ export default function KatalogPermintaan({ awal, onKotor }: { awal: AturanPermi
             <li key={i.kode} className="min-w-0 rounded-xl border border-line p-2">
               <Saklar label={i.label} aktif={i.aktif} teks={['Aktif', 'Mati']} netral={!aktif} terkunci={proses !== null} proses={proses === i.kode}
                 onUbah={(b) => ubahItem(i, { aktif: !i.aktif }, `${i.label} ${i.aktif ? 'dimatikan' : 'diaktifkan'}`, b)} />
+              <p className="mt-1 text-xs text-muted">{i.punya_kuota ? JENIS_ITEM.kuota : JENIS_ITEM.bebas}</p>
               <div className="mt-2 flex items-center gap-2">
-                {i.punya_kuota ? (
+                {i.punya_kuota && (
                   <label className="flex flex-shrink-0 items-center gap-2 text-xs font-semibold text-body">Kuota/Hewan
                     <input key={i.kuota_per_hewan} type="number" inputMode="numeric" min={1} max={20} defaultValue={i.kuota_per_hewan ?? 1} aria-label={`Kuota ${i.label} per hewan`}
                       onBlur={(e) => simpanKuota(i, e.currentTarget)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} className={`${INPUT} min-h-11 w-16! px-2 text-center`} />
                   </label>
-                ) : <span className="flex-shrink-0 text-xs font-semibold text-body">Tanpa kuota</span>}
+                )}
                 <div className="ml-auto min-w-0 max-w-36 flex-1">
                   <CustomSelect label={`${i.label} berlaku untuk`} value={i.berlaku_untuk} options={BERLAKU}
                     onChange={(v) => { if (v !== i.berlaku_untuk) void ubahItem(i, { berlaku_untuk: v as ItemPermintaan['berlaku_untuk'] }, `${i.label}: ${BERLAKU.find((b) => b.value === v)!.label}`) }} />
@@ -133,7 +135,7 @@ export default function KatalogPermintaan({ awal, onKotor }: { awal: AturanPermi
           <form onSubmit={tambah} aria-label="Pilihan baru" className="space-y-3 rounded-xl border border-primary-line p-3">
             <Isian label="Nama Pilihan" maxLength={100} placeholder="Kulit Utuh" autoFocus value={baru.label} onChange={(e) => setBaru({ ...baru, label: e.target.value })} />
             <PilihSatu label="Jenis Pilihan" nilai={baru.punya_kuota ? 'kuota' : 'bebas'} onPilih={(v) => setBaru({ ...baru, punya_kuota: v === 'kuota' })}
-              pilihan={[{ key: 'kuota', label: 'Bagian Berkuota' }, { key: 'bebas', label: 'Preferensi Tanpa Kuota' }]} />
+              pilihan={[{ key: 'kuota', label: JENIS_ITEM.kuota }, { key: 'bebas', label: JENIS_ITEM.bebas }]} />
             <div className="grid grid-cols-2 gap-3">
               {baru.punya_kuota && <Isian label="Kuota per Hewan" type="number" inputMode="numeric" min={1} max={20} value={baru.kuota} onChange={(e) => setBaru({ ...baru, kuota: e.target.value })} />}
               <div>
