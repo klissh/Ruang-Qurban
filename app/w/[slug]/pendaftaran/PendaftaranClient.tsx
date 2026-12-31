@@ -9,9 +9,10 @@ import { useWorkspace } from '@/context/WorkspaceContext'
 import Modal from '@/components/ui/Modal'
 import { AreaTeks, BarisChip, IsianRupiah, PilihSatu } from '@/components/ui/kontrol'
 import { TombolSesuai } from '@/components/dashboard/Bayar'
+import { useKabarWa, type Kabar } from '@/components/dashboard/KabarWa'
 import { JUDUL, KARTU, LENCANA, TOMBOL } from '@/components/ui/gaya'
 import { pesanError } from '@/lib/errors'
-import { galatBayar, labelRombongan, nominalAwal, rincianTagihan, rupiah, totalTagihan } from '@/lib/pendaftaran'
+import { galatBayar, labelRombongan, nominalAwal, rincianTagihan, rupiah, tagihanTersimpan, totalTagihan } from '@/lib/pendaftaran'
 import { METODE_AMBIL } from '@/lib/statusLabels'
 import { formatTanggal } from '@/lib/utils'
 import type { PendaftaranMasuk, PengaturanDaftar, StatusBayar, StatusPendaftaran } from '@/types'
@@ -38,6 +39,7 @@ export default function PendaftaranClient({ menunggu, slotHewan, pengaturan, isS
 }) {
   const router = useRouter()
   const { slug, permissions } = useWorkspace()
+  const { catat, panel: panelWa } = useKabarWa()
   const [tab, setTab] = useState<StatusPendaftaran>('MENUNGGU')
   const [riwayat, setRiwayat] = useState<PendaftaranMasuk[] | null>(null)
   const [modal, setModal] = useState<{ jenis: 'bukti' | 'setujui' | 'tolak'; data: PendaftaranMasuk } | null>(null)
@@ -67,6 +69,7 @@ export default function PendaftaranClient({ menunggu, slotHewan, pengaturan, isS
         Pendaftaran online sedang <strong className={pengaturan.pendaftaran_dibuka ? 'text-primary-text' : 'text-heading'}>{pengaturan.pendaftaran_dibuka ? 'dibuka' : 'ditutup'}</strong>.
         {isSuperAdmin && <> <Link href={`/w/${slug}/pengaturan?tab=pendaftaran`} className="inline-flex min-h-11 items-center font-semibold text-primary-text underline">Atur pendaftaran</Link></>}
       </p>
+      {panelWa}
       <BarisChip label="Status pendaftaran" nilai={tab} onPilih={bukaTab}
         pilihan={TAB.map((t) => t.key === 'MENUNGGU' ? { ...t, jumlah: menunggu.length } : t)} />
 
@@ -81,7 +84,7 @@ export default function PendaftaranClient({ menunggu, slotHewan, pengaturan, isS
       {modal?.jenis === 'bukti' && <ModalBukti d={modal.data} onClose={tutup} />}
       {modal?.jenis === 'tolak' && <ModalTolak d={modal.data} onClose={tutup} onSelesai={selesai} />}
       {modal?.jenis === 'setujui' && (
-        <ModalSetujui d={modal.data} pengaturan={pengaturan} onClose={tutup} onSelesai={selesai}
+        <ModalSetujui d={modal.data} pengaturan={pengaturan} onClose={tutup} onSelesai={selesai} onKabar={catat}
           slot={modal.data.jenis_pilihan === 'SAPI_A' ? slotHewan.filter((h) => h.sisa >= modal.data.jumlah_slot) : []} />
       )}
     </div>
@@ -93,7 +96,7 @@ function KartuPendaftaran({ d, pengaturan, bisaUbah, onBuka }: {
 }) {
   const transfer = d.bukti_bayar_path ? 'Ada Bukti'
     : d.sudah_transfer ? 'Transfer Tanpa Foto' // foto dihapus saat ditolak, atau data lama
-    : totalTagihan(pengaturan, d.jenis_pilihan, d.jumlah_slot) === 0 ? 'Tanpa Biaya' : 'Belum Transfer'
+    : tagihanTersimpan(pengaturan, d) === 0 ? 'Tanpa Biaya' : 'Belum Transfer'
   return (
     <li className={`${KARTU} flex flex-col gap-3 p-4`}>
       <div className="flex-1 space-y-1 text-sm">
@@ -160,13 +163,14 @@ function ModalBukti({ d, onClose }: { d: PendaftaranMasuk; onClose: () => void }
   )
 }
 
-function ModalSetujui({ d, pengaturan, slot, onClose, onSelesai }: {
-  d: PendaftaranMasuk; pengaturan: PengaturanDaftar; slot: SlotHewan[]; onClose: () => void; onSelesai: () => void
+function ModalSetujui({ d, pengaturan, slot, onClose, onSelesai, onKabar }: {
+  d: PendaftaranMasuk; pengaturan: PengaturanDaftar; slot: SlotHewan[]; onClose: () => void; onSelesai: () => void; onKabar: (kabar: Kabar[]) => void
 }) {
   const [tujuan, setTujuan] = useState(slot[0]?.id ?? '')
   const [kirimWa, setKirimWa] = useState(false)
   const [menyimpan, setMenyimpan] = useState(false)
-  const total = totalTagihan(pengaturan, d.jenis_pilihan, d.jumlah_slot)
+  const total = tagihanTersimpan(pengaturan, d)
+  const hargaBerubah = total !== totalTagihan(pengaturan, d.jenis_pilihan, d.jumlah_slot)
   // Saran dari pengakuan pendaftar. Setelah itu status hanya berubah bila bendahara memilihnya.
   const [statusBayar, setStatusBayar] = useState<StatusBayar>(
     total === 0 ? 'LUNAS' : !d.sudah_transfer ? 'BELUM_BAYAR' : total !== null && d.nominal_transfer >= total ? 'LUNAS' : 'DP')
@@ -182,7 +186,7 @@ function ModalSetujui({ d, pengaturan, slot, onClose, onSelesai }: {
       })
       const kode = [...new Set(hasil.jamaah.map((j: { kode_resi: string }) => j.kode_resi))].join(', ')
       toast.success(`${d.nama_lengkap}: ${d.jumlah_slot} nama masuk ke ${kode}`, { duration: 8000 })
-      if (kirimWa && !hasil.wa_dikirim) toast.warning('WhatsApp belum aktif di server, jadi konfirmasi tidak terkirim.')
+      if (hasil.wa) onKabar([{ label: d.nama_lengkap, wa: hasil.wa, ulang: { jenis: 'PENDAFTARAN', id: d.id } }])
       onSelesai()
     } catch (e) {
       toast.error(pesanError(e, 'Gagal menyetujui'))
@@ -213,7 +217,7 @@ function ModalSetujui({ d, pengaturan, slot, onClose, onSelesai }: {
             ))}
           </div>
         </fieldset>}
-        <p className="text-sm text-body">Tagihan: <strong className="text-heading">{total === null ? 'harga belum diatur' : rincianTagihan(pengaturan, d.jenis_pilihan, d.jumlah_slot)}</strong></p>
+        <p className="text-sm text-body">Tagihan: <strong className="text-heading">{total === null ? 'harga belum diatur' : hargaBerubah ? `${rupiah(total)} (harga saat mendaftar)` : rincianTagihan(pengaturan, d.jenis_pilihan, d.jumlah_slot)}</strong></p>
         <PilihSatu label="Status Bayar" nilai={statusBayar} onPilih={(s) => { setStatusBayar(s); setNominal(nominalAwal(s, total, d.nominal_transfer)) }}
           pilihan={total === 0 ? [{ key: 'LUNAS', label: 'Lunas' }] : [{ key: 'LUNAS', label: 'Lunas' }, { key: 'DP', label: 'DP' }, { key: 'BELUM_BAYAR', label: 'Belum Bayar' }]} />
         <IsianRupiah label="Uang yang Diterima untuk Seluruh Nama (Rp)" nilai={nominal} onUbah={setNominal} placeholder="0" galat={galat} disabled={total === 0 || statusBayar === 'BELUM_BAYAR'}

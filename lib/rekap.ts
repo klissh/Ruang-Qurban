@@ -2,13 +2,17 @@ import { teksPermintaanCatatan } from '@/lib/permintaan'
 import { BAYAR_CONFIG, METODE_AMBIL, STATUS_ANTAR_CONFIG, STATUS_CONFIG } from '@/lib/statusLabels'
 import type { Bayar, JenisHewan, MetodeAmbil, PermintaanTampil, StatusAntar, StatusBayar, StatusHewan } from '@/types'
 
-export interface HewanRekap { id: string; kode_resi: string; jenis_hewan: JenisHewan; status: StatusHewan }
+export interface HewanRekap { id: string; kode_resi: string; jenis_hewan: JenisHewan; status: StatusHewan; kode_publik: string }
 export interface JamaahRekap extends Bayar {
   id_hewan: string | null; kode_jamaah: string | null; nama_lengkap: string; atas_nama: string | null; no_hp: string | null
   alamat_lengkap: string | null; metode_ambil: MetodeAmbil; catatan_khusus: string | null; permintaan?: PermintaanTampil[]; diverifikasi_pada: string | null
+  kode_lacak?: string // kode Tanda Terima; tanpa itu dipakai kode hewannya
   status_antar: StatusAntar; waktu_antar: string | null; diantar_oleh: string | null
 }
 type Baris = (string | number | null)[]
+
+/** Isian orang yang diawali tanda rumus diberi petik, supaya tidak dijalankan bila rekap disimpan ulang sebagai CSV. */
+const amankan = (v: Baris[number]) => typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v
 
 /** Jumlah tagihan, terbayar, dan sisa. Kelebihan bayar satu orang tidak menutupi kekurangan orang lain. */
 export function hitungBayar(jamaah: Pick<Bayar, 'nominal_tagihan' | 'nominal_terbayar' | 'status_bayar'>[]) {
@@ -26,7 +30,7 @@ export function hitungBayar(jamaah: Pick<Bayar, 'nominal_tagihan' | 'nominal_ter
 export function susunRekap({ masjid, periode, dibuat, hewan, jamaah }: {
   masjid: string; periode: string; dibuat: string; hewan: HewanRekap[]; jamaah: JamaahRekap[]
 }): Record<'Ringkasan' | 'Jamaah' | 'Hewan', Baris[]> {
-  const kode = new Map(hewan.map((h) => [h.id, h.kode_resi]))
+  const perId = new Map(hewan.map((h) => [h.id, h]))
   const perHewan = new Map<string, JamaahRekap[]>()
   for (const j of jamaah) if (j.id_hewan) perHewan.set(j.id_hewan, [...(perHewan.get(j.id_hewan) ?? []), j])
   const bayar = hitungBayar(jamaah)
@@ -37,7 +41,7 @@ export function susunRekap({ masjid, periode, dibuat, hewan, jamaah }: {
   ]
   const diantar = jamaah.filter((j) => j.metode_ambil === 'DIANTAR')
 
-  return {
+  const lembar = {
     Ringkasan: [
       ['Rekap Qurban', masjid], ['Periode', periode], ['Dibuat', dibuat],
       [], ['Hewan', 'Jumlah'],
@@ -52,10 +56,10 @@ export function susunRekap({ masjid, periode, dibuat, hewan, jamaah }: {
       ...hitung<StatusAntar>('Pengantaran (yang diantar kurir)', STATUS_ANTAR_CONFIG, diantar.map((j) => j.status_antar)),
     ],
     Jamaah: [
-      ['Kode Hewan', 'Kode Jamaah', 'Nama', 'Atas Nama', 'No. HP', 'Alamat', 'Metode Ambil', 'Permintaan Khusus',
+      ['Kode Hewan', 'Kode Jamaah', 'Kode Lacak', 'Nama', 'Atas Nama', 'No. HP', 'Alamat', 'Metode Ambil', 'Permintaan Khusus',
         'Tagihan', 'Terbayar', 'Status Bayar', 'Diverifikasi Oleh', 'Diverifikasi Pada', 'Status Pengambilan', 'Waktu', 'Oleh'],
       ...jamaah.map((j): Baris => [
-        (j.id_hewan && kode.get(j.id_hewan)) ?? '', j.kode_jamaah, j.nama_lengkap, j.atas_nama, j.no_hp, j.alamat_lengkap,
+        (j.id_hewan && perId.get(j.id_hewan)?.kode_resi) ?? '', j.kode_jamaah, j.kode_lacak ?? (j.id_hewan && perId.get(j.id_hewan)?.kode_publik) ?? '', j.nama_lengkap, j.atas_nama, j.no_hp, j.alamat_lengkap,
         METODE_AMBIL[j.metode_ambil].label, teksPermintaanCatatan(j) || null, j.nominal_tagihan, j.nominal_terbayar, BAYAR_CONFIG[j.status_bayar].label,
         j.diverifikasi_oleh, waktu(j.diverifikasi_pada),
         j.metode_ambil === 'DISEDEKAHKAN' ? '' : STATUS_ANTAR_CONFIG[j.status_antar].label, waktu(j.waktu_antar), j.diantar_oleh,
@@ -71,4 +75,5 @@ export function susunRekap({ masjid, periode, dibuat, hewan, jamaah }: {
       }),
     ],
   }
+  return { Ringkasan: lembar.Ringkasan.map((b) => b.map(amankan)), Jamaah: lembar.Jamaah.map((b) => b.map(amankan)), Hewan: lembar.Hewan.map((b) => b.map(amankan)) }
 }

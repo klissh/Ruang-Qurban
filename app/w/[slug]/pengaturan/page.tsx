@@ -24,7 +24,7 @@ export default async function PengaturanPage({ searchParams }: { searchParams: P
       .select(KOLOM_PENGATURAN)
       .eq('id', workspaceId)
       .single(),
-    tab === 'pendaftaran' ? kodeTerpakai({ supabase, workspaceId }) : [],
+    tab === 'pendaftaran' ? kodeTerpakai({ supabase, workspaceId }) : new Map(),
   ])
 
   return (
@@ -32,7 +32,7 @@ export default async function PengaturanPage({ searchParams }: { searchParams: P
       tab={tab === 'role' || tab === 'kurir' || tab === 'pendaftaran' ? tab : 'info'}
       workspace={{ id: workspaceId, ...workspace }}
       pengaturanDaftar={dataOrThrow(daftarRes) as PengaturanDaftar}
-      itemTerpakai={[...terpakai]}
+      itemTerpakai={terpakai}
       roles={dataOrThrow(rolesRes) ?? []}
       kurirList={(dataOrThrow(kurirRes) as Kurir[]) ?? []}
     />

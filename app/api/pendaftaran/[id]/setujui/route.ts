@@ -1,9 +1,9 @@
-import { after, NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { dbErrorResponse, parseBody, requireApiAccess } from '@/lib/access'
 import { gagalDiproses, rupiahSchema } from '@/lib/daftar'
-import { buildPesanDisetujui, sendWhatsApp } from '@/lib/fonnte'
-import { galatBayar, totalTagihan } from '@/lib/pendaftaran'
+import { amankanWa, kabariDisetujui } from '@/lib/notifikasi'
+import { galatBayar, tagihanTersimpan } from '@/lib/pendaftaran'
 
 const schema = z.object({
   mode_penempatan: z.enum(['BARU', 'EKSISTING']),
@@ -14,7 +14,7 @@ const schema = z.object({
 }).refine((b) => b.mode_penempatan === 'BARU' || b.id_hewan_target, { path: ['id_hewan_target'], message: 'Pilih hewan tujuan' })
 
 interface Hasil {
-  nama_lengkap: string; no_hp: string; kode_pendaftaran: string // pendaftar
+  nama_lengkap: string // pendaftar
   jamaah: { nama: string; kode_jamaah: string | null; kode_resi: string; kode_publik: string }[]
 }
 
@@ -28,12 +28,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (invalid) return invalid
 
   const [{ data: d, error: bacaErr }, { data: harga, error: hargaErr }] = await Promise.all([
-    access.supabase.from('pendaftaran_masuk').select('jenis_pilihan, jumlah_slot').eq('id', id).eq('id_workspace', access.workspaceId).eq('status', 'MENUNGGU').maybeSingle(),
+    access.supabase.from('pendaftaran_masuk').select('jenis_pilihan, jumlah_slot, total_tagihan_snapshot').eq('id', id).eq('id_workspace', access.workspaceId).eq('status', 'MENUNGGU').maybeSingle(),
     access.supabase.from('workspaces').select('harga_sapi_a, harga_sapi_b, harga_kambing').eq('id', access.workspaceId).single(),
   ])
   if (bacaErr ?? hargaErr) return dbErrorResponse((bacaErr ?? hargaErr)!, 'Gagal membaca tagihan')
   if (!d) return gagalDiproses(access, id)
-  const galat = galatBayar(body.status_bayar, body.nominal_terbayar, totalTagihan(harga!, d.jenis_pilihan, d.jumlah_slot), d.jenis_pilihan === 'SAPI_B' ? 1 : d.jumlah_slot)
+  const galat = galatBayar(body.status_bayar, body.nominal_terbayar, tagihanTersimpan(harga!, d), d.jenis_pilihan === 'SAPI_B' ? 1 : d.jumlah_slot)
   if (galat) return NextResponse.json({ error: galat }, { status: 400 })
 
   const { data, error } = await access.supabase.rpc('setujui_pendaftaran', {
@@ -45,24 +45,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!data) return gagalDiproses(access, id)
 
   const hasil = data as Hasil
-  const kirim = body.kirim_wa && !!process.env.FONNTE_TOKEN && !access.workspace.is_demo
-  if (kirim) {
-    after(() => sendWhatsApp({
-      target: hasil.no_hp,
-      demo: access.workspace.is_demo,
-      message: buildPesanDisetujui({
-        namaPendaftar: hasil.nama_lengkap,
-        kode: hasil.kode_pendaftaran,
-        jamaah: hasil.jamaah,
-        namaWorkspace: access.workspace.nama,
-        baseUrl: process.env.NEXT_PUBLIC_BASE_URL ?? request.nextUrl.origin,
-        statusBayar: body.status_bayar,
-        terbayar: body.nominal_terbayar,
-      }),
-    }))
-  }
+  // Ditunggu supaya panitia tahu bila gagal. Persetujuannya sudah tersimpan, jadi tidak ikut batal.
+  const wa = body.kirim_wa ? await amankanWa(kabariDisetujui(access, id, request.nextUrl.origin), id, hasil.nama_lengkap) : undefined
   return NextResponse.json({
     jamaah: hasil.jamaah.map(({ nama, kode_jamaah, kode_resi, kode_publik }) => ({ nama, kode_jamaah, kode_resi, kode_publik })),
-    wa_dikirim: kirim,
+    wa,
   })
 }

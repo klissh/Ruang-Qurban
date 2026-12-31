@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { AlertTriangle, ArrowRight, ChevronDown, Clock, MapPin, MessageCircle, Phone, UserCheck } from 'lucide-react'
 import { METODE_AMBIL, STATUS_ANTAR_CONFIG } from '@/lib/statusLabels'
-import { cocokPengantaran, hpUntukTautan } from '@/lib/lapangan'
+import { ALASAN_GAGAL, alasanBaku, cocokPengantaran, hpUntukTautan } from '@/lib/lapangan'
 import type { StatusAntar, JenisHewan, Kurir, MetodeAmbil, PermintaanTampil } from '@/types'
 import RiwayatAntar from './RiwayatAntar'
 import { CustomSelect } from '@/components/ui/CustomSelect'
@@ -42,13 +42,6 @@ function getHewan(j: JamaahItem): HewanRef | null {
 const STATUS_ORDER: StatusAntar[] = ['BELUM_DIANTAR', 'SEDANG_DIANTAR', 'SUDAH_DIANTAR', 'GAGAL_DIANTAR']
 
 const METODE: MetodeAmbil[] = ['DIANTAR', 'AMBIL_SENDIRI', 'DISEDEKAHKAN']
-
-const ALASAN_GAGAL = [
-  'Tidak ada orang / ditelpon tidak diangkat',
-  'Alamat belum ketemu',
-  'Kendala Kendaraan Kurir',
-  'Kondisi Cuaca Buruk',
-]
 
 const waktu = (iso: string) =>
   new Date(iso).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -153,7 +146,7 @@ export default function PengantaranClient({ jamaahList, kurirList, isSuperAdmin 
       kurir,
       kurirAwal: kurir,
       koreksi: '',
-      keterangan: sama(dipilih.map((j) => j.keterangan_gagal)) ?? '',
+      keterangan: alasanBaku(sama(dipilih.map((j) => j.keterangan_gagal))) ?? '', // tulisan bebas data lama tidak diterima lagi
     })
   }
 
@@ -210,11 +203,10 @@ export default function PengantaranClient({ jamaahList, kurirList, isSuperAdmin 
   // Tanpa kurir hanya ada dua keadaan; status lama yang di luar itu tetap ditampilkan
   const pilihanStatus = STATUS_ORDER.filter((s) => metodeModal === 'DIANTAR' || s === 'BELUM_DIANTAR' || s === 'SUDAH_DIANTAR' || s === modal?.statusAntar)
 
-  // Kurir atau alasan yang sudah tidak ada di daftar tetap ditawarkan bila masih tercatat pada jamaah ini
+  // Kurir yang sudah tidak ada di daftar tetap ditawarkan bila masih tercatat pada jamaah ini
   const pilihanKurir = [{ value: '', label: 'Tidak dipilih' }, ...kurirList.map((k) => ({ value: k.nama, label: k.nama + (k.no_hp ? ` (${k.no_hp})` : '') }))]
   if (modal && !pilihanKurir.some((o) => o.value === modal.kurir)) pilihanKurir.push({ value: modal.kurir, label: modal.kurir })
   const pilihanAlasan = [{ value: '', label: 'Tidak dipilih' }, ...ALASAN_GAGAL.map((a) => ({ value: a, label: a }))]
-  if (modal && !pilihanAlasan.some((o) => o.value === modal.keterangan)) pilihanAlasan.push({ value: modal.keterangan, label: modal.keterangan })
 
   return (
     <div className={`animate-slide-up space-y-3 ${bisaUbah ? 'pb-20' : ''}`}>

@@ -216,6 +216,8 @@ export interface PendaftaranMasuk {
   no_hp_pengirim: string | null
   sudah_transfer: boolean
   nominal_transfer: number
+  harga_satuan_snapshot: number | null  // harga saat mendaftar; null = saat itu belum diatur
+  total_tagihan_snapshot: number | null
   bukti_bayar_path: string | null
   status: StatusPendaftaran
   alasan_tolak: string | null
@@ -223,6 +225,20 @@ export interface PendaftaranMasuk {
   diproses_pada: string | null
   created_at: string
 }
+
+/** Hasil kirim WhatsApp yang sebenarnya. `dilewati` = tanpa nomor yang valid, atau pengiriman tidak aktif. */
+export interface HasilWa {
+  terkirim: number
+  gagal: number
+  dilewati: number
+  daftar_gagal: { id: string; nama: string }[]
+  /** Server tidak punya token, atau mode demo */
+  tidak_aktif?: boolean
+}
+/** Pesan yang bisa dikirim ulang. Isi pesannya disusun lagi oleh server, bukan dikirim dari browser. */
+export type KirimUlangWa =
+  | { jenis: 'PENDAFTARAN'; id: string }
+  | { jenis: 'STATUS'; id: string; status: 'SEDANG_DISEMBELIH' | 'SELESAI'; id_jamaah?: string[] }
 
 /** Bagian yang dipisah dan diberi tag di station Pengulitan */
 export const BAGIAN_HEWAN = ['kepala', 'kaki', 'buntut', 'kulit_jeroan', 'karkas'] as const

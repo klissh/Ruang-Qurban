@@ -5,7 +5,7 @@ import { dbErrorResponse, layananOffline, pesanZod } from '@/lib/access'
 import { BUCKET_BUKTI, bacaInfoDaftar, rupiahSchema } from '@/lib/daftar'
 import { LayananOfflineError } from '@/lib/errors'
 import { rapikanHp } from '@/lib/importParser'
-import { galatTransfer, jenisGambar, MAKS_BUKTI, MAKS_NAMA, MIME_BUKTI, paketAktif, ringkasNama, totalTagihan } from '@/lib/pendaftaran'
+import { galatTransfer, hargaPilihan, jenisGambar, MAKS_BUKTI, MAKS_NAMA, MIME_BUKTI, paketAktif, ringkasNama, totalTagihan } from '@/lib/pendaftaran'
 import { jenisHewan, MAKS_ITEM, periksaPermintaan } from '@/lib/permintaan'
 import { createServiceClient } from '@/lib/supabase/server'
 import { kodeLacakUnik } from '@/lib/tracking-code'
@@ -51,12 +51,25 @@ const schema = z.object({
   no_hp_pengirim: z.string().trim().optional().transform((t, ctx) => t ? hp('Nomor HP pengirim')(t, ctx) : null),
   sudah_transfer: z.enum(['true', 'false']).transform((v) => v === 'true'),
   nominal_transfer: z.string().regex(/^\d{0,20}$/, 'Isi dengan angka').default('').transform(Number).pipe(rupiahSchema),
+  idempotency_key: z.uuidv4('Kunci formulir tidak valid').optional(),
   akad_disetujui: z.literal('true', 'Centang akad lebih dulu').transform(() => true),
 })
   .refine((d) => d.metode_ambil !== 'DIANTAR' || (d.alamat_lengkap?.length ?? 0) >= 5, { path: ['alamat_lengkap'], message: 'Alamat minimal 5 karakter bila daging diantar' })
   .refine((d) => d.daftar_pengqurban.length <= MAKS_NAMA[d.jenis_pilihan], {
     path: ['daftar_pengqurban'], error: (i) => (i.input as { jenis_pilihan: string }).jenis_pilihan === 'KAMBING' ? PESAN_KAMBING : 'Maksimal 7 nama untuk pilihan ini',
   })
+
+const KOLOM_TERIMA = 'kode_pendaftaran, total_tagihan_snapshot, jumlah_slot, jenis_pilihan, daftar_pengqurban, sudah_transfer'
+/** Isi Tanda Terima, selalu dari baris yang tersimpan supaya kiriman ulang menjawab sama persis. */
+const tandaTerima = (d: { kode_pendaftaran: string; total_tagihan_snapshot: number | null; jumlah_slot: number; jenis_pilihan: string; daftar_pengqurban: { atas_nama: string }[]; sudah_transfer: boolean }) =>
+  NextResponse.json({
+    kode_pendaftaran: d.kode_pendaftaran,
+    total_tagihan: d.total_tagihan_snapshot, // null = harga belum diatur
+    jumlah_slot: d.jumlah_slot,
+    jenis_pilihan: d.jenis_pilihan,
+    daftar_pengqurban: d.daftar_pengqurban.map((o) => o.atas_nama),
+    sudah_transfer: d.sudah_transfer,
+  }, { status: 201 })
 
 // GET: info pendaftaran satu masjid untuk halaman publik
 export async function GET(_request: NextRequest, { params }: Konteks) {
@@ -104,6 +117,15 @@ export async function POST(request: NextRequest, { params }: Konteks) {
     throw e
   }
   if (!hasil) return tolak('Masjid tidak ditemukan', 404)
+  const { workspaceId } = hasil
+  const supabase = createServiceClient()
+  // Formulir yang sama dikirim lagi (sinyal putus, tombol ditekan dua kali): jawab dengan pendaftaran yang sudah ada
+  const pernah = () => supabase.from('pendaftaran_masuk').select(KOLOM_TERIMA).eq('id_workspace', workspaceId).eq('idempotency_key', data.idempotency_key!).maybeSingle()
+  if (data.idempotency_key) {
+    const { data: ada, error } = await pernah()
+    if (error) return dbErrorResponse(error, 'Pendaftaran gagal disimpan')
+    if (ada) return tandaTerima(ada)
+  }
   if (!hasil.info.pendaftaran_dibuka || !hasil.periodeId) return tolak('Pendaftaran online sedang ditutup', 403)
   if (!paketAktif(hasil.info, data.jenis_pilihan)) return tolak('Pilihan hewan ini sedang tidak dibuka panitia', 400)
   const total = totalTagihan(hasil.info, data.jenis_pilihan, nama.length) // null = harga belum diatur
@@ -115,7 +137,6 @@ export async function POST(request: NextRequest, { params }: Konteks) {
   }
   const titipan = data.jenis_pilihan === 'SAPI_B' || (data.jenis_pilihan === 'KAMBING' && hasil.info.kambing_is_penitipan)
 
-  const supabase = createServiceClient()
   const kode = await kodeLacakUnik(supabase)
   if (!kode) return layananOffline()
   let path: string | null = null
@@ -141,21 +162,21 @@ export async function POST(request: NextRequest, { params }: Konteks) {
       id_workspace: hasil.workspaceId,
       periode_id: hasil.periodeId,
       kode_pendaftaran: kode,
+      harga_satuan_snapshot: hargaPilihan(hasil.info, data.jenis_pilihan),
+      total_tagihan_snapshot: total,
       bukti_bayar_path: path,
     })
-    .select('kode_pendaftaran')
+    .select(KOLOM_TERIMA)
     .single()
   if (error) {
     // Foto tanpa pendaftaran hanya menghabiskan kuota Storage
     if (path) await supabase.storage.from(BUCKET_BUKTI).remove([path])
+    // Dua kiriman bersamaan: yang kalah cepat menjawab dengan baris milik yang menang
+    if (error.code === '23505' && data.idempotency_key) {
+      const { data: ada } = await pernah()
+      if (ada) return tandaTerima(ada)
+    }
     return dbErrorResponse(error, 'Pendaftaran gagal disimpan')
   }
-  return NextResponse.json({
-    kode_pendaftaran: baris.kode_pendaftaran,
-    total_tagihan: total,
-    jumlah_slot: nama.length,
-    jenis_pilihan: data.jenis_pilihan,
-    daftar_pengqurban: nama,
-    sudah_transfer,
-  }, { status: 201 })
+  return tandaTerima(baris)
 }

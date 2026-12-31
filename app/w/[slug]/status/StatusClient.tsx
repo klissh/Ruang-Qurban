@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { ArrowRight, ClipboardCheck, ListChecks, Megaphone, Pencil, ScrollText, Video } from 'lucide-react'
 import { STATUS_ORDER } from '@/types'
 import { STATUS_CONFIG } from '@/lib/statusLabels'
-import type { BagianHewan, HewanStation, StatusHewan, JenisHewan, Penerimaan } from '@/types'
+import type { BagianHewan, HasilWa, HewanStation, StatusHewan, JenisHewan, Penerimaan } from '@/types'
 import { isValidGDriveUrl, convertGDriveToPreview } from '@/lib/utils'
 import { cocokJenis, cocokPenerimaan, FASE_SEMBELIH, statusBerikutnya, statusMundur, type FilterJenis, type FilterPenerimaan } from '@/lib/lapangan'
 import { cariQr } from '@/lib/cariQr'
@@ -18,6 +18,7 @@ import Modal from '@/components/ui/Modal'
 import Strip from '@/components/ui/Strip'
 import { BarisChip, BilahMassal, Centang, Isian, KotakCari, Paginasi, PilihJenis, TombolScan } from '@/components/ui/kontrol'
 import { JUDUL, KARTU, LENCANA, TOMBOL } from '@/components/ui/gaya'
+import { useKabarWa, type Kabar } from '@/components/dashboard/KabarWa'
 import { bolehCheckIn, CheckInModal, LencanaPenerimaan, PilihPenerimaan } from '@/components/dashboard/CheckIn'
 
 // Diunduh saat dibuka: kamera, pembaca QR, dan layar station tidak menambah JS awal halaman
@@ -83,6 +84,7 @@ export default function StatusClient({ hewanList, kantong }: { hewanList: HewanI
   const router = useRouter()
   const { permissions } = useWorkspace()
   const bisaUbah = permissions.status === 'full'
+  const { catat, panel: panelWa } = useKabarWa()
   const [list, setList] = useState<HewanItem[]>(hewanList)
   const [modal, setModal] = useState<{ hewan: HewanItem; statusBaru: StatusHewan; urlDok: string } | null>(null)
   const [loading, setLoading] = useState(false)
@@ -163,18 +165,22 @@ export default function StatusClient({ hewanList, kantong }: { hewanList: HewanI
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
-    if (res.ok) return
-    throw new Error((await res.json()).error)
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error)
+    return data.wa as HasilWa | undefined
   }
+  const kabar = (h: { id: string; kode_resi: string }, status: StatusHewan, wa?: HasilWa): Kabar[] =>
+    wa && (status === 'SEDANG_DISEMBELIH' || status === 'SELESAI') ? [{ label: h.kode_resi, wa, ulang: { jenis: 'STATUS', id: h.id, status } }] : []
 
   async function handleLanjut(h: Pick<HewanItem, 'id' | 'kode_resi' | 'status'>, status_baru: StatusHewan) {
     setMaju(h.id)
     try {
-      await ubahStatus({ id_hewan: h.id, status_baru, status_sebelum: h.status })
+      const wa = await ubahStatus({ id_hewan: h.id, status_baru, status_sebelum: h.status })
       setList((prev) => prev.map((x) => x.id === h.id
         ? { ...x, status: status_baru, dipanggil_pada: status_baru === 'DIPANGGIL' ? new Date().toISOString() : x.dipanggil_pada } : x))
       setStation(null)
       toast.success(`${h.kode_resi}: ${STATUS_CONFIG[status_baru].label}`)
+      catat(kabar(h, status_baru, wa))
     } catch (e) {
       toast.error(pesanError(e, 'Gagal memperbarui status'))
     } finally {
@@ -222,6 +228,7 @@ export default function StatusClient({ hewanList, kantong }: { hewanList: HewanI
       </ul>,
     })
 
+    catat(pilihan.flatMap((h, i) => { const r = results[i]; return r.status === 'fulfilled' ? kabar(h, statusBaru, r.value) : [] }))
     // Yang gagal tetap tercentang supaya bisa dicoba lagi
     setSelected(new Set(pilihan.map((h) => h.id).filter((id) => !berhasil.includes(id))))
     setBulkModal(null)
@@ -242,11 +249,12 @@ export default function StatusClient({ hewanList, kantong }: { hewanList: HewanI
 
     setLoading(true)
     try {
-      await ubahStatus({ id_hewan: modal.hewan.id, status_baru: modal.statusBaru, status_sebelum: modal.hewan.status, url_dokumentasi })
+      const wa = await ubahStatus({ id_hewan: modal.hewan.id, status_baru: modal.statusBaru, status_sebelum: modal.hewan.status, url_dokumentasi })
       setList((prev) => prev.map((h) => h.id === modal.hewan.id
         ? { ...h, status: modal.statusBaru, url_dokumentasi: url_dokumentasi === undefined ? h.url_dokumentasi : url_dokumentasi }
         : h))
       toast.success(`${modal.hewan.kode_resi}: ${STATUS_CONFIG[modal.statusBaru].label}`)
+      catat(kabar(modal.hewan, modal.statusBaru, wa))
       setModal(null)
     } catch (e) {
       toast.error(pesanError(e, 'Gagal memperbarui status'))
@@ -273,6 +281,8 @@ export default function StatusClient({ hewanList, kantong }: { hewanList: HewanI
         <h1 className={JUDUL}>Progres Sembelih</h1>
         {!bisaUbah && <p className="mt-0.5 text-sm text-muted">Mode lihat saja</p>}
       </div>
+
+      {panelWa}
 
       <Strip data={[
         { label: 'Total', nilai: list.length },

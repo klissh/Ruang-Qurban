@@ -9,7 +9,7 @@ import type { Hewan, Jamaah as JamaahDasar, PermintaanTampil } from '@/types'
 import { teksPermintaanCatatan } from '@/lib/permintaan'
 import { escapeHtml } from '@/lib/utils'
 import { muatTeks, PESAN_POPUP_DIBLOKIR } from '@/lib/cetak'
-import { gambarQr, svgQr } from '@/lib/qr'
+import { gambarQr, svgQr, tepiQr } from '@/lib/qr'
 import { nomorJamaah } from '@/lib/lapangan'
 import { METODE_AMBIL } from '@/lib/statusLabels'
 
@@ -96,7 +96,7 @@ function LabelCard({ hewan, jamaah, nomorUrut, lw, lh }: {
           {jamaah.alamat_lengkap ?? '—'}
         </p>
         {/* Isi SVG hanya angka dari token, bukan teks pengguna */}
-        <div className="flex-shrink-0" dangerouslySetInnerHTML={{ __html: svgQr(jamaah.qr_token, `${sisiQr(lh) * MM_TO_PX}px`) }} />
+        <div className="flex-shrink-0" dangerouslySetInnerHTML={{ __html: svgQr(jamaah.qr_token, sisiQr(lh) * MM_TO_PX, 'px') }} />
       </div>
 
       {catatanLabel(jamaah) && (
@@ -170,7 +170,7 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
         </div>
         <div style="padding:2px 6px;flex:1;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:6px">
           <p class="alamat" style="min-width:0;line-height:1.4;margin:0;color:#374151;word-break:break-word;white-space:normal">${escapeHtml(jamaah.alamat_lengkap ?? '—')}</p>
-          ${svgQr(jamaah.qr_token, `${sisiQr(lh)}mm`)}
+          ${svgQr(jamaah.qr_token, sisiQr(lh), 'mm')}
         </div>
         ${catatanLabel(jamaah) ? `<div style="padding:2px 6px;border-top:1px solid #d1d5db;flex-shrink:0"><p style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:11.5px;font-weight:700;color:#111;margin:0;line-height:1.25;word-break:break-word">${escapeHtml(catatanLabel(jamaah))}</p></div>` : ''}
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 6px;border-top:1px solid #d1d5db;flex-shrink:0">
@@ -266,14 +266,14 @@ export default function LabelPVCModal({ data, onClose, onBack }: Props) {
         const addrText = jamaah.alamat_lengkap ?? '—'
 
         pdf.setFont('helvetica', 'normal'); pdf.setTextColor(55)
-        const alamat = muatTeks(pdf, addrText, { lebar: lw - 5 - qr - 2, tinggi: addrAreaHeight, maks: 11.5, min: 6.5, spasi: 0.41 })
+        const alamat = muatTeks(pdf, addrText, { lebar: lw - 5 - qr - tepiQr(qr), tinggi: addrAreaHeight, maks: 11.5, min: 6.5, spasi: 0.41 })
         const addrExtraSpace = Math.max(0, addrAreaHeight - alamat.baris.length * alamat.tinggiBaris)
         let addrY = addrAreaTop + addrExtraSpace / 2 + alamat.huruf * 0.29
         alamat.baris.forEach((line) => {
           pdf.text(line, x + 2.5, addrY); addrY += alamat.tinggiBaris
         })
         // Kotak alamat setinggi minimal QR; teks nama di atas yang mengalah
-        gambarQr(pdf, jamaah.qr_token, x + lw - 2.5 - qr, addrAreaTop + (addrAreaHeight - qr) / 2 - 1, qr)
+        gambarQr(pdf, jamaah.qr_token, x + lw - 2.5 - qr, addrAreaTop + (addrAreaHeight - qr) / 2 - 0.5, qr) // tepat di tengah dua garis pembatasnya
 
         // ── Catatan khusus ────────────────────────────────────────────────
         const hpY = y + lh - 1.8

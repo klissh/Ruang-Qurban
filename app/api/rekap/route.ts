@@ -17,10 +17,10 @@ export async function GET() {
   if (periodeError) return dbErrorResponse(periodeError, 'Gagal membaca periode')
   if (!periode) return NextResponse.json({ error: 'Tidak ada periode aktif' }, { status: 409 })
 
-  const [hewan, jamaah, permintaan] = await Promise.all([
+  const [hewan, jamaah, daftar, permintaan] = await Promise.all([
     fetchAllRows((dari, sampai) => supabase
       .from('hewan')
-      .select('id, kode_resi, jenis_hewan, status')
+      .select('id, kode_resi, kode_publik, jenis_hewan, status')
       .eq('id_workspace', workspaceId).eq('periode_id', periode.id).is('deleted_at', null)
       .order('kode_resi').order('id').range(dari, sampai)),
     fetchAllRows((dari, sampai) => supabase
@@ -28,19 +28,26 @@ export async function GET() {
       .select('id, id_hewan, kode_jamaah, nama_lengkap, atas_nama, no_hp, alamat_lengkap, metode_ambil, catatan_khusus, nominal_tagihan, nominal_terbayar, status_bayar, diverifikasi_oleh, diverifikasi_pada, status_antar, waktu_antar, diantar_oleh')
       .eq('id_workspace', workspaceId).eq('periode_id', periode.id).is('deleted_at', null)
       .order('kode_jamaah').order('id').range(dari, sampai)),
+    fetchAllRows((dari, sampai) => supabase
+      .from('pendaftaran_masuk')
+      .select('kode_pendaftaran, id_jamaah_hasil_list')
+      .eq('id_workspace', workspaceId).eq('periode_id', periode.id).eq('status', 'DISETUJUI')
+      .order('id').range(dari, sampai)),
     bacaPermintaan(access, periode.id).catch(() => null),
   ])
-  const error = hewan.error ?? jamaah.error
+  const error = hewan.error ?? jamaah.error ?? daftar.error
   if (error) return dbErrorResponse(error, 'Gagal menyusun rekap')
   if (!permintaan) return layananOffline()
   const per = permintaanPerJamaah(permintaan, new Map((hewan.data ?? []).map((h) => [h.id, h.kode_resi])))
+
+  const kode = new Map((daftar.data ?? []).flatMap((d) => (d.id_jamaah_hasil_list as string[]).map((id) => [id, d.kode_pendaftaran as string])))
 
   const lembar = susunRekap({
     masjid: workspace.nama,
     periode: periode.nama_event ?? `Qurban ${periode.tahun}`,
     dibuat: new Date().toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'long', timeStyle: 'short' }),
     hewan: (hewan.data ?? []) as HewanRekap[],
-    jamaah: (jamaah.data ?? []).map((j) => ({ ...j, permintaan: per.get(j.id) })) as JamaahRekap[],
+    jamaah: (jamaah.data ?? []).map((j) => ({ ...j, permintaan: per.get(j.id), kode_lacak: kode.get(j.id) })) as JamaahRekap[],
   })
   const buku = XLSX.utils.book_new()
   for (const [nama, baris] of Object.entries(lembar)) {

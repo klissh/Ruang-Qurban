@@ -1,7 +1,7 @@
-import { after, NextRequest, NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { dbErrorResponse, layananOffline, parseBody, requireApiAccess } from '@/lib/access'
-import { notifikasiJamaahHewan } from '@/lib/fonnte'
+import { amankanWa, kabariStatus } from '@/lib/notifikasi'
 import { createServiceClient } from '@/lib/supabase/server'
 import { statusMundur } from '@/lib/lapangan'
 import { STATUS_ORDER } from '@/types'
@@ -119,36 +119,11 @@ export async function PATCH(request: NextRequest) {
     }
   }
 
-  // Kirim notifikasi WhatsApp jika status SEDANG_DISEMBELIH atau SELESAI
-  if (status_baru === 'SEDANG_DISEMBELIH' || status_baru === 'SELESAI') {
-    const { data: jamaahList } = await supabase
-      .from('jamaah')
-      .select('id, nama_lengkap, no_hp')
-      .eq('id_hewan', id_hewan)
-      .is('deleted_at', null)
-
-    if (jamaahList?.length) {
-      // Kode sapi patungan milik keluarga pertama, jadi tiap keluarga dikirimi kodenya sendiri.
-      // Service role: petugas status tidak berizin membaca pendaftaran
-      const { data: daftar, error: daftarError } = await createServiceClient().from('pendaftaran_masuk')
-        .select('kode_pendaftaran, id_jamaah_hasil_list').eq('id_workspace', workspaceId).overlaps('id_jamaah_hasil_list', jamaahList.map((j) => j.id))
-      const kodeLacak = (id: string) => daftar?.find((d) => d.id_jamaah_hasil_list.includes(id))?.kode_pendaftaran ?? hewan.kode_publik
-      // after(): Vercel menunggu pengiriman selesai walau respons sudah dikirim
-      // Pencarian kode gagal: lebih baik tidak mengirim daripada mengirim kode keluarga lain
-      if (daftarError) console.error('[pendaftaran_masuk] WA status tidak dikirim', daftarError.code, daftarError.message)
-      else after(() => notifikasiJamaahHewan({
-        jamaahList: jamaahList.map((j) => ({ nama_lengkap: j.nama_lengkap, no_hp: j.no_hp, kodeLacak: kodeLacak(j.id) })),
-        kodeResi: hewan.kode_resi,
-        status: status_baru,
-        namaWorkspace: access.workspace.nama,
-        baseUrl: process.env.NEXT_PUBLIC_BASE_URL ?? request.nextUrl.origin,
-        demo: access.workspace.is_demo,
-        adaDokumentasi: !!(url_dokumentasi === undefined ? hewan.url_dokumentasi : url_dokumentasi),
-      }))
-    }
-  }
-
-  return NextResponse.json({ success: true, status_baru })
+  // Ditunggu supaya panitia tahu pesan mana yang gagal. Statusnya sudah tersimpan, jadi tidak ikut batal.
+  const wa = status_baru === 'SEDANG_DISEMBELIH' || status_baru === 'SELESAI'
+    ? await amankanWa(kabariStatus(access, { ...hewan, url_dokumentasi: url_dokumentasi === undefined ? hewan.url_dokumentasi : url_dokumentasi || null }, status_baru, request.nextUrl.origin), id_hewan, hewan.kode_resi)
+    : undefined
+  return NextResponse.json({ success: true, status_baru, wa })
 }
 
 // PUT: tukar nomor kambing — swap jamaah antara dua slot kambing
@@ -183,7 +158,7 @@ export async function PUT(request: NextRequest) {
   })
 }
 
-// DELETE: hapus hewan + cascade soft delete semua jamaahnya
+// DELETE: hapus hewan beserta semua jamaahnya (soft delete)
 export async function DELETE(request: NextRequest) {
   const { access, response } = await requireApiAccess('data_hewan')
   if (response) return response
@@ -204,25 +179,11 @@ export async function DELETE(request: NextRequest) {
   if (hewanError) return dbErrorResponse(hewanError, 'Gagal membaca data hewan')
   if (!hewan) return NextResponse.json({ error: 'Hewan tidak ditemukan' }, { status: 404 })
 
-  const now = new Date().toISOString()
-
-  // Soft delete semua jamaah aktif di hewan ini
-  const { error: jamaahError } = await supabase
-    .from('jamaah')
-    .update({ deleted_at: now })
-    .eq('id_hewan', id)
-    .is('deleted_at', null)
-  if (jamaahError) return dbErrorResponse(jamaahError, 'Gagal menghapus jamaah')
-
-  // Soft delete hewan
-  const { data: deleted, error } = await supabase
-    .from('hewan')
-    .update({ deleted_at: now })
-    .eq('id', id)
-    .select('id')
-  if (error) return dbErrorResponse(error, 'Gagal menghapus hewan')
-  if (!deleted.length)
+  // Hewan, jamaah, dan permintaan bagiannya dalam satu transaksi; ditolak bila ada daging yang sudah diterima
+  const { data, error } = await supabase.rpc('hapus_hewan', { p_id: id })
+  if (error) return dbErrorResponse(error, 'Hewan tidak dihapus')
+  if (!data)
     return NextResponse.json({ error: 'Periode sudah diarsipkan, hewan tidak bisa dihapus' }, { status: 409 })
 
-  return NextResponse.json({ success: true, kode_resi: hewan.kode_resi })
+  return NextResponse.json({ success: true, ...data })
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { dbErrorResponse, parseBody, requireApiAccess } from '@/lib/access'
+import { ALASAN_GAGAL } from '@/lib/lapangan'
 import { STATUS_ANTAR_CONFIG } from '@/lib/statusLabels'
 import type { StatusAntar } from '@/types'
 
@@ -13,7 +14,7 @@ const schema = z.object({
   expected_status: z.enum(STATUS_ANTAR, 'wajib diisi, muat ulang halaman ini'),
   expected_kurir: z.string().max(255).nullish(),
   diantar_oleh: z.string().trim().max(255).nullish(),
-  keterangan_gagal: z.string().trim().max(500).nullish(),
+  keterangan_gagal: z.enum(ALASAN_GAGAL, 'Pilih alasan gagal dari daftar').nullish(),
   /** Alasan koreksi, wajib saat Super Admin mengubah jamaah yang sudah menerima */
   keterangan: z.string().trim().max(500).nullish(),
 })

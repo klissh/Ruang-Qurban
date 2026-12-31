@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Check, Copy, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -11,7 +11,7 @@ import { Isian, salin } from '@/components/ui/kontrol'
 import { JUDUL, KARTU, TOMBOL } from '@/components/ui/gaya'
 import { pesanError } from '@/lib/errors'
 import type { WorkspacePermissions as Permissions } from '@/lib/permissions'
-import type { Kurir, PengaturanDaftar } from '@/types'
+import type { JenisHewan, Kurir, PengaturanDaftar } from '@/types'
 import KatalogPermintaan from './KatalogPermintaan'
 import PendaftaranOnline from './PendaftaranOnline'
 
@@ -184,12 +184,13 @@ function InfoMasjid({ workspace }: { workspace: Workspace }) {
 
 // ── PengaturanClient ───────────────────────────────────────────────────────────
 export default function PengaturanClient({ tab, workspace, pengaturanDaftar, itemTerpakai, roles: initialRoles, kurirList: initialKurirList }: {
-  tab: Exclude<TabKunci, 'anggota'>; workspace: Workspace; pengaturanDaftar: PengaturanDaftar; itemTerpakai: string[]; roles: WorkspaceRole[]; kurirList: Kurir[]
+  tab: Exclude<TabKunci, 'anggota'>; workspace: Workspace; pengaturanDaftar: PengaturanDaftar; itemTerpakai: Map<string, Set<JenisHewan>>; roles: WorkspaceRole[]; kurirList: Kurir[]
 }) {
   const router = useRouter()
   const [formKotor, setFormKotor] = useState(false)
   const [chipKotor, setChipKotor] = useState(false)
-  const [tujuan, setTujuan]       = useState<string | null>(null) // tab yang diklik saat ada isian belum disimpan
+  const [tujuan, setTujuan]       = useState<string | null>(null) // tautan yang diklik saat ada isian belum disimpan
+  const kotor = formKotor || chipKotor
   const [roles, setRoles]         = useState<WorkspaceRole[]>(initialRoles)
   const [modalRole, setModalRole] = useState<Partial<WorkspaceRole> | null>(null)
   const [showModal, setShowModal] = useState(false)
@@ -203,6 +204,24 @@ export default function PengaturanClient({ tab, workspace, pengaturanDaftar, ite
   const [kurirHp, setKurirHp]           = useState('')
   const [savingKurir, setSavingKurir]   = useState(false)
   const [deletingKurir, setDeletingKurir] = useState<string | null>(null)
+
+  // Berlaku untuk semua tautan di halaman: tab, menu samping, navigasi bawah, dan laci menu
+  useEffect(() => {
+    if (!kotor) return
+    const tutup = (e: BeforeUnloadEvent) => e.preventDefault()
+    const klik = (e: MouseEvent) => {
+      const a = (e.target as Element).closest('a')
+      if (!a || e.ctrlKey || e.metaKey || e.shiftKey || a.target === '_blank' || a.download || a.origin !== location.origin) return // tab baru tidak membuang isian
+      if (a.pathname + a.search === location.pathname + location.search) return
+      e.preventDefault()
+      e.stopPropagation() // tahap capture: Link, laci menu, dan NavigationProgress tidak ikut menanggapi
+      a.closest('dialog')?.close()
+      setTujuan(a.pathname + a.search)
+    }
+    window.addEventListener('beforeunload', tutup)
+    document.addEventListener('click', klik, true)
+    return () => { window.removeEventListener('beforeunload', tutup); document.removeEventListener('click', klik, true) }
+  }, [kotor])
 
   // ── Role CRUD ────────────────────────────────────────────────────────────────
   async function handleDelete(r: WorkspaceRole) {
@@ -278,7 +297,7 @@ export default function PengaturanClient({ tab, workspace, pengaturanDaftar, ite
 
   return (
     <div className="animate-slide-up space-y-4">
-      <TabKelola aktif={tab} slug={workspace.slug} onCegat={formKotor || chipKotor ? setTujuan : undefined} />
+      <TabKelola aktif={tab} slug={workspace.slug} />
       <h1 className={JUDUL}>Pengaturan</h1>
 
       {tab === 'info' && <InfoMasjid key={workspace.nama} workspace={workspace} />}
@@ -345,7 +364,7 @@ export default function PengaturanClient({ tab, workspace, pengaturanDaftar, ite
             <button type="button" onClick={() => setTujuan(null)} className={TOMBOL.sekunder}>Tetap di Sini</button>
             <button type="button" onClick={() => { setTujuan(null); router.push(tujuan) }} className={TOMBOL.bahaya}>Buang Perubahan &amp; Pindah</button>
           </div>}>
-          <p className="text-sm">Isian di tab Pendaftaran belum disimpan dan akan hilang bila Anda pindah tab.</p>
+          <p className="text-sm">Isian di tab Pendaftaran belum disimpan dan akan hilang bila Anda pindah halaman.</p>
         </Modal>
       )}
 

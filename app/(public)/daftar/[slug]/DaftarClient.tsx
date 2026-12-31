@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { Check, Hourglass, Plus, Trash2, TriangleAlert, Users } from 'lucide-react'
 import { AreaTeks, Isian, IsianRupiah, PilihSatu } from '@/components/ui/kontrol'
 import { INPUT, KARTU, LABEL, TOMBOL, TOMBOL_IKON } from '@/components/ui/gaya'
 import PilihPermintaan, { KotakStatus } from '@/components/permintaan/PilihPermintaan'
+import { bacaDraf, hapusDraf, simpanDraf, type Draf, type Langkah } from '@/lib/drafDaftar'
 import { pesanError } from '@/lib/errors'
 import { rapikanHp } from '@/lib/importParser'
 import { kompresGambar } from '@/lib/kompresGambar'
@@ -15,7 +16,6 @@ import type { InfoDaftar, ItemPermintaan, JenisPilihan, MetodeAmbil, SumberHewan
 import TandaTerima, { DaftarPengajuan, infoPaket, KeteranganAntre, KartuRekening, type HasilDaftar } from './TandaTerima'
 
 const RADIO = 'h-5 w-5 flex-shrink-0 accent-(--primary-solid)'
-type Langkah = 'paket' | 'nama' | 'bagian' | 'bayar'
 const JUDUL_LANGKAH: Record<Langkah, string> = { paket: 'Paket & Kontak', nama: 'Nama Qurban', bagian: 'Permintaan', bayar: 'Bayar & Kirim' }
 const CARA_AMBIL: { key: MetodeAmbil; label: string }[] = [{ key: 'DIANTAR', label: 'Diantar' }, { key: 'AMBIL_SENDIRI', label: 'Ambil Sendiri' }, { key: 'DISEDEKAHKAN', label: 'Sedekah' }]
 
@@ -25,25 +25,35 @@ interface Bukti { berkas: Blob; pratinjau: string }
 interface Orang { nama: string; kode: string[] }
 const KOSONG: Orang = { nama: '', kode: [] }
 
-/** Pendaftaran berikutnya dimulai dari formulir yang benar-benar baru. */
+const tanpaLangganan = () => () => {}
+
+/** Pendaftaran berikutnya dimulai dari formulir yang benar-benar baru. Draf baru bisa dibaca di browser, jadi formulirnya dipasang ulang sekali bila ada. */
 export default function DaftarClient(props: { info: InfoDaftar; paket: JenisPilihan[] }) {
   const [ke, setKe] = useState(0)
-  return <Formulir key={ke} {...props} onLagi={() => setKe(ke + 1)} />
+  const diBrowser = useSyncExternalStore(tanpaLangganan, () => true, () => false)
+  const { info, paket } = props
+  // Hanya dibaca sekali, saat halaman dibuka: info tidak berubah selama halaman terbuka
+  const draf = useMemo(() => diBrowser && ke === 0 ? bacaDraf(info, paket) : null, [diBrowser, ke, info, paket])
+  return <Formulir key={`${ke}${draf ? '-draf' : ''}`} {...props} draf={draf} onLagi={() => setKe(ke + 1)} />
 }
 
-function Formulir({ info, paket, onLagi }: { info: InfoDaftar; paket: JenisPilihan[]; onLagi: () => void }) {
-  const [langkah, setLangkah] = useState<Langkah>('paket')
-  const [jenis, setJenis] = useState<JenisPilihan | null>(paket.length === 1 ? paket[0] : null)
-  const [orang, setOrang] = useState([KOSONG])
-  const [minta, setMinta] = useState<boolean | null>(null) // jawaban pertanyaan permintaan di langkah nama
+function Formulir({ info, paket, draf, onLagi }: { info: InfoDaftar; paket: JenisPilihan[]; draf: Draf | null; onLagi: () => void }) {
+  const [kunci] = useState(() => draf?.kunci ?? globalThis.crypto?.randomUUID?.()) // tidak ada di halaman tanpa HTTPS
+  const [pulih, setPulih] = useState(!!draf)
+  const [langkah, setLangkah] = useState<Langkah>(draf?.langkah ?? 'paket')
+  const [jenis, setJenis] = useState<JenisPilihan | null>(draf ? draf.jenis : paket.length === 1 ? paket[0] : null)
+  const [orang, setOrang] = useState(draf?.orang ?? [KOSONG])
+  const [minta, setMinta] = useState<boolean | null>(draf?.minta ?? null) // jawaban pertanyaan permintaan di langkah nama
   const [barisBaru, setBarisBaru] = useState(-1)
-  const [pendaftar, setPendaftar] = useState('')
-  const [hp, setHp] = useState('')
-  const [alamat, setAlamat] = useState('')
-  const [sumber, setSumber] = useState<SumberHewan | null>(null)
-  const [metode, setMetode] = useState<MetodeAmbil>('DIANTAR')
-  const [transfer, setTransfer] = useState<'sudah' | 'nanti' | null>(null)
-  const [nominalDiubah, setNominalDiubah] = useState<number | null>()
+  const [pendaftar, setPendaftar] = useState(draf?.pendaftar ?? '')
+  const [hp, setHp] = useState(draf?.hp ?? '')
+  const [alamat, setAlamat] = useState(draf?.alamat ?? '')
+  const [sumber, setSumber] = useState<SumberHewan | null>(draf?.sumber ?? null)
+  const [pengirim, setPengirim] = useState(draf?.pengirim ?? '')
+  const [hpPengirim, setHpPengirim] = useState(draf?.hpPengirim ?? '')
+  const [metode, setMetode] = useState<MetodeAmbil>(draf?.metode ?? 'DIANTAR')
+  const [transfer, setTransfer] = useState<'sudah' | 'nanti' | null>(draf?.transfer ?? null)
+  const [nominalDiubah, setNominalDiubah] = useState<number | null | undefined>(draf?.nominalDiubah)
   const [bukti, setBukti] = useState<Bukti | null>(null)
   const [memproses, setMemproses] = useState(false)
   const [mengirim, setMengirim] = useState(false)
@@ -81,12 +91,36 @@ function Formulir({ info, paket, onLagi }: { info: InfoDaftar; paket: JenisPilih
   // Pratinjau memegang salinan foto di memori sampai dilepas
   useEffect(() => () => { if (bukti) URL.revokeObjectURL(bukti.pratinjau) }, [bukti])
 
-  function pindah(ke: Langkah) {
-    flushSync(() => { setLangkah(ke); setGalat(null); setBarisBaru(-1) })
+  const berisi = !selesai && [pendaftar, hp, alamat, ...nama].some((t) => t.trim())
+  useEffect(() => {
+    if (berisi) simpanDraf(info.slug, { kunci, langkah, jenis, orang, minta, pendaftar, hp, alamat, sumber, pengirim, hpPengirim, metode, transfer, nominalDiubah })
+  }, [berisi, info.slug, kunci, langkah, jenis, orang, minta, pendaftar, hp, alamat, sumber, pengirim, hpPengirim, metode, transfer, nominalDiubah])
+  useEffect(() => {
+    if (!berisi) return
+    const tutup = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', tutup)
+    return () => window.removeEventListener('beforeunload', tutup)
+  }, [berisi])
+
+  function tampil(ke: Langkah) {
+    flushSync(() => { setLangkah(ke); setGalat(null); setBarisBaru(-1); setPulih(false) })
     window.scrollTo({ top: 0 })
     judul.current?.focus({ preventScroll: true })
   }
 
+  // Tiap langkah punya satu catatan riwayat browser, jadi tombol Back HP mundur satu langkah dan bukan keluar dari formulir
+  function maju(ke: Langkah) {
+    window.history.pushState({ langkahDaftar: ke }, '')
+    tampil(ke)
+  }
+  const mundur = (ke: Langkah) => window.history.go(urutan.indexOf(ke) - posisi) // layarnya diganti oleh popstate di bawah
+  useEffect(() => {
+    // Draf dibuka dari tautan baru: riwayat langkah sebelumnya belum ada
+    if (!draf || (window.history.state?.langkahDaftar ?? 'paket') === draf.langkah) return
+    const semua: Langkah[] = draf.minta ? ['paket', 'nama', 'bagian', 'bayar'] : ['paket', 'nama', 'bayar']
+    window.history.replaceState({ langkahDaftar: 'paket' }, '')
+    for (const l of semua.slice(1, semua.indexOf(draf.langkah) + 1)) window.history.pushState({ langkahDaftar: l }, '')
+  }, [draf])
   /** Aturannya sama dengan API; di sini supaya pendaftar tahu sebelum pindah langkah. */
   function periksa(isi: FormData): Galat | null {
     const teks = (kolom: string) => String(isi.get(kolom) ?? '').trim()
@@ -110,6 +144,28 @@ function Formulir({ info, paket, onLagi }: { info: InfoDaftar; paket: JenisPilih
     }
     return null
   }
+
+  /** "Tidak Ada" membatalkan pilihan yang sempat dibuat sebelumnya. */
+  function batalkanBilaTidakAda() {
+    if (langkah === 'nama' && !adaMinta) setOrang((p) => p.map((o) => ({ ...o, kode: [] })))
+  }
+
+  useEffect(() => {
+    const alamatIni = window.location.pathname
+    const saatPindah = () => {
+      if (selesai || window.location.pathname !== alamatIni) return
+      const ke = urutan.indexOf(window.history.state?.langkahDaftar ?? 'paket')
+      if (ke === posisi) return
+      if (ke >= 0 && ke < posisi) { tampil(urutan[ke]); return }
+      // Tombol Forward: aturannya sama dengan tombol Lanjut, satu langkah demi satu langkah
+      const salah = ke !== posisi + 1 ? { pesan: 'Tekan Lanjut untuk meneruskan.' } : formulir.current && periksa(new FormData(formulir.current))
+      if (!salah) { batalkanBilaTidakAda(); tampil(urutan[ke]); return }
+      window.history.go(ke > posisi ? posisi - ke : -1)
+      setGalat(salah)
+    }
+    window.addEventListener('popstate', saatPindah)
+    return () => window.removeEventListener('popstate', saatPindah)
+  })
 
   function pilihJenis(j: JenisPilihan) {
     setJenis(j)
@@ -154,12 +210,13 @@ function Formulir({ info, paket, onLagi }: { info: InfoDaftar; paket: JenisPilih
       return
     }
     if (langkah !== 'bayar') {
-      if (langkah === 'nama' && !adaMinta) setOrang((p) => p.map((o) => ({ ...o, kode: [] }))) // "Tidak Ada" membatalkan pilihan sebelumnya
-      pindah(urutan[posisi + 1])
+      batalkanBilaTidakAda()
+      maju(urutan[posisi + 1])
       return
     }
     isi.set('daftar_pengqurban', JSON.stringify(orang.map((o) => ({ atas_nama: o.nama, permintaan_kode: o.kode }))))
     isi.set('sudah_transfer', String(sudah))
+    if (kunci) isi.set('idempotency_key', kunci)
     if (sudah && bukti) isi.set('bukti', bukti.berkas, 'bukti')
     setMengirim(true)
     setGalat(null)
@@ -167,7 +224,9 @@ function Formulir({ info, paket, onLagi }: { info: InfoDaftar; paket: JenisPilih
       const res = await fetch(`/api/daftar/${encodeURIComponent(info.slug)}`, { method: 'POST', body: isi })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)
+      hapusDraf(info.slug)
       setSelesai({ ...data, pendaftar: pendaftar.trim(), permintaan: pengajuan })
+      window.history.go(-posisi) // formulir berikutnya mulai lagi dari riwayat langkah pertama
       window.scrollTo({ top: 0 })
     } catch (err) {
       setGalat({ pesan: err instanceof TypeError || err instanceof SyntaxError ? 'Koneksi gagal. Isian Anda masih ada, silakan coba kirim lagi.' : pesanError(err, 'Pendaftaran gagal dikirim') })
@@ -195,6 +254,11 @@ function Formulir({ info, paket, onLagi }: { info: InfoDaftar; paket: JenisPilih
           </li>
         ))}
       </ol>
+      {pulih && (
+        <p role="status" className="mb-2 rounded-xl border border-primary-line bg-primary-soft px-3.5 py-2.5 text-sm text-primary-text">
+          Isian Anda sebelumnya sudah dipulihkan.{langkah === 'bayar' && !gratis && transfer !== 'nanti' && ' Bila sudah transfer, pilih ulang foto buktinya.'}
+        </p>
+      )}
 
       <section hidden={langkah !== 'paket'} aria-label={JUDUL_LANGKAH.paket} className={`${KARTU} space-y-2.5 p-3 sm:p-4`}>
         <fieldset data-isian="paket">
@@ -267,8 +331,8 @@ function Formulir({ info, paket, onLagi }: { info: InfoDaftar; paket: JenisPilih
           <input type="hidden" name="sumber_hewan" value={sumber ?? ''} />
           {sumber === 'PEDAGANG' && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Isian label="Nama Pedagang" name="nama_pengirim" maxLength={255} autoComplete="off" />
-              <Isian label="No. HP Pedagang" name="no_hp_pengirim" type="tel" maxLength={20} autoComplete="off" placeholder="08xxxxxxxxxx" {...isian('hp-pengirim')} />
+              <Isian label="Nama Pedagang" name="nama_pengirim" maxLength={255} autoComplete="off" value={pengirim} onChange={(e) => setPengirim(e.target.value)} />
+              <Isian label="No. HP Pedagang" name="no_hp_pengirim" type="tel" maxLength={20} autoComplete="off" placeholder="08xxxxxxxxxx" value={hpPengirim} onChange={(e) => setHpPengirim(e.target.value)} {...isian('hp-pengirim')} />
             </div>
           )}
         </>}
@@ -325,16 +389,16 @@ function Formulir({ info, paket, onLagi }: { info: InfoDaftar; paket: JenisPilih
           <div>
             <h2 className="mb-1.5 text-base font-bold text-heading">Cek ulang data Anda</h2>
             <div className="divide-y divide-line rounded-xl bg-surface-2 px-3 text-sm text-body">
-              <CekUlang label="Paket" onUbah={() => pindah('paket')}>
+              <CekUlang label="Paket" onUbah={() => mundur('paket')}>
                 <strong className="text-heading">{infoPaket(jenis, info.kambing_is_penitipan).judul}</strong>
                 {jatahDaging(info, jenis) && <span className="block whitespace-pre-line">Jatah daging: {jatahDaging(info, jenis)}</span>}
               </CekUlang>
-              <CekUlang label="Pendaftar" onUbah={() => pindah('paket')}>
+              <CekUlang label="Pendaftar" onUbah={() => mundur('paket')}>
                 <strong className="text-heading">{pendaftar.trim()}</strong>
                 <span className="block">WhatsApp: {hp.trim()}</span>
                 <span className="block">Daging: {CARA_AMBIL.find((c) => c.key === metode)?.label}{metode === 'DIANTAR' && `, ${alamat.trim()}`}</span>
               </CekUlang>
-              <CekUlang label="Nama Pengqurban" onUbah={() => pindah('nama')}>
+              <CekUlang label="Nama Pengqurban" onUbah={() => mundur('nama')}>
                 <ol className={`space-y-1.5 font-semibold text-heading ${kambing ? '' : 'list-decimal pl-5'}`}>
                   {orang.map((o, i) => <li key={i} className="break-words">{o.nama.trim()}<DaftarPengajuan nama={o.nama.trim()} isi={pengajuan[i]} /></li>)}
                 </ol>
@@ -388,7 +452,7 @@ function Formulir({ info, paket, onLagi }: { info: InfoDaftar; paket: JenisPilih
             <p role="status" className="flex w-full items-baseline justify-between gap-2 whitespace-nowrap text-sm leading-tight text-body sm:w-auto sm:flex-1 sm:justify-start">
               Total Tagihan <strong className="text-base text-heading">{tagihan}</strong>
             </p>
-            {posisi > 0 && <button type="button" disabled={mengirim} onClick={() => pindah(urutan[posisi - 1])} className={`${TOMBOL.sekunder} whitespace-nowrap px-3`}>Kembali{langkah === 'bagian' && <span className="max-sm:sr-only"> ke Nama</span>}</button>}
+            {posisi > 0 && <button type="button" disabled={mengirim} onClick={() => mundur(urutan[posisi - 1])} className={`${TOMBOL.sekunder} whitespace-nowrap px-3`}>Kembali{langkah === 'bagian' && <span className="max-sm:sr-only"> ke Nama</span>}</button>}
             <button type="submit" disabled={mengirim || memproses || (langkah === 'bayar' && !!galatNominal)} className={`${TOMBOL.utama} flex-1 whitespace-nowrap px-3 sm:flex-none sm:px-8`}>
               {mengirim ? 'Mengirim...' : langkah === 'bayar' ? 'Kirim Pendaftaran' : langkah === 'bagian' ? 'Lanjut ke Pembayaran' : 'Lanjut'}
             </button>

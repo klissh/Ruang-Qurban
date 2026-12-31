@@ -20,6 +20,9 @@ export const sudahDisembelih = (s: StatusHewan) => URUTAN.indexOf(s) >= URUTAN.i
 /** Status baru berada sebelum status lama pada urutan tahap. */
 export const statusMundur = (lama: StatusHewan, baru: StatusHewan) => URUTAN.indexOf(baru) < URUTAN.indexOf(lama)
 
+/** Jamaah hanya boleh masuk ke hewan sebelum tahap Dipanggil. Sama dengan jaga_jamaah_masuk_hewan() di migrasi 019. */
+export const bisaTerimaJamaah = (s: StatusHewan) => FASE_SEMBELIH[0].status.includes(s)
+
 /** Dibulatkan ke bawah supaya 100% hanya tampil bila benar-benar selesai semua. */
 export const persen = (bagian: number, total: number) => (total > 0 ? Math.floor((bagian / total) * 100) : 0)
 
@@ -27,6 +30,19 @@ export type FilterJenis = 'SEMUA' | 'SAPI-A' | 'SAPI-B' | 'KAMBING'
 
 export const cocokJenis = (h: { kode_resi: string; jenis_hewan: JenisHewan }, f: FilterJenis) =>
   f === 'SEMUA' || (f === 'KAMBING' ? h.jenis_hewan === 'KAMBING' : h.kode_resi.startsWith(f))
+
+/** Jamaah hanya bisa dipindah di dalam kelompok yang sama, karena tagihannya berbeda. */
+export const kelompokHewan = (h: { kode_resi: string; jenis_hewan: JenisHewan }) =>
+  h.jenis_hewan === 'KAMBING' ? 'KAMBING' : h.kode_resi.startsWith('SAPI-B') ? 'SAPI-B' : 'SAPI-A'
+
+/** Satu-satunya isi keterangan_gagal: tampil di tracking publik, jadi tulisan bebas tidak diterima. */
+export const ALASAN_GAGAL = [
+  'Tidak ada orang / ditelpon tidak diangkat',
+  'Alamat belum ketemu',
+  'Kendala Kendaraan Kurir',
+  'Kondisi Cuaca Buruk',
+] as const
+export const alasanBaku = (t: string | null) => ALASAN_GAGAL.find((a) => a === t) ?? null
 
 export type FilterPenerimaan = 'SEMUA' | 'BELUM_TIBA' | 'PERLU_KONFIRMASI' | 'SALAH_ALAMAT' | 'TANPA_NAMETAG'
 interface DataPenerimaan { status: StatusHewan; status_penerimaan: StatusPenerimaan; nametag_terpasang: boolean }

@@ -4,6 +4,7 @@ import { dataOrThrow, layananOffline } from '@/lib/access'
 import { kontakTautan } from '@/lib/daftar'
 import { LayananOfflineError } from '@/lib/errors'
 import { kodeSah, PESAN_FORMAT_KODE, PESAN_KODE_TIDAK_ADA } from '@/lib/kodeLacak'
+import { alasanBaku } from '@/lib/lapangan'
 import { jatahDaging } from '@/lib/pendaftaran'
 import { hashIp } from '@/lib/tracking-code'
 import type { HewanLacak, JenisHewan, StatusDaftar } from '@/types'
@@ -139,7 +140,7 @@ async function susunTracking(hewan: BarisHewan[]) {
 
   const semua: HewanLacak[] = hewan.map((h) => ({
     kode_resi: h.kode_resi, status: h.status, url_dokumentasi: h.url_dokumentasi,
-    jamaah: jamaah.flatMap(({ id_hewan, ...j }) => id_hewan === h.id ? [j] : []),
+    jamaah: jamaah.flatMap(({ id_hewan, ...j }) => id_hewan === h.id ? [{ ...j, keterangan_gagal: alasanBaku(j.keterangan_gagal) }] : []),
   }))
   return { semua, utama: { ...semua[0], jenis_hewan, nama_workspace: workspace?.nama ?? '', workspace_stats: workspaceStats } }
 }

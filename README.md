@@ -83,6 +83,7 @@ Decisions worth reading in the code:
 | `016_porsi_per_paket` | Meat share shown for each package |
 | `017_unified_tracking_code_dan_keamanan` | One code for the receipt and tracking, cryptographic code generator, and the lockout for code guessing |
 | `018_penyatuan_kode_lacak_penuh` | Every approval keeps the receipt code as the animal code, also for an empty cow that already exists |
+| `019_hardening_pembukuan_dan_keamanan` | Atomic delete for people and animals (a Sapi B bill moves to the next person), move guards, price snapshot per registration, idempotency key, waiting list promotion when a quota goes up, and a much faster surplus allocation |
 
 ### Tracking security
 

@@ -1,8 +1,8 @@
 import 'server-only'
-import { normalisasiHp } from '@/lib/lapangan'
+import { hpUntukTautan } from '@/lib/lapangan'
 import { rupiah } from '@/lib/pendaftaran'
 import { BAYAR_CONFIG } from '@/lib/statusLabels'
-import type { StatusBayar } from '@/types'
+import type { HasilWa, StatusBayar } from '@/types'
 
 // ============================================================
 // Fonnte WhatsApp API Integration
@@ -12,21 +12,22 @@ const FONNTE_API_URL = 'https://api.fonnte.com/send'
 const BATAS_WAKTU_MS = 10_000
 
 interface SendMessageParams {
-  target: string    // nomor HP tujuan (format: 628xxx)
+  target: string | null // nomor HP tujuan, dari tulisan apa pun
   message: string
   demo: boolean     // workspace demo tidak pernah mengirim pesan sungguhan
   delay?: number    // delay antar pesan dalam detik (hindari spam)
 }
 
-export async function sendWhatsApp({ target, message, demo, delay = 2 }: SendMessageParams) {
+export async function sendWhatsApp({ target, message, demo, delay = 2 }: SendMessageParams): Promise<{ success: boolean; reason?: string }> {
+  // "tidak ada" atau kosong bukan nomor: jangan pernah sampai ke Fonnte sebagai "62"
+  const formattedTarget = hpUntukTautan(target)
+  if (!formattedTarget) return { success: false, reason: 'nomor_tidak_valid' }
   if (demo) return { success: false, reason: 'demo' }
   const token = process.env.FONNTE_TOKEN
   if (!token) {
     console.warn('[Fonnte] FONNTE_TOKEN tidak ditemukan, skip notifikasi')
     return { success: false, reason: 'no_token' }
   }
-
-  const formattedTarget = normalisasiHp(target)
 
   try {
     const res = await fetch(FONNTE_API_URL, {
@@ -44,7 +45,9 @@ export async function sendWhatsApp({ target, message, demo, delay = 2 }: SendMes
     })
 
     const data = await res.json()
-    return { success: data.status === true, data }
+    if (data.status === true) return { success: true }
+    console.error('[Fonnte] Ditolak:', data.reason ?? data.detail ?? res.status)
+    return { success: false, reason: 'ditolak' }
   } catch (err) {
     console.error('[Fonnte] Gagal kirim pesan:', err)
     return { success: false, reason: 'network_error' }
@@ -130,38 +133,21 @@ Semoga ibadah qurban Anda diterima oleh Allah SWT.`
 }
 
 // ============================================================
-// Kirim notifikasi ke semua jamaah dalam satu hewan
+// Kirim banyak pesan sekaligus dan laporkan hasil sebenarnya
 // ============================================================
 
-export async function notifikasiJamaahHewan(params: {
-  jamaahList: Array<{ nama_lengkap: string; no_hp: string | null; kodeLacak: string }>
-  kodeResi: string
-  status: 'SEDANG_DISEMBELIH' | 'SELESAI'
-  namaWorkspace: string
-  baseUrl: string
-  adaDokumentasi: boolean
-  demo: boolean
-}) {
-  const { jamaahList, kodeResi, status, namaWorkspace, baseUrl, adaDokumentasi, demo } = params
-
-  const results: Array<{ jamaah: string; success: boolean; [key: string]: unknown }> = []
-
-  for (const jamaah of jamaahList) {
-    if (!jamaah.no_hp) continue
-
-    const message = status === 'SEDANG_DISEMBELIH'
-      ? buildPesanDisembelih({ namaJamaah: jamaah.nama_lengkap, kodeResi, namaWorkspace, kodePublik: jamaah.kodeLacak, baseUrl })
-      : buildPesanSelesai({ namaJamaah: jamaah.nama_lengkap, kodeResi, namaWorkspace, kodePublik: jamaah.kodeLacak, baseUrl, adaDokumentasi })
-
-    const result = await sendWhatsApp({
-      target: jamaah.no_hp,
-      message,
-      demo,
-      delay: 3, // 3 detik jeda antar pesan
-    })
-
-    results.push({ jamaah: jamaah.nama_lengkap, ...result })
+/** Bersamaan, jadi lamanya sebatas satu pesan (maks. 10 detik) berapa pun penerimanya. Tidak pernah melempar galat. */
+export async function kirimSemua(daftar: { id: string; nama: string; no_hp: string | null; pesan: string }[], demo: boolean): Promise<HasilWa> {
+  const hasil = await Promise.all(daftar.map(async (d) => ({
+    d, r: await sendWhatsApp({ target: d.no_hp, message: d.pesan, demo, delay: 3 }), // 3 detik jeda antar pesan di antrean Fonnte
+  })))
+  const dilewati = hasil.filter(({ r }) => r.reason === 'nomor_tidak_valid' || r.reason === 'no_token' || r.reason === 'demo')
+  const gagal = hasil.filter((h) => !h.r.success && !dilewati.includes(h))
+  return {
+    terkirim: hasil.length - dilewati.length - gagal.length,
+    gagal: gagal.length,
+    dilewati: dilewati.length,
+    daftar_gagal: gagal.map(({ d }) => ({ id: d.id, nama: d.nama })),
+    ...(hasil.some(({ r }) => r.reason === 'no_token' || r.reason === 'demo') && { tidak_aktif: true }),
   }
-
-  return results
 }

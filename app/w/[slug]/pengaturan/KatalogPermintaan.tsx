@@ -6,11 +6,12 @@ import { useRouter } from 'next/navigation'
 import { ArrowDownUp, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { CustomSelect } from '@/components/ui/CustomSelect'
+import Modal from '@/components/ui/Modal'
 import { Isian, PilihSatu } from '@/components/ui/kontrol'
 import { INPUT, KARTU, LABEL, TOMBOL, TOMBOL_IKON } from '@/components/ui/gaya'
 import { pesanError } from '@/lib/errors'
 import { KODE_BAWAAN, MAKS_ITEM } from '@/lib/permintaan'
-import type { AturanPermintaan, ItemPermintaan } from '@/types'
+import type { AturanPermintaan, ItemPermintaan, JenisHewan } from '@/types'
 import { Saklar } from './PendaftaranOnline'
 
 const BERLAKU: { value: ItemPermintaan['berlaku_untuk']; label: string }[] = [
@@ -73,14 +74,15 @@ function TambahItem({ panel, katalog, terkunci, proses, onSimpan, onKotor }: {
 }
 
 /** Aturan dan daftar chip permintaan di formulir publik. Setiap perubahan langsung tersimpan.
- *  `terpakai`: kode yang masih diminta; jenisnya terkunci dan tidak bisa dihapus, sama seperti aturan di server. */
-export default function KatalogPermintaan({ awal, terpakai, onKotor }: { awal: AturanPermintaan; terpakai: string[]; onKotor: (kotor: boolean) => void }) {
+ *  `terpakai`: kode yang masih diminta dan jenis hewan pemintanya. Jenisnya terkunci, tidak bisa dihapus, dan harus tetap berlaku untuk hewan itu, sama seperti aturan di server. */
+export default function KatalogPermintaan({ awal, terpakai, onKotor }: { awal: AturanPermintaan; terpakai: Map<string, Set<JenisHewan>>; onKotor: (kotor: boolean) => void }) {
   const router = useRouter()
   const [aturan, setAturan] = useState<AturanPermintaan>({
     permintaan_aktif: awal.permintaan_aktif, maks_permintaan_sapi: awal.maks_permintaan_sapi,
     maks_permintaan_kambing: awal.maks_permintaan_kambing, katalog_permintaan: awal.katalog_permintaan,
   })
   const [proses, setProses] = useState<string | null>(null) // kunci kontrol yang sedang disimpan
+  const [turun, setTurun] = useState<{ label: string; kuota: number; hewan: number; lanjut: () => void } | null>(null) // menunggu persetujuan kuota turun
   const ketikan = useRef<Record<string, boolean>>({}) // form tambah mana yang sedang diisi
   const { permintaan_aktif: aktif, katalog_permintaan: katalog } = aturan
   const catatKetikan = useCallback((judul: string, kotor: boolean) => {
@@ -89,16 +91,24 @@ export default function KatalogPermintaan({ awal, terpakai, onKotor }: { awal: A
   }, [onKotor])
 
   // Tampil lebih dulu, dikembalikan bila server menolak. Semua kontrol terkunci selama proses supaya katalog tidak saling menimpa.
-  async function simpan(kunci: string, isi: Partial<AturanPermintaan>, pesan: string, tombol?: HTMLElement): Promise<boolean> {
+  async function simpan(kunci: string, isi: Partial<AturanPermintaan> & { setuju_kuota_turun?: true }, pesan: string, tombol?: HTMLElement): Promise<boolean> {
     if (proses) return false
     const sebelum = aturan
-    setAturan((p) => ({ ...p, ...isi }))
+    const tampil = { ...isi }
+    delete tampil.setuju_kuota_turun
+    setAturan((p) => ({ ...p, ...tampil }))
     setProses(kunci)
     try {
       const res = await fetch('/api/workspace', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(isi) })
       const data = await res.json()
+      if (data.kuota_turun) {
+        setAturan(sebelum)
+        setTurun({ ...data.kuota_turun, lanjut: () => { setTurun(null); void simpan(kunci, { ...isi, setuju_kuota_turun: true }, pesan) } })
+        return false
+      }
       if (!res.ok) throw new Error(data.error)
-      toast.success(pesan)
+      toast.success(pesan, { description: data.cadangan_naik > 0 ? `${data.cadangan_naik} antrean cadangan otomatis naik menjadi Terkonfirmasi.` : undefined })
+      if (data.cadangan_naik === null) toast.warning('Kuota tersimpan, tetapi antrean cadangan belum dinaikkan. Simpan ulang kuotanya beberapa saat lagi.')
       router.refresh()
       return true
     } catch (e) {
@@ -159,7 +169,9 @@ export default function KatalogPermintaan({ awal, terpakai, onKotor }: { awal: A
             )}
             <ul aria-label={panel.judul} className="grid gap-2 lg:grid-cols-2">
               {katalog.filter((i) => i.punya_kuota === panel.berkuota).map((i) => {
-                const dipakai = terpakai.includes(i.kode)
+                const peminta = terpakai.get(i.kode)
+                const dipakai = !!peminta
+                const cocok = BERLAKU.filter((b) => b.value === i.berlaku_untuk || b.value === 'SEMUA' || !peminta || [...peminta].every((j) => j === b.value))
                 return (
                   <li key={i.kode} className="min-w-0 rounded-xl border border-line p-2">
                     <Saklar label={i.label} aktif={i.aktif} teks={['Aktif', 'Mati']} netral={!aktif} terkunci={proses !== null} proses={proses === i.kode}
@@ -172,7 +184,7 @@ export default function KatalogPermintaan({ awal, terpakai, onKotor }: { awal: A
                         </label>
                       )}
                       <div className="ml-auto min-w-0 max-w-36 flex-1">
-                        <CustomSelect label={`${i.label} berlaku untuk`} value={i.berlaku_untuk} options={BERLAKU}
+                        <CustomSelect label={`${i.label} berlaku untuk`} value={i.berlaku_untuk} options={cocok}
                           onChange={(v) => { if (v !== i.berlaku_untuk) void ubahItem(i, { berlaku_untuk: v as ItemPermintaan['berlaku_untuk'] }, `${i.label}: ${BERLAKU.find((b) => b.value === v)!.label}`) }} />
                       </div>
                     </div>
@@ -194,6 +206,15 @@ export default function KatalogPermintaan({ awal, terpakai, onKotor }: { awal: A
           </section>
         ))}
       </div>
+      {turun && (
+        <Modal judul="Turunkan Kuota?" onClose={() => setTurun(null)}
+          kaki={<>
+            <button type="button" onClick={() => setTurun(null)} className={TOMBOL.sekunder}>Batal</button>
+            <button type="button" onClick={turun.lanjut} className={TOMBOL.bahaya}>Ya, Turunkan</button>
+          </>}>
+          <p className="text-sm"><strong className="text-heading">{turun.hewan} hewan</strong> sudah punya {turun.label} terkonfirmasi lebih dari {turun.kuota}. Konfirmasi itu tetap berlaku dan tidak dihapus; kuota baru hanya membatasi permintaan berikutnya.</p>
+        </Modal>
+      )}
       {!aktif && <p className="mt-3 text-xs text-muted">Pengaturan tersimpan, tetapi pilihan permintaan tidak tampil ke pendaftar. Permintaan yang sudah tercatat tetap berlaku.</p>}
     </section>
   )

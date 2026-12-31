@@ -2,6 +2,7 @@ import 'server-only'
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { type Access, dataOrThrow, dbErrorResponse } from '@/lib/access'
+import { rapikanHp } from '@/lib/importParser'
 import { hpUntukTautan } from '@/lib/lapangan'
 import { MAX_RUPIAH, PESAN_MAKS_RUPIAH } from '@/lib/pendaftaran'
 import { createServiceClient } from '@/lib/supabase/server'
@@ -12,6 +13,14 @@ import type { InfoDaftar, ItemPermintaan, KontakPanitia } from '@/types'
 export const BUCKET_BUKTI = 'bukti-transfer'
 
 export const rupiahSchema = z.number().int('Nominal harus rupiah utuh').min(0, 'Nominal tidak boleh negatif').max(MAX_RUPIAH, PESAN_MAKS_RUPIAH)
+
+/** Nomor HP isian panitia, disimpan sebagai 08xxx. Kosong atau tanpa angka ("tidak ada") disimpan kosong; yang salah ketik ditolak. */
+export const hpSchema = z.string().max(50, 'No. HP terlalu panjang').nullish().transform((v, ctx) => {
+  const { hp, masalah } = rapikanHp(v ?? '')
+  if (!hp || !masalah) return hp || null
+  ctx.addIssue({ code: 'custom', message: 'No. HP tidak valid, contoh: 081234567890. Kosongkan bila tidak ada.' })
+  return z.NEVER
+})
 
 /** Kolom workspaces untuk pengaturan pendaftaran (tipe PengaturanDaftar). */
 export const KOLOM_PENGATURAN =
@@ -50,7 +59,7 @@ export const bolehLihatPendaftaran = ({ permissions, workspace }: Access) => per
 
 /** Kolom antrean yang ditampilkan di dashboard. */
 export const KOLOM_PENDAFTARAN =
-  'id, kode_pendaftaran, jenis_pilihan, nama_lengkap, atas_nama, daftar_pengqurban, jumlah_slot, no_hp, alamat_lengkap, metode_ambil, catatan_khusus, sumber_hewan, nama_pengirim, no_hp_pengirim, sudah_transfer, nominal_transfer, bukti_bayar_path, status, alasan_tolak, diproses_nama, diproses_pada, created_at'
+  'id, kode_pendaftaran, jenis_pilihan, nama_lengkap, atas_nama, daftar_pengqurban, jumlah_slot, no_hp, alamat_lengkap, metode_ambil, catatan_khusus, sumber_hewan, nama_pengirim, no_hp_pengirim, sudah_transfer, nominal_transfer, harga_satuan_snapshot, total_tagihan_snapshot, bukti_bayar_path, status, alasan_tolak, diproses_nama, diproses_pada, created_at'
 
 /** Jawaban saat tidak ada baris MENUNGGU yang terubah: milik masjid lain (404) atau sudah diproses (409). */
 export async function gagalDiproses({ supabase, workspaceId }: Access, id: string) {

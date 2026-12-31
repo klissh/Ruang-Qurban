@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { dbErrorResponse, parseBody, pesanDb, pesanZod, requireApiAccess } from '@/lib/access'
-import { pisahkanDuplikat } from '@/lib/importParser'
+import { pisahkanDuplikat, rapikanHp } from '@/lib/importParser'
 import { fetchAllRows } from '@/lib/fetchAllRows'
 
 const bodySchema = z.object({
@@ -106,7 +106,7 @@ export async function POST(request: NextRequest) {
         periode_id:     periodeId,
         id_hewan:       hewan.id,
         nama_lengkap:   j.nama_lengkap,
-        no_hp:          j.no_hp || null,
+        no_hp:          rapikanHp(j.no_hp ?? '').hp || null,
         alamat_lengkap: j.alamat_lengkap || null,
         metode_ambil:   j.metode_ambil ?? 'DIANTAR',
         catatan_khusus: j.catatan_khusus || null,

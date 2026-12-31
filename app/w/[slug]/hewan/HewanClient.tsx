@@ -11,8 +11,9 @@ import { STATUS_ORDER } from '@/types'
 import { METODE_AMBIL, STATUS_CONFIG } from '@/lib/statusLabels'
 import type { AturanPermintaan, Bayar, ItemPermintaan, PermintaanTampil, StatusHewan, JenisHewan, Hewan as HewanDasar, Jamaah as JamaahDasar, JamaahFormData, MetodeAmbil, Penerimaan, Role } from '@/types'
 import { generateKodeResi, getMaxJamaah } from '@/lib/utils'
-import { cocokJenis, cocokPenerimaan, nomorJamaah, type FilterJenis, type FilterPenerimaan } from '@/lib/lapangan'
-import { MAX_RUPIAH } from '@/lib/pendaftaran'
+import { bisaTerimaJamaah, cocokJenis, cocokPenerimaan, kelompokHewan, nomorJamaah, type FilterJenis, type FilterPenerimaan } from '@/lib/lapangan'
+import { MAX_RUPIAH, rupiah } from '@/lib/pendaftaran'
+import { hitungBayar } from '@/lib/rekap'
 import { chipPanitia } from '@/lib/permintaan'
 import { pesanError } from '@/lib/errors'
 import { useWorkspace } from '@/context/WorkspaceContext'
@@ -205,19 +206,28 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
   const nextKodeSapiB   = generateKodeResi('SAPI', nomorBerikut('SAPI-B'), 'B')
   const nextKodeKambing = generateKodeResi('KAMBING', nomorBerikut('KMB-'))
 
-  // ── Hewan valid untuk pindah (same jenis, ada slot, bukan hewan sumber) ──
+  // ── Hewan valid untuk pindah: tipe sama, belum masuk proses sembelih, ada slot ──
   function getPindahOptions(sumber: Hewan) {
     return hewan.filter((h) => {
       if (h.id === sumber.id) return false
-      if (h.jenis_hewan !== sumber.jenis_hewan) return false
+      if (kelompokHewan(h) !== kelompokHewan(sumber) || !bisaTerimaJamaah(h.status)) return false
       const jumlah = getJamaahFor(h.id).length
       return jumlah < getMaxJamaah(h.jenis_hewan)
     })
   }
 
+  /** Yang terjadi pada uang bila jamaah ini dihapus: di Sapi B biaya satu sapi dipegang satu nama, jadi pindah ke nama berikutnya. */
+  function dampakHapus(j: Jamaah) {
+    const h = hewan.find((x) => x.id === j.id_hewan)
+    const lain = h && kelompokHewan(h) === 'SAPI-B' && (j.nominal_tagihan > 0 || j.nominal_terbayar > 0)
+      ? getJamaahFor(h.id).filter((x) => x.id !== j.id).sort((a, b) => (a.kode_jamaah ?? '~').localeCompare(b.kode_jamaah ?? '~')) : []
+    if (lain[0]) return `Tagihan ${rupiah(j.nominal_tagihan)} dan pembayaran ${rupiah(j.nominal_terbayar)} sapi ini dipindahkan ke ${lain[0].nama_lengkap}. Total kas tidak berubah.`
+    return j.nominal_terbayar > 0 && `Total kas berkurang ${rupiah(j.nominal_terbayar)}, yaitu uang yang sudah dibayar jamaah ini.`
+  }
+
   // ── Kambing lain untuk tukar nomor ──
   function getTukarOptions(sumber: Hewan) {
-    return hewan.filter((h) => h.id !== sumber.id && h.jenis_hewan === 'KAMBING')
+    return hewan.filter((h) => h.id !== sumber.id && h.jenis_hewan === 'KAMBING' && bisaTerimaJamaah(h.status))
   }
 
   // ══════════════════════════════════════════════════════
@@ -284,7 +294,7 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)
       setJamaah((p) => p.filter((j) => j.id !== selectedJamaah.id))
-      toast.success(`${selectedJamaah.nama_lengkap} dihapus dari daftar`)
+      toast.success(`${selectedJamaah.nama_lengkap} dihapus dari daftar${data.dipindah_ke ? `. Biaya sapinya pindah ke ${data.dipindah_ke.nama}` : ''}`)
       router.refresh()
       setModal(null); setSelectedJamaah(null)
     } catch (e) {
@@ -551,13 +561,13 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
                         <Copy size={16} aria-hidden /><span className="sr-only">Salin kode lacak</span>
                         <span className="font-mono">{h.kode_publik}</span>
                       </button>
-                      {bisaUbah && jList.length < maks && (
+                      {bisaUbah && jList.length < maks && bisaTerimaJamaah(h.status) && (
                         <button type="button" className={`${TOMBOL.sekunder} px-3`}
                           onClick={() => { setSelectedHewan(h); setTambahKeHewanForm(EMPTY_JAMAAH); setModal('tambahKeHewan') }}>
                           <Plus size={16} aria-hidden /> Tambah Jamaah
                         </button>
                       )}
-                      {bisaUbah && !sapi && (
+                      {bisaUbah && !sapi && bisaTerimaJamaah(h.status) && (
                         <button type="button" className={`${TOMBOL.sekunder} px-3`}
                           onClick={() => { setSelectedHewan(h); setPindahTargetId(''); setModal('tukarKambing') }}>
                           <ArrowRightLeft size={16} aria-hidden /> Tukar Nomor
@@ -691,9 +701,9 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
       {modal === 'pindahJamaah' && selectedJamaah && selectedHewan && (
         <Modal judul="Pindah Jamaah" keterangan={`${selectedJamaah.nama_lengkap}, sekarang di ${selectedHewan.kode_resi}`} onClose={tutup}
           kaki={<>{batal}<button type="button" onClick={handlePindahJamaah} disabled={saving || !pindahTargetId} className={TOMBOL.utama}>{saving ? 'Memindahkan...' : 'Pindahkan'}</button></>}>
-          <p className="mb-3 text-sm text-muted">Pilih sapi tujuan yang masih punya slot:</p>
+          <p className="mb-3 text-sm text-muted">Pilih {kelompokHewan(selectedHewan) === 'SAPI-B' ? 'Sapi B' : 'Sapi A'} tujuan yang belum disembelih dan masih punya slot:</p>
           <PilihHewan daftar={getPindahOptions(selectedHewan)} nilai={pindahTargetId} onPilih={setPindahTargetId}
-            info={(h) => `${getJamaahFor(h.id).length}/${getMaxJamaah(h.jenis_hewan)} terisi`} kosong="Tidak ada sapi lain yang masih punya slot" />
+            info={(h) => `${getJamaahFor(h.id).length}/${getMaxJamaah(h.jenis_hewan)} terisi`} kosong="Tidak ada sapi setipe yang belum disembelih dan masih punya slot" />
         </Modal>
       )}
 
@@ -703,7 +713,7 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
           kaki={<>{batal}<button type="button" onClick={handleTukarKambing} disabled={saving || !pindahTargetId} className={TOMBOL.utama}>{saving ? 'Menukar...' : 'Tukar Nomor'}</button></>}>
           <p className="mb-3 text-sm text-muted">Pilih kambing untuk bertukar jamaah:</p>
           <PilihHewan daftar={getTukarOptions(selectedHewan)} nilai={pindahTargetId} onPilih={setPindahTargetId}
-            info={(h) => getJamaahFor(h.id).map((j) => j.nama_lengkap).join(', ') || 'kosong'} kosong="Tidak ada kambing lain" />
+            info={(h) => getJamaahFor(h.id).map((j) => j.nama_lengkap).join(', ') || 'kosong'} kosong="Tidak ada kambing lain yang belum disembelih" />
         </Modal>
       )}
 
@@ -711,6 +721,7 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
         <Modal judul="Hapus Jamaah?" onClose={tutup}
           kaki={<>{batal}<button type="button" onClick={handleHapusJamaah} disabled={saving} className={TOMBOL.bahaya}>{saving ? 'Menghapus...' : 'Ya, Hapus'}</button></>}>
           <p className="text-sm"><strong className="text-gagal">{selectedJamaah.nama_lengkap}</strong> akan dihapus dari daftar. Tindakan ini tidak dapat dibatalkan.</p>
+          {dampakHapus(selectedJamaah) && <p role="alert" className="mt-3 rounded-xl border border-(--proses-line) bg-(--proses-soft) px-3.5 py-3 text-sm font-semibold text-(--proses)">{dampakHapus(selectedJamaah)}</p>}
         </Modal>
       )}
 
@@ -720,6 +731,11 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
           <p className="text-sm">
             <strong className="font-mono text-gagal">{selectedHewan.kode_resi}</strong> beserta <strong>{getJamaahFor(selectedHewan.id).length} jamaah</strong> di dalamnya akan dihapus. Tindakan ini tidak dapat dibatalkan.
           </p>
+          {hitungBayar(getJamaahFor(selectedHewan.id)).terbayar > 0 && (
+            <p role="alert" className="mt-3 rounded-xl border border-(--proses-line) bg-(--proses-soft) px-3.5 py-3 text-sm font-semibold text-(--proses)">
+              Total kas berkurang {rupiah(hitungBayar(getJamaahFor(selectedHewan.id)).terbayar)}, yaitu uang yang sudah dibayar jamaah hewan ini.
+            </p>
+          )}
           {selectedHewan.status !== 'TERDAFTAR' && (
             <p role="alert" className="mt-3 rounded-xl border border-(--proses-line) bg-(--proses-soft) px-3.5 py-3 text-sm font-semibold text-(--proses)">
               Hewan ini mungkin sudah diberi nametag/tag PVC fisik. Yakin hapus?

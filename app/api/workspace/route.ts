@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { type Access, dbErrorResponse, layananOffline, parseBody, requireApiAccess } from '@/lib/access'
+import { type Access, dataOrThrow, dbErrorResponse, layananOffline, parseBody, requireApiAccess } from '@/lib/access'
 import { KOLOM_PENGATURAN, rupiahSchema } from '@/lib/daftar'
 import { LayananOfflineError } from '@/lib/errors'
+import { fetchAllRows } from '@/lib/fetchAllRows'
 import { rapikanHp } from '@/lib/importParser'
 import { MAKS_ITEM } from '@/lib/permintaan'
 import { kodeTerpakai } from '@/lib/permintaanDb'
@@ -57,29 +58,51 @@ const schema = z.object({
   maks_permintaan_kambing: maksPermintaan(2),
   katalog_permintaan: z.array(itemKatalog).max(MAKS_ITEM, `Maksimal ${MAKS_ITEM} pilihan`)
     .refine((k) => new Set(k.map((i) => i.kode)).size === k.length, 'Ada pilihan dengan nama yang sama'),
+  /** Panitia sudah membaca peringatan bahwa ada hewan yang melebihi kuota baru */
+  setuju_kuota_turun: z.boolean(),
 }).partial().refine((b) => Object.keys(b).length > 0, 'Tidak ada yang diubah')
 
-/** Pilihan yang masih diminta tidak boleh hilang dari katalog atau berpindah jenis: kuota dan antreannya dihitung menurut jenis itu. */
-async function tolakBilaDipakai(access: Access, baru: ItemPermintaan[]) {
-  const { data: ws, error } = await access.supabase.from('workspaces').select('katalog_permintaan').eq('id', access.workspaceId).single()
-  if (error) return dbErrorResponse(error, 'Gagal membaca katalog')
-  const berubah = (ws.katalog_permintaan as ItemPermintaan[])
-    .map((lama) => ({ lama, kini: baru.find((b) => b.kode === lama.kode) }))
-    .filter(({ lama, kini }) => kini?.punya_kuota !== lama.punya_kuota) // dihapus atau berpindah jenis
-  if (berubah.length === 0) return null
+const tolak = (error: string, status: number, lain?: object) => NextResponse.json({ error, ...lain }, { status })
 
-  let terpakai: Set<string>
-  try {
-    terpakai = await kodeTerpakai(access)
-  } catch (e) {
-    if (e instanceof LayananOfflineError) return layananOffline()
-    throw e
+/**
+ * Pilihan yang masih diminta tidak boleh hilang dari katalog, berpindah jenis, atau tidak lagi berlaku untuk hewan pemintanya.
+ * Kuota boleh turun setelah dikonfirmasi: yang sudah terkonfirmasi tidak pernah dicabut.
+ */
+async function periksaKatalog(access: Access, lama: ItemPermintaan[], baru: ItemPermintaan[], setujuTurun: boolean) {
+  const berubah = lama.map((l) => ({ lama: l, kini: baru.find((b) => b.kode === l.kode) }))
+    .filter(({ lama, kini }) => kini?.punya_kuota !== lama.punya_kuota || kini.berlaku_untuk !== lama.berlaku_untuk)
+  if (berubah.length) {
+    const terpakai = await kodeTerpakai(access)
+    for (const { lama: l, kini } of berubah) {
+      const jenis = terpakai.get(l.kode)
+      if (!jenis) continue
+      if (!kini) return tolak(`"${l.label}" masih diminta jamaah, jadi tidak bisa dihapus. Matikan saja supaya tidak bisa dipilih lagi.`, 409)
+      if (kini.punya_kuota !== l.punya_kuota) return tolak(`"${l.label}" sudah dipakai di pengajuan aktif, jadi jenisnya tidak bisa diubah.`, 400)
+      if (kini.berlaku_untuk !== 'SEMUA' && [...jenis].some((j) => j !== kini.berlaku_untuk))
+        return tolak(`"${l.label}" sudah diminta untuk ${kini.berlaku_untuk === 'SAPI' ? 'kambing' : 'sapi'} di pengajuan aktif, jadi harus tetap berlaku untuk hewan itu.`, 400)
+    }
   }
-  const tolak = berubah.find(({ lama }) => terpakai.has(lama.kode))
-  if (!tolak) return null
-  return tolak.kini
-    ? NextResponse.json({ error: `"${tolak.lama.label}" sudah dipakai di pengajuan aktif, jadi jenisnya tidak bisa diubah.` }, { status: 400 })
-    : NextResponse.json({ error: `"${tolak.lama.label}" masih diminta jamaah, jadi tidak bisa dihapus. Matikan saja supaya tidak bisa dipilih lagi.` }, { status: 409 })
+
+  const turun = setujuTurun ? [] : baru.filter((b) => b.kuota_per_hewan !== null && b.kuota_per_hewan < (lama.find((l) => l.kode === b.kode)?.kuota_per_hewan ?? 0))
+  for (const i of turun) {
+    const bagian = dataOrThrow(await fetchAllRows((dari, sampai) => access.supabase.from('permintaan_bagian').select('id_hewan_sumber, periode_qurban!inner(status)')
+      .eq('id_workspace', access.workspaceId).eq('periode_qurban.status', 'aktif').eq('kode_item', i.kode).in('status', ['TERKONFIRMASI', 'TERPENUHI_SURPLUS'])
+      .order('id').range(dari, sampai))) ?? []
+    const per = new Map<string, number>()
+    for (const { id_hewan_sumber: h } of bagian) per.set(h, (per.get(h) ?? 0) + 1)
+    const melebihi = [...per.values()].filter((n) => n > i.kuota_per_hewan!).length
+    if (melebihi) return tolak(`${melebihi} hewan sudah punya ${i.label} terkonfirmasi lebih dari ${i.kuota_per_hewan}.`, 409, { kuota_turun: { label: i.label, kuota: i.kuota_per_hewan, hewan: melebihi } })
+  }
+  return null
+}
+
+/** Jumlah antrean yang naik setelah kuota ditambah; null bila gagal dihitung (kuotanya sendiri sudah tersimpan). */
+async function naikkanCadangan({ supabase, workspaceId }: Access): Promise<number | null> {
+  const { data: periode, error } = await supabase.from('periode_qurban').select('id').eq('id_workspace', workspaceId).eq('status', 'aktif').maybeSingle()
+  if (!error && !periode) return 0
+  const { data, error: rpcError } = error ? { data: null, error } : await supabase.rpc('promosikan_cadangan_kuota_naik', { p_workspace_id: workspaceId, p_periode_id: periode!.id })
+  if (rpcError) console.error('[kuota]', rpcError.code, rpcError.message)
+  return data
 }
 
 // PATCH: ganti nama masjid atau pengaturan pendaftaran online; hanya kolom yang dikirim. Slug tetap, jadi alamat dashboard tidak berubah.
@@ -88,18 +111,27 @@ export async function PATCH(request: NextRequest) {
   if (response) return response
   const { body, response: invalid } = await parseBody(request, schema)
   if (invalid) return invalid
+  const { setuju_kuota_turun, ...isi } = body
 
-  if (body.katalog_permintaan) {
-    const tolak = await tolakBilaDipakai(access, body.katalog_permintaan)
-    if (tolak) return tolak
+  let kuotaNaik = false
+  if (isi.katalog_permintaan) {
+    try {
+      const { katalog_permintaan: lama } = dataOrThrow(await access.supabase.from('workspaces').select('katalog_permintaan').eq('id', access.workspaceId).single()) as { katalog_permintaan: ItemPermintaan[] }
+      const ditolak = await periksaKatalog(access, lama, isi.katalog_permintaan, !!setuju_kuota_turun)
+      if (ditolak) return ditolak
+      kuotaNaik = isi.katalog_permintaan.some((b) => (b.kuota_per_hewan ?? 0) > (lama.find((l) => l.kode === b.kode)?.kuota_per_hewan ?? Infinity))
+    } catch (e) {
+      if (e instanceof LayananOfflineError) return layananOffline()
+      throw e
+    }
   }
 
   const { data, error } = await access.supabase
     .from('workspaces')
-    .update(body)
+    .update(isi)
     .eq('id', access.workspaceId)
     .select(`nama, ${KOLOM_PENGATURAN}`)
   if (error) return dbErrorResponse(error, 'Gagal menyimpan pengaturan masjid')
-  if (!data.length) return NextResponse.json({ error: 'Anda tidak punya akses untuk tindakan ini' }, { status: 403 })
-  return NextResponse.json({ success: true, ...data[0] })
+  if (!data.length) return tolak('Anda tidak punya akses untuk tindakan ini', 403)
+  return NextResponse.json({ success: true, ...data[0], ...(kuotaNaik && { cadangan_naik: await naikkanCadangan(access) }) })
 }

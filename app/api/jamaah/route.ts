@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { dbErrorResponse, parseBody, requireApiAccess } from '@/lib/access'
-import { rupiahSchema } from '@/lib/daftar'
+import { hpSchema, rupiahSchema } from '@/lib/daftar'
 import { galatBayar } from '@/lib/pendaftaran'
 import { aturPermintaan, tolakKodePanitia } from '@/lib/permintaanDb'
 import { getMaxJamaah } from '@/lib/utils'
@@ -9,7 +9,7 @@ import { getMaxJamaah } from '@/lib/utils'
 const jamaahSchema = z.object({
   nama_lengkap:   z.string().trim().max(255),
   atas_nama:      z.string().trim().max(255).nullish(),
-  no_hp:          z.string().trim().max(20, 'No. HP maksimal 20 karakter').nullish(),
+  no_hp:          hpSchema,
   alamat_lengkap: z.string().trim().max(1000).nullish(),
   metode_ambil:   z.enum(['DIANTAR', 'AMBIL_SENDIRI', 'DISEDEKAHKAN']).optional(),
   catatan_khusus: z.string().trim().max(500, 'Catatan internal maksimal 500 karakter').nullish(),
@@ -152,26 +152,6 @@ export async function POST(request: NextRequest) {
   return NextResponse.json({ hewan: { ...hewan, jamaah: [{ count: tersimpan.length }] }, jamaah: tersimpan })
 }
 
-// GET: ambil semua jamaah dalam satu hewan
-export async function GET(request: NextRequest) {
-  const { access, response } = await requireApiAccess('anggota')
-  if (response) return response
-
-  const id_hewan = request.nextUrl.searchParams.get('id_hewan')
-  if (!id_hewan) return NextResponse.json({ error: 'id_hewan wajib' }, { status: 400 })
-
-  const { data, error } = await access.supabase
-    .from('jamaah')
-    .select('*')
-    .eq('id_hewan', id_hewan)
-    .eq('id_workspace', access.workspaceId)
-    .is('deleted_at', null)
-    .order('created_at')
-
-  if (error) return dbErrorResponse(error, 'Gagal mengambil data jamaah')
-  return NextResponse.json({ data })
-}
-
 // PATCH: edit data jamaah
 export async function PATCH(request: NextRequest) {
   const { access, response } = await requireApiAccess('data_hewan')
@@ -249,7 +229,7 @@ export async function PUT(request: NextRequest) {
   if (!hewanTujuan)
     return NextResponse.json({ error: 'Hewan tujuan tidak ditemukan' }, { status: 404 })
 
-  // Slot penuh ditolak trigger cek_slot_hewan (23514)
+  // Ditolak database (23514): slot penuh, beda kelompok hewan, atau hewan tujuan sudah masuk proses sembelih
   const { data: dipindah, error } = await supabase
     .from('jamaah')
     .update({ id_hewan: id_hewan_baru })
@@ -273,19 +253,13 @@ export async function DELETE(request: NextRequest) {
   const { access, response } = await requireApiAccess('data_hewan')
   if (response) return response
 
-  const id = request.nextUrl.searchParams.get('id')
-  if (!id) return NextResponse.json({ error: 'id wajib diisi' }, { status: 400 })
+  const id = z.uuid().safeParse(request.nextUrl.searchParams.get('id'))
+  if (!id.success) return NextResponse.json({ error: 'id wajib diisi' }, { status: 400 })
 
-  const { data, error } = await access.supabase
-    .from('jamaah')
-    .update({ deleted_at: new Date().toISOString() })
-    .eq('id', id)
-    .eq('id_workspace', access.workspaceId)
-    .is('deleted_at', null)
-    .select('id')
+  // Biaya Sapi B yang dipegang nama ini pindah ke nama berikutnya di transaksi yang sama
+  const { data, error } = await access.supabase.rpc('hapus_jamaah', { p_id: id.data })
+  if (error) return dbErrorResponse(error, 'Jamaah tidak dihapus')
+  if (!data) return tidakBisaDiubah()
 
-  if (error) return dbErrorResponse(error, 'Gagal menghapus jamaah')
-  if (!data.length) return tidakBisaDiubah()
-
-  return NextResponse.json({ success: true })
+  return NextResponse.json({ success: true, dipindah_ke: data.dipindah_ke })
 }

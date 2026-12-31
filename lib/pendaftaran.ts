@@ -1,4 +1,4 @@
-import type { JenisPilihan, PengaturanDaftar, StatusBayar } from '@/types'
+import type { JenisPilihan, PendaftaranMasuk, PengaturanDaftar, StatusBayar } from '@/types'
 
 // Aturan pendaftaran dan pembayaran yang dipakai server maupun browser.
 // Diuji: node --test lib/pendaftaran.test.mjs
@@ -68,6 +68,10 @@ export function totalTagihan(p: Harga, jenis: JenisPilihan, jumlah: number): num
   // Penitipan sapi dihitung per ekor, bukan per nama
   return harga === null || jenis === 'SAPI_B' ? harga : harga * jumlah
 }
+
+/** Tagihan pendaftaran yang sudah masuk: harga saat mendaftar, bukan harga hari ini. Sama dengan setujui_pendaftaran() di migrasi 019. */
+export const tagihanTersimpan = (p: Harga, d: Pick<PendaftaranMasuk, 'jenis_pilihan' | 'jumlah_slot' | 'total_tagihan_snapshot'>): number | null =>
+  d.total_tagihan_snapshot ?? totalTagihan(p, d.jenis_pilihan, d.jumlah_slot)
 
 /** Hitungan yang ditampilkan ke pendaftar, mis. "4 orang × Rp 3.500.000 = Rp 14.000.000". */
 export function rincianTagihan(p: PengaturanDaftar, jenis: JenisPilihan, jumlah: number): string {

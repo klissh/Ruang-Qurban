@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { dbErrorResponse, parseBody, requireApiAccess } from '@/lib/access'
+import { hpSchema } from '@/lib/daftar'
 
 const KOLOM = 'id, nama, no_hp, created_at'
 
 const kurirSchema = z.object({
   nama: z.string().trim().min(1, 'Nama kurir wajib diisi').max(255),
-  no_hp: z.string().trim().max(20, 'No. HP maksimal 20 karakter').nullish(),
+  no_hp: hpSchema,
 })
 
 // GET — list semua kurir di workspace

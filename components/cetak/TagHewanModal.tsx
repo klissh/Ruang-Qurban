@@ -26,6 +26,7 @@ const PER_HALAMAN = 3
 const LUBANG = 3   // jari-jari tanda lubang kabel tis
 const QR_KALUNG = 38
 const QR_TAG = 15
+const BUKA_GARIS = 20 // lebar bukaan garis potong di bawah QR kecil
 /** Lebar huruf tebal Arial/Helvetica kira-kira 0,68 em; kode panjang mengecil supaya tidak menabrak tepi. */
 const hurufKode = (kode: string, lebar: number, maks: number) => Math.min(maks, Math.floor(lebar / (kode.length * 0.68 * 0.3528)))
 
@@ -37,12 +38,12 @@ function halamanHtml(hewan: Hewan[]): string {
       <div class="tag kalung">${lubang}
         <p class="kode" style="font-size:${hurufKode(h.kode_resi, KALUNG - 8, 44)}pt">${kode}</p>
         <p class="jenis">${h.jenis_hewan === 'SAPI' ? 'SAPI' : 'KAMBING'}</p>
-        ${svgQr(h.qr_token, `${QR_KALUNG}mm`)}
+        ${svgQr(h.qr_token, QR_KALUNG, 'mm')}
       </div>
       <div class="bagian">${BAGIAN.map((b) => `<div class="tag kecil">${lubang}
-        <p class="kode" style="font-size:${hurufKode(h.kode_resi, TAG.w - 5, 24)}pt">${kode}</p>
+        <p class="kode" style="font-size:${hurufKode(h.kode_resi, TAG.w - 5, 22)}pt">${kode}</p>
         <p class="nama">${b}</p>
-        ${svgQr(h.qr_token, `${QR_TAG}mm`)}
+        ${svgQr(h.qr_token, QR_TAG, 'mm')}
       </div>`).join('')}</div>
     </section>`
   }).join('')
@@ -56,11 +57,13 @@ function halamanHtml(hewan: Hewan[]): string {
     .bagian { display:grid; grid-template-columns:repeat(2,${TAG.w}mm); grid-auto-rows:${TAG.h}mm; gap:${CELAH}mm }
     .tag { position:relative; border:0.4mm solid #000; border-radius:3mm; display:flex; flex-direction:column; align-items:center; overflow:hidden }
     .kalung { width:${KALUNG}mm; padding-top:13mm }
-    .kecil { padding-top:8.5mm }
+    .kecil { padding-top:8.5mm; overflow:visible }
+    /* Garis potong dibuka di bawah QR kecil: garis sedekat itu membuat jsQR gagal membaca dari jauh */
+    .kecil::after { content:''; position:absolute; bottom:-0.6mm; left:50%; width:${BUKA_GARIS}mm; height:0.8mm; margin-left:-${BUKA_GARIS / 2}mm; background:#fff }
     .lubang { position:absolute; top:2mm; left:50%; width:${2 * LUBANG}mm; height:${2 * LUBANG}mm; margin-left:-${LUBANG}mm; border:0.3mm dashed #000; border-radius:50% }
     .kode { font-weight:900; line-height:1.05; white-space:nowrap }
-    .jenis { font-size:14pt; font-weight:700; letter-spacing:1mm; margin:1mm 0 3mm }
-    .nama { width:100%; margin:0.8mm 0 2mm; padding:0.8mm 0; background:#000; color:#fff; text-align:center; font-size:13pt; font-weight:900; line-height:1.1; -webkit-print-color-adjust:exact; print-color-adjust:exact }
+    .jenis { font-size:14pt; font-weight:700; letter-spacing:1mm; margin-top:1mm }
+    .nama { width:100%; margin-top:0.5mm; padding:0.6mm 0; background:#000; color:#fff; text-align:center; font-size:13pt; font-weight:900; line-height:1.1; -webkit-print-color-adjust:exact; print-color-adjust:exact }
   </style></head><body>${blok}</body></html>`
 }
 
@@ -108,6 +111,7 @@ export default function TagHewanModal({ data, onClose, onBack }: Props) {
           const tx = TEPI + KALUNG + CELAH + (n % 2) * (TAG.w + CELAH)
           const ty = y + Math.floor(n / 2) * (TAG.h + CELAH)
           tag(tx, ty, TAG.w, TAG.h)
+          pdf.setFillColor('#ffffff'); pdf.rect(tx + (TAG.w - BUKA_GARIS) / 2, ty + TAG.h - 0.4, BUKA_GARIS, 0.8, 'F')
           pdf.setTextColor(0)
           teks(h.kode_resi, tx + TAG.w / 2, ty + 15.5, hurufKode(h.kode_resi, TAG.w - 5, 24))
           pdf.setFillColor('#000000'); pdf.rect(tx, ty + 17.5, TAG.w, 6.4, 'F')
