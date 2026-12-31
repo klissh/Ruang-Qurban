@@ -35,13 +35,15 @@ export function IsianRupiah({ label, nilai, onUbah, name, galat, ...props }: {
 }
 
 /** Beberapa pilihan sejajar, satu yang aktif. */
-export function PilihSatu<T extends string>({ label, pilihan, nilai, onPilih }: {
+export function PilihSatu<T extends string>({ label, pilihan, nilai, onPilih, turunBaris }: {
   label: string; pilihan: { key: T; label: string }[]; nilai: T | null; onPilih: (v: T) => void
+  /** Untuk pilihan banyak: turun baris di layar sempit, bukan menyempit di bawah 44px. */
+  turunBaris?: boolean
 }) {
   return (
     <div role="group" aria-label={label}>
       <p className={LABEL}>{label}</p>
-      <div className="flex gap-1.5">
+      <div className={`flex gap-1.5 ${turunBaris ? 'flex-wrap *:min-w-11' : ''}`}>
         {pilihan.map((p) => (
           <button key={p.key} type="button" aria-pressed={nilai === p.key} onClick={() => onPilih(p.key)}
             className={`min-h-11 flex-auto cursor-pointer rounded-xl border px-1.5 text-sm font-semibold ${nilai === p.key

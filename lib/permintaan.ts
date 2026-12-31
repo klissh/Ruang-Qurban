@@ -10,13 +10,13 @@ export const MAKS_ITEM = 20
 export const jenisHewan = (j: JenisPilihan): JenisHewan => j === 'KAMBING' ? 'KAMBING' : 'SAPI'
 const cocok = (i: ItemPermintaan, jenis: JenisHewan) => i.berlaku_untuk === 'SEMUA' || i.berlaku_untuk === jenis
 
-/** null = bebas, 0 = tidak menerima permintaan untuk jenis ini. */
+/** Batas bagian berkuota per orang: null = bebas, 0 = bagian hewan tidak bisa diminta. Aktivitas tidak pernah dibatasi. */
 export const maksPermintaan = (a: AturanPermintaan, jenis: JenisHewan): number | null =>
   jenis === 'SAPI' ? a.maks_permintaan_sapi : a.maks_permintaan_kambing
 
-/** Chip yang boleh dipilih pendaftar untuk jenis hewan ini; kosong bila masjid tidak menerimanya. */
+/** Chip yang boleh dipilih pendaftar untuk jenis hewan ini. Batas 0 hanya menghilangkan bagian berkuota. */
 export const chipPublik = (a: AturanPermintaan, jenis: JenisHewan): ItemPermintaan[] =>
-  !a.permintaan_aktif || maksPermintaan(a, jenis) === 0 ? [] : a.katalog_permintaan.filter((i) => i.aktif && cocok(i, jenis))
+  !a.permintaan_aktif ? [] : a.katalog_permintaan.filter((i) => i.aktif && cocok(i, jenis) && !(i.punya_kuota && maksPermintaan(a, jenis) === 0))
 
 /** Chip di formulir panitia: yang aktif, ditambah yang terlanjur dimiliki jamaahnya. */
 export const chipPanitia = (a: AturanPermintaan, jenis: JenisHewan, dimiliki: string[] = []): ItemPermintaan[] =>
@@ -29,7 +29,7 @@ export function periksaPermintaan(a: AturanPermintaan, jenis: JenisHewan, kode: 
   if (kode.length === 0) return null
   if (!a.permintaan_aktif) return 'Masjid ini tidak menerima permintaan khusus'
   const maks = maksPermintaan(a, jenis)
-  if (maks === 0) return `Permintaan khusus tidak tersedia untuk ${jenis === 'SAPI' ? 'sapi' : 'kambing'}`
+  if (maks === 0 && jumlahBerkuota(a.katalog_permintaan, kode) > 0) return `Permintaan bagian hewan tidak tersedia untuk ${jenis === 'SAPI' ? 'sapi' : 'kambing'}`
   if (new Set(kode).size !== kode.length) return 'Permintaan yang sama dipilih dua kali'
   const chip = chipPublik(a, jenis)
   if (kode.some((k) => !chip.some((i) => i.kode === k))) return 'Permintaan khusus hanya bisa dipilih dari pilihan panitia'

@@ -183,8 +183,8 @@ function InfoMasjid({ workspace }: { workspace: Workspace }) {
 }
 
 // ── PengaturanClient ───────────────────────────────────────────────────────────
-export default function PengaturanClient({ tab, workspace, pengaturanDaftar, roles: initialRoles, kurirList: initialKurirList }: {
-  tab: Exclude<TabKunci, 'anggota'>; workspace: Workspace; pengaturanDaftar: PengaturanDaftar; roles: WorkspaceRole[]; kurirList: Kurir[]
+export default function PengaturanClient({ tab, workspace, pengaturanDaftar, itemTerpakai, roles: initialRoles, kurirList: initialKurirList }: {
+  tab: Exclude<TabKunci, 'anggota'>; workspace: Workspace; pengaturanDaftar: PengaturanDaftar; itemTerpakai: string[]; roles: WorkspaceRole[]; kurirList: Kurir[]
 }) {
   const router = useRouter()
   const [formKotor, setFormKotor] = useState(false)
@@ -286,7 +286,7 @@ export default function PengaturanClient({ tab, workspace, pengaturanDaftar, rol
       {tab === 'pendaftaran' && (
         <div className="space-y-3">
           <PendaftaranOnline slug={workspace.slug} awal={pengaturanDaftar} onKotor={setFormKotor} />
-          <KatalogPermintaan awal={pengaturanDaftar} onKotor={setChipKotor} />
+          <KatalogPermintaan awal={pengaturanDaftar} terpakai={itemTerpakai} onKotor={setChipKotor} />
         </div>
       )}
 

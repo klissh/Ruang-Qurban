@@ -23,6 +23,23 @@ export async function bacaPermintaan({ supabase, workspaceId }: Basis, periodeId
     .range(dari, sampai))) ?? []) as Permintaan[]
 }
 
+/** Kode item yang masih diminta di periode aktif: milik jamaah, atau di pendaftaran yang menunggu persetujuan. */
+export async function kodeTerpakai({ supabase, workspaceId }: Basis): Promise<Set<string>> {
+  const periode = dataOrThrow(await supabase
+    .from('periode_qurban').select('id').eq('id_workspace', workspaceId).eq('status', 'aktif').maybeSingle())
+  if (!periode) return new Set()
+  const [dipakai, menunggu] = await Promise.all([
+    fetchAllRows((dari, sampai) => supabase.from('permintaan_bagian').select('kode_item')
+      .eq('id_workspace', workspaceId).eq('periode_id', periode.id).neq('status', 'DIBATALKAN').order('urutan_antrean').order('id').range(dari, sampai)),
+    fetchAllRows((dari, sampai) => supabase.from('pendaftaran_masuk').select('daftar_pengqurban')
+      .eq('id_workspace', workspaceId).eq('periode_id', periode.id).eq('status', 'MENUNGGU').order('id').range(dari, sampai)),
+  ])
+  return new Set([
+    ...(dataOrThrow(dipakai) ?? []).map((p) => p.kode_item as string),
+    ...(dataOrThrow(menunggu) ?? []).flatMap((d) => (d.daftar_pengqurban as { permintaan_kode?: string[] }[]).flatMap((p) => p.permintaan_kode ?? [])),
+  ])
+}
+
 /** Permintaan siap tampil untuk seluruh jamaah satu periode, termasuk kode sapi asal bagiannya. */
 export async function permintaanPeriode(basis: Basis, periodeId: string): Promise<Map<string, PermintaanTampil[]>> {
   const [daftar, hewan] = await Promise.all([

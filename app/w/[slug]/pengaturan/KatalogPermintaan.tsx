@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useRouter } from 'next/navigation'
-import { Plus, Trash2 } from 'lucide-react'
+import { ArrowDownUp, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { CustomSelect } from '@/components/ui/CustomSelect'
 import { Isian, PilihSatu } from '@/components/ui/kontrol'
@@ -16,26 +16,77 @@ import { Saklar } from './PendaftaranOnline'
 const BERLAKU: { value: ItemPermintaan['berlaku_untuk']; label: string }[] = [
   { value: 'SEMUA', label: 'Semua' }, { value: 'SAPI', label: 'Sapi' }, { value: 'KAMBING', label: 'Kambing' },
 ]
-const BATAS = [{ key: '0', label: 'Nonaktif' }, { key: '1', label: '1' }, { key: '2', label: '2' }, { key: '3', label: '3' }, { key: 'bebas', label: 'Bebas' }]
+const BATAS = [{ key: '0', label: 'Tidak diizinkan' }, { key: '1', label: '1' }, { key: '2', label: '2' }, { key: '3', label: '3' }, { key: 'bebas', label: 'Bebas' }]
 const kunciBatas = (n: number | null) => n === null ? 'bebas' : String(n)
-const JENIS_ITEM = { kuota: 'Bagian Hewan (Berkuota)', bebas: 'Aktivitas & Pengolahan (Tanpa Kuota)' }
-const ITEM_BARU = { label: '', punya_kuota: true, kuota: '1', berlaku_untuk: 'SEMUA' as ItemPermintaan['berlaku_untuk'] }
+/** Dua panel, dengan nama dan urutan yang sama seperti di layar pendaftar. */
+const PANEL = [
+  { berkuota: true, judul: 'Bagian Hewan (Berkuota)', keterangan: 'Jumlahnya terbatas di tiap hewan, jadi bisa masuk Daftar Tunggu.', tambah: 'Tambah Bagian Hewan', contoh: 'Kulit Utuh', pindah: 'Ubah ke Aktivitas' },
+  { berkuota: false, judul: 'Aktivitas & Pengolahan (Tanpa Kuota)', keterangan: 'Tidak dibatasi jumlahnya dan tidak pernah antre.', tambah: 'Tambah Aktivitas / Pengolahan', contoh: 'Potong Kecil', pindah: 'Ubah ke Bagian Hewan' },
+]
+type Panel = (typeof PANEL)[number]
 
 const kodeDariNama = (nama: string) => nama.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 50)
 const kuotaSah = (teks: string) => { const n = Number(teks); return Number.isInteger(n) && n >= 1 && n <= 20 ? n : null }
 
-/** Aturan dan daftar chip permintaan di formulir publik. Setiap perubahan langsung tersimpan. */
-export default function KatalogPermintaan({ awal, onKotor }: { awal: AturanPermintaan; onKotor: (kotor: boolean) => void }) {
+/** Form tambah di bawah daftarnya sendiri, jadi jenis item baru mengikuti panelnya. */
+function TambahItem({ panel, katalog, terkunci, proses, onSimpan, onKotor }: {
+  panel: Panel; katalog: ItemPermintaan[]; terkunci: boolean; proses: boolean; onSimpan: (item: ItemPermintaan) => Promise<boolean>; onKotor: (judul: string, kotor: boolean) => void
+}) {
+  const [buka, setBuka] = useState(false)
+  const [nama, setNama] = useState('')
+  const [kuota, setKuota] = useState('1')
+  const [berlaku, setBerlaku] = useState<ItemPermintaan['berlaku_untuk']>('SEMUA')
+  const kotor = buka && !!nama.trim()
+  useEffect(() => { onKotor(panel.judul, kotor); return () => onKotor(panel.judul, false) }, [panel.judul, kotor, onKotor])
+
+  function tutup() { setBuka(false); setNama(''); setKuota('1'); setBerlaku('SEMUA') }
+  async function tambah(e: React.FormEvent) {
+    e.preventDefault()
+    const label = nama.trim()
+    const kode = kodeDariNama(label)
+    const kuota_per_hewan = panel.berkuota ? kuotaSah(kuota) : null
+    if (!kode) { toast.error('Isi nama pilihan'); return }
+    if (katalog.some((i) => i.kode === kode)) { toast.error(`Pilihan "${label}" sudah ada`); return }
+    if (panel.berkuota && kuota_per_hewan === null) { toast.error('Isi kuota 1 sampai 20'); return }
+    if (await onSimpan({ kode, label, aktif: true, punya_kuota: panel.berkuota, kuota_per_hewan, berlaku_untuk: berlaku })) tutup()
+  }
+
+  if (!buka) return katalog.length < MAKS_ITEM && (
+    <button type="button" onClick={() => setBuka(true)} className={`${TOMBOL.sekunder} w-full border-dashed sm:w-auto`}><Plus size={16} aria-hidden /> {panel.tambah}</button>
+  )
+  return (
+    <form onSubmit={tambah} aria-label={panel.tambah} className="space-y-3 rounded-xl border border-primary-line p-3">
+      <Isian label="Nama Pilihan" maxLength={100} placeholder={panel.contoh} autoFocus value={nama} onChange={(e) => setNama(e.target.value)} />
+      <div className="grid grid-cols-2 gap-3">
+        {panel.berkuota && <Isian label="Kuota / hewan" type="number" inputMode="numeric" min={1} max={20} value={kuota} onChange={(e) => setKuota(e.target.value)} />}
+        <div>
+          <p className={LABEL}>Berlaku untuk</p>
+          <CustomSelect label="Berlaku untuk" value={berlaku} options={BERLAKU} onChange={(v) => setBerlaku(v as ItemPermintaan['berlaku_untuk'])} />
+        </div>
+      </div>
+      <div className="flex gap-2">
+        <button type="button" onClick={tutup} className={TOMBOL.sekunder}>Batal</button>
+        <button type="submit" disabled={terkunci} className={`${TOMBOL.utama} flex-1 text-white! sm:flex-none`}>{proses ? 'Menyimpan...' : 'Simpan Pilihan'}</button>
+      </div>
+    </form>
+  )
+}
+
+/** Aturan dan daftar chip permintaan di formulir publik. Setiap perubahan langsung tersimpan.
+ *  `terpakai`: kode yang masih diminta; jenisnya terkunci dan tidak bisa dihapus, sama seperti aturan di server. */
+export default function KatalogPermintaan({ awal, terpakai, onKotor }: { awal: AturanPermintaan; terpakai: string[]; onKotor: (kotor: boolean) => void }) {
   const router = useRouter()
   const [aturan, setAturan] = useState<AturanPermintaan>({
     permintaan_aktif: awal.permintaan_aktif, maks_permintaan_sapi: awal.maks_permintaan_sapi,
     maks_permintaan_kambing: awal.maks_permintaan_kambing, katalog_permintaan: awal.katalog_permintaan,
   })
   const [proses, setProses] = useState<string | null>(null) // kunci kontrol yang sedang disimpan
-  const [baru, setBaru] = useState<typeof ITEM_BARU | null>(null)
+  const ketikan = useRef<Record<string, boolean>>({}) // form tambah mana yang sedang diisi
   const { permintaan_aktif: aktif, katalog_permintaan: katalog } = aturan
-  const adaKetikan = !!baru?.label.trim()
-  useEffect(() => { onKotor(adaKetikan); return () => onKotor(false) }, [adaKetikan, onKotor])
+  const catatKetikan = useCallback((judul: string, kotor: boolean) => {
+    ketikan.current[judul] = kotor
+    onKotor(Object.values(ketikan.current).some(Boolean))
+  }, [onKotor])
 
   // Tampil lebih dulu, dikembalikan bila server menolak. Semua kontrol terkunci selama proses supaya katalog tidak saling menimpa.
   async function simpan(kunci: string, isi: Partial<AturanPermintaan>, pesan: string, tombol?: HTMLElement): Promise<boolean> {
@@ -73,21 +124,15 @@ export default function KatalogPermintaan({ awal, onKotor }: { awal: AturanPermi
     void ubahItem(item, { kuota_per_hewan: kuota }, `Kuota ${item.label} menjadi ${kuota} per hewan`)
   }
 
-  async function tambah(e: React.FormEvent) {
-    e.preventDefault()
-    if (!baru) return
-    const label = baru.label.trim()
-    const kode = kodeDariNama(label)
-    const kuota = baru.punya_kuota ? kuotaSah(baru.kuota) : null
-    if (!kode) { toast.error('Isi nama pilihan'); return }
-    if (katalog.some((i) => i.kode === kode)) { toast.error(`Pilihan "${label}" sudah ada`); return }
-    if (baru.punya_kuota && kuota === null) { toast.error('Isi kuota 1 sampai 20'); return }
-    const item: ItemPermintaan = { kode, label, aktif: true, punya_kuota: baru.punya_kuota, kuota_per_hewan: kuota, berlaku_untuk: baru.berlaku_untuk }
-    if (await simpan('tambah', { katalog_permintaan: [...katalog, item] }, `Pilihan ${label} ditambahkan`)) setBaru(null)
+  async function pindahJenis(item: ItemPermintaan, tujuan: Panel) {
+    const sukses = await ubahItem(item, { punya_kuota: tujuan.berkuota, kuota_per_hewan: tujuan.berkuota ? 1 : null },
+      `${item.label} dipindah ke ${tujuan.judul}${tujuan.berkuota ? ', kuota 1 per hewan' : ''}`)
+    // Kartunya berpindah panel: fokus ikut, supaya panitia melihat tempat barunya
+    if (sukses) document.getElementById(`jenis-${item.kode}`)?.focus()
   }
 
   return (
-    <section aria-labelledby="judul-permintaan" className={`${KARTU} p-4`}>
+    <section aria-labelledby="judul-permintaan" className={`${KARTU} p-3 sm:p-4`}>
       <h2 id="judul-permintaan" className="text-sm font-semibold text-body">Aturan &amp; Katalog Permintaan Khusus</h2>
       <p className="mb-3 mt-0.5 text-sm text-muted">Pilihan yang bisa diminta pendaftar untuk tiap nama. Setiap perubahan langsung tersimpan.</p>
       <Saklar utama label="Izinkan Permintaan Khusus" aktif={aktif} teks={['Diizinkan', 'Dimatikan']} terkunci={proses !== null} proses={proses === 'utama'}
@@ -95,62 +140,59 @@ export default function KatalogPermintaan({ awal, onKotor }: { awal: AturanPermi
 
       {/* Saat redup semua teks memakai warna paling tegas, supaya tetap di atas 4,5:1 */}
       <div className={`mt-4 space-y-4 transition-opacity duration-150 motion-reduce:transition-none ${aktif ? '' : 'opacity-65 [&_*]:text-heading!'}`}>
-        <div className="space-y-3">
-          <div className="grid gap-3 lg:grid-cols-2">
-            <PilihSatu label="Maks. bagian terbatas per orang, Sapi" nilai={kunciBatas(aturan.maks_permintaan_sapi)} pilihan={BATAS}
-              onPilih={(v) => simpan('sapi', { maks_permintaan_sapi: v === 'bebas' ? null : Number(v) }, 'Batas permintaan sapi disimpan')} />
-            <PilihSatu label="Maks. bagian terbatas per orang, Kambing" nilai={kunciBatas(aturan.maks_permintaan_kambing)} pilihan={BATAS.filter((b) => b.key !== '3')}
-              onPilih={(v) => simpan('kambing', { maks_permintaan_kambing: v === 'bebas' ? null : Number(v) }, 'Batas permintaan kambing disimpan')} />
-          </div>
-          <p className="text-xs text-muted">Bagian terbatas adalah pilihan yang punya kuota. Nonaktif berarti jenis hewan itu tidak menerima permintaan sama sekali.</p>
-        </div>
-
-        <ul aria-label="Katalog pilihan" className="grid gap-2 lg:grid-cols-2">
-          {katalog.map((i) => (
-            <li key={i.kode} className="min-w-0 rounded-xl border border-line p-2">
-              <Saklar label={i.label} aktif={i.aktif} teks={['Aktif', 'Mati']} netral={!aktif} terkunci={proses !== null} proses={proses === i.kode}
-                onUbah={(b) => ubahItem(i, { aktif: !i.aktif }, `${i.label} ${i.aktif ? 'dimatikan' : 'diaktifkan'}`, b)} />
-              <p className="mt-1 text-xs text-muted">{i.punya_kuota ? JENIS_ITEM.kuota : JENIS_ITEM.bebas}</p>
-              <div className="mt-2 flex items-center gap-2">
-                {i.punya_kuota && (
-                  <label className="flex flex-shrink-0 items-center gap-2 text-xs font-semibold text-body">Kuota/Hewan
-                    <input key={i.kuota_per_hewan} type="number" inputMode="numeric" min={1} max={20} defaultValue={i.kuota_per_hewan ?? 1} aria-label={`Kuota ${i.label} per hewan`}
-                      onBlur={(e) => simpanKuota(i, e.currentTarget)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} className={`${INPUT} min-h-11 w-16! px-2 text-center`} />
-                  </label>
-                )}
-                <div className="ml-auto min-w-0 max-w-36 flex-1">
-                  <CustomSelect label={`${i.label} berlaku untuk`} value={i.berlaku_untuk} options={BERLAKU}
-                    onChange={(v) => { if (v !== i.berlaku_untuk) void ubahItem(i, { berlaku_untuk: v as ItemPermintaan['berlaku_untuk'] }, `${i.label}: ${BERLAKU.find((b) => b.value === v)!.label}`) }} />
+        {PANEL.map((panel, n) => (
+          <section key={panel.judul} aria-labelledby={`panel-item-${n}`} className="space-y-3 rounded-2xl border border-line-strong p-2.5 sm:p-4">
+            <div>
+              <h3 id={`panel-item-${n}`} className="text-base font-bold text-heading">{panel.judul}</h3>
+              <p className="text-xs text-muted">{panel.keterangan}</p>
+            </div>
+            {panel.berkuota && (
+              <div className="space-y-3 sm:rounded-xl sm:bg-surface-2 sm:p-3">
+                <div className="grid gap-3 lg:grid-cols-2">
+                  <PilihSatu turunBaris label="Batas per orang, Sapi" nilai={kunciBatas(aturan.maks_permintaan_sapi)} pilihan={BATAS}
+                    onPilih={(v) => simpan('sapi', { maks_permintaan_sapi: v === 'bebas' ? null : Number(v) }, 'Batas bagian hewan sapi disimpan')} />
+                  <PilihSatu turunBaris label="Batas per orang, Kambing" nilai={kunciBatas(aturan.maks_permintaan_kambing)} pilihan={BATAS.filter((b) => b.key !== '3')}
+                    onPilih={(v) => simpan('kambing', { maks_permintaan_kambing: v === 'bebas' ? null : Number(v) }, 'Batas bagian hewan kambing disimpan')} />
                 </div>
-                {!KODE_BAWAAN.includes(i.kode) && (
-                  <button type="button" aria-label={`Hapus pilihan ${i.label}`} disabled={proses !== null} className={`${TOMBOL_IKON} text-gagal`}
-                    onClick={() => simpan(i.kode, { katalog_permintaan: katalog.filter((x) => x.kode !== i.kode) }, `Pilihan ${i.label} dihapus`)}><Trash2 size={16} aria-hidden /></button>
-                )}
+                <p className="text-xs text-muted">Hanya membatasi pilihan Bagian Hewan di bawah. Aktivitas &amp; Pengolahan tetap bisa dipilih selama aktif.</p>
               </div>
-            </li>
-          ))}
-        </ul>
-
-        {baru ? (
-          <form onSubmit={tambah} aria-label="Pilihan baru" className="space-y-3 rounded-xl border border-primary-line p-3">
-            <Isian label="Nama Pilihan" maxLength={100} placeholder="Kulit Utuh" autoFocus value={baru.label} onChange={(e) => setBaru({ ...baru, label: e.target.value })} />
-            <PilihSatu label="Jenis Pilihan" nilai={baru.punya_kuota ? 'kuota' : 'bebas'} onPilih={(v) => setBaru({ ...baru, punya_kuota: v === 'kuota' })}
-              pilihan={[{ key: 'kuota', label: JENIS_ITEM.kuota }, { key: 'bebas', label: JENIS_ITEM.bebas }]} />
-            <div className="grid grid-cols-2 gap-3">
-              {baru.punya_kuota && <Isian label="Kuota per Hewan" type="number" inputMode="numeric" min={1} max={20} value={baru.kuota} onChange={(e) => setBaru({ ...baru, kuota: e.target.value })} />}
-              <div>
-                <p className={LABEL}>Berlaku untuk</p>
-                <CustomSelect label="Berlaku untuk" value={baru.berlaku_untuk} options={BERLAKU} onChange={(v) => setBaru({ ...baru, berlaku_untuk: v as ItemPermintaan['berlaku_untuk'] })} />
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <button type="button" onClick={() => setBaru(null)} className={TOMBOL.sekunder}>Batal</button>
-              <button type="submit" disabled={proses !== null} className={`${TOMBOL.utama} flex-1 text-white! sm:flex-none`}>{proses === 'tambah' ? 'Menyimpan...' : 'Simpan Pilihan'}</button>
-            </div>
-          </form>
-        ) : katalog.length < MAKS_ITEM && (
-          <button type="button" onClick={() => setBaru(ITEM_BARU)} className={`${TOMBOL.sekunder} w-full border-dashed sm:w-auto`}><Plus size={16} aria-hidden /> Tambah Pilihan Chip</button>
-        )}
+            )}
+            <ul aria-label={panel.judul} className="grid gap-2 lg:grid-cols-2">
+              {katalog.filter((i) => i.punya_kuota === panel.berkuota).map((i) => {
+                const dipakai = terpakai.includes(i.kode)
+                return (
+                  <li key={i.kode} className="min-w-0 rounded-xl border border-line p-2">
+                    <Saklar label={i.label} aktif={i.aktif} teks={['Aktif', 'Mati']} netral={!aktif} terkunci={proses !== null} proses={proses === i.kode}
+                      onUbah={(b) => ubahItem(i, { aktif: !i.aktif }, `${i.label} ${i.aktif ? 'dimatikan' : 'diaktifkan'}`, b)} />
+                    <div className="mt-2 flex items-center gap-2">
+                      {i.punya_kuota && (
+                        <label className="flex flex-shrink-0 items-center gap-2 text-xs font-semibold text-body">Kuota / hewan
+                          <input key={i.kuota_per_hewan} type="number" inputMode="numeric" min={1} max={20} defaultValue={i.kuota_per_hewan ?? 1} aria-label={`Kuota ${i.label} per hewan`}
+                            onBlur={(e) => simpanKuota(i, e.currentTarget)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} className={`${INPUT} min-h-11 w-14! px-2 text-center`} />
+                        </label>
+                      )}
+                      <div className="ml-auto min-w-0 max-w-36 flex-1">
+                        <CustomSelect label={`${i.label} berlaku untuk`} value={i.berlaku_untuk} options={BERLAKU}
+                          onChange={(v) => { if (v !== i.berlaku_untuk) void ubahItem(i, { berlaku_untuk: v as ItemPermintaan['berlaku_untuk'] }, `${i.label}: ${BERLAKU.find((b) => b.value === v)!.label}`) }} />
+                      </div>
+                    </div>
+                    <div className="mt-2 flex items-center gap-2">
+                      <button id={`jenis-${i.kode}`} type="button" aria-label={`${panel.pindah}: ${i.label}`} aria-describedby={dipakai ? `dipakai-${i.kode}` : undefined} disabled={dipakai || proses !== null}
+                        onClick={() => pindahJenis(i, PANEL[1 - n])} className={`${TOMBOL.sekunder} min-w-0 flex-1 px-3`}><ArrowDownUp size={16} aria-hidden className="flex-shrink-0" /> {panel.pindah}</button>
+                      {!KODE_BAWAAN.includes(i.kode) && (
+                        <button type="button" aria-label={`Hapus pilihan ${i.label}`} aria-describedby={dipakai ? `dipakai-${i.kode}` : undefined} disabled={dipakai || proses !== null} className={`${TOMBOL_IKON} text-gagal`}
+                          onClick={() => simpan(i.kode, { katalog_permintaan: katalog.filter((x) => x.kode !== i.kode) }, `Pilihan ${i.label} dihapus`)}><Trash2 size={16} aria-hidden /></button>
+                      )}
+                    </div>
+                    {dipakai && <p id={`dipakai-${i.kode}`} className="mt-1 px-1 text-xs text-muted">Sudah dipakai di pengajuan aktif</p>}
+                  </li>
+                )
+              })}
+            </ul>
+            <TambahItem panel={panel} katalog={katalog} terkunci={proses !== null} proses={proses === `tambah-${n}`} onKotor={catatKetikan}
+              onSimpan={(item) => simpan(`tambah-${n}`, { katalog_permintaan: [...katalog, item] }, `${item.label} ditambahkan ke ${panel.judul}`)} />
+          </section>
+        ))}
       </div>
       {!aktif && <p className="mt-3 text-xs text-muted">Pengaturan tersimpan, tetapi pilihan permintaan tidak tampil ke pendaftar. Permintaan yang sudah tercatat tetap berlaku.</p>}
     </section>
