@@ -5,12 +5,12 @@ import { flushSync } from 'react-dom'
 import { Check, Hourglass, Plus, Trash2, TriangleAlert, Users } from 'lucide-react'
 import { AreaTeks, Isian, IsianRupiah, PilihSatu } from '@/components/ui/kontrol'
 import { INPUT, KARTU, LABEL, TOMBOL, TOMBOL_IKON } from '@/components/ui/gaya'
-import PilihPermintaan from '@/components/permintaan/PilihPermintaan'
+import PilihPermintaan, { KotakStatus } from '@/components/permintaan/PilihPermintaan'
 import { pesanError } from '@/lib/errors'
 import { rapikanHp } from '@/lib/importParser'
 import { kompresGambar } from '@/lib/kompresGambar'
 import { galatTransfer, hargaPilihan, jatahDaging, MAKS_NAMA, rincianTagihan, rupiah, totalTagihan } from '@/lib/pendaftaran'
-import { chipPublik, jenisHewan, maksPermintaan, pengajuanPerOrang, rekapKuota } from '@/lib/permintaan'
+import { chipPublik, jenisHewan, maksPermintaan, type Pengajuan, pengajuanPerOrang, rekapKuota } from '@/lib/permintaan'
 import type { InfoDaftar, ItemPermintaan, JenisPilihan, MetodeAmbil, SumberHewan } from '@/types'
 import TandaTerima, { DaftarPengajuan, infoPaket, KeteranganAntre, KartuRekening, type HasilDaftar } from './TandaTerima'
 
@@ -291,7 +291,9 @@ function Formulir({ info, paket, onLagi }: { info: InfoDaftar; paket: JenisPilih
             <div key={i} className={`${KARTU} p-3 sm:p-4`}>
               <h2 className="mb-2 break-words text-base font-bold leading-snug text-heading">{!kambing && `${i + 1}. `}{n.trim()}</h2>
               <PilihPermintaan label={`Permintaan ${n.trim()}`} chip={chip} nilai={kode} maks={maksPermintaan(info, hewan)} antre={kambing ? undefined : pengajuan[i].filter((p) => p.tunggu).map((p) => p.kode)}
-                onUbah={(baru) => setOrang((p) => p.map((v, k) => k === i ? { ...v, kode: baru } : v))} />
+                onUbah={(baru) => setOrang((p) => p.map((v, k) => k === i ? { ...v, kode: baru } : v))}>
+                <KeteranganPilihan daftar={pengajuan[i]} awalan={kambing ? 'Dipilih' : 'Pengajuan'} />
+              </PilihPermintaan>
             </div>
           ))}
           {nama.length > 1 && rekap.length > 0 && (
@@ -400,6 +402,19 @@ function CekUlang({ label, onUbah, children }: { label: string; onUbah: () => vo
   )
 }
 
+/** Status pilihan satu orang, di bawah chip agar chipnya tidak terdorong. */
+function KeteranganPilihan({ daftar, awalan }: { daftar: Pengajuan[]; awalan: string }) {
+  const sebut = (tunggu: boolean) => daftar.filter((p) => p.tunggu === tunggu).map((p) => p.label).join(', ')
+  const [aman, antre] = [sebut(false), sebut(true)]
+  return (
+    <div aria-live="polite" className="mt-2.5 min-h-[20px] text-xs leading-5">
+      {!daftar.length && <p className="text-muted">Belum ada permintaan dipilih</p>}
+      {aman && <p className="font-medium text-primary-text">{awalan}: {aman}</p>}
+      {antre && <p className="font-semibold text-(--proses)"><Hourglass size={12} aria-hidden className="mr-1 inline align-[-1px]" />Daftar tunggu (belum tentu dapat): {antre}</p>}
+    </div>
+  )
+}
+
 /** Dibaca sebelum memilih, juga oleh pendaftar tunggal. Khusus sapi; angkanya dari katalog masjid. */
 function PentingDiketahui({ chip, jenis, maks }: { chip: ItemPermintaan[]; jenis: JenisPilihan; maks: number | null }) {
   const terbatas = chip.filter((c) => c.punya_kuota)
@@ -417,8 +432,8 @@ function PentingDiketahui({ chip, jenis, maks }: { chip: ItemPermintaan[]; jenis
       </div>
       {batas && (
         <p className="flex flex-wrap gap-x-4 gap-y-1 px-1 text-xs font-semibold">
-          <span className="inline-flex items-center gap-1 text-primary-text"><Check size={14} aria-hidden /> Hijau = Pengajuan sesuai urutan</span>
-          <span className="inline-flex items-center gap-1 text-(--proses)"><Hourglass size={14} aria-hidden /> Kuning = Daftar Tunggu, belum tentu dapat</span>
+          <span className="inline-flex items-center gap-1.5 text-primary-text"><KotakStatus status="dipilih" /> Hijau = Pengajuan sesuai urutan</span>
+          <span className="inline-flex items-center gap-1.5 text-(--proses)"><KotakStatus status="antre" /> Kuning = Daftar Tunggu, belum tentu dapat</span>
         </p>
       )}
       {maks !== null && maks < terbatas.length && (
