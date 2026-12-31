@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { type Access, dataOrThrow, dbErrorResponse, layananOffline, parseBody, requireApiAccess } from '@/lib/access'
-import { KOLOM_PENGATURAN, rupiahSchema } from '@/lib/daftar'
+import { KOLOM_PENGATURAN } from '@/lib/daftar'
 import { LayananOfflineError } from '@/lib/errors'
 import { fetchAllRows } from '@/lib/fetchAllRows'
 import { rapikanHp } from '@/lib/importParser'
@@ -35,13 +35,6 @@ const maksPermintaan = (maks: number) => z.number().int().min(0).max(maks, `Bata
 const schema = z.object({
   nama: z.string().trim().min(3, 'Minimal 3 huruf').max(255),
   pendaftaran_dibuka: z.boolean(),
-  sapi_a_aktif: z.boolean(),
-  sapi_b_aktif: z.boolean(),
-  kambing_aktif: z.boolean(),
-  kambing_is_penitipan: z.boolean(),
-  harga_sapi_a: rupiahSchema.nullable(),
-  harga_sapi_b: rupiahSchema.nullable(),
-  harga_kambing: rupiahSchema.nullable(),
   nama_bank: teks(100),
   kode_bank: teks(20),
   no_rekening: teks(50).refine((t) => !t || /^\d[\d .-]*$/.test(t), 'Nomor rekening hanya berisi angka'),
@@ -49,8 +42,6 @@ const schema = z.object({
   info_rekening: teks(1000),
   info_pelaksanaan: teks(2000),
   info_porsi: teks(2000),
-  porsi_sapi: teks(200),
-  porsi_kambing: teks(200),
   catatan_pendaftaran: teks(2000),
   cp_panitia: z.array(kontak).max(3, 'Maksimal 3 kontak panitia'),
   permintaan_aktif: z.boolean(),

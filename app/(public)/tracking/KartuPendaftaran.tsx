@@ -1,9 +1,8 @@
 import { CheckCircle2, Clock, MessageCircle, XCircle } from 'lucide-react'
 import { KARTU, TOMBOL } from '@/components/ui/gaya'
 import { tautanWa } from '@/lib/lapangan'
-import type { JenisPilihan, StatusDaftar } from '@/types'
+import type { StatusDaftar } from '@/types'
 
-const PAKET: Record<JenisPilihan, string> = { SAPI_A: 'Sapi Tipe A (patungan)', SAPI_B: 'Sapi Tipe B (penitipan)', KAMBING: 'Kambing' }
 const TAMPILAN = {
   MENUNGGU: { Ikon: Clock, nada: 'border-(--proses-line) bg-(--proses-soft) text-(--proses)', judul: 'Menunggu Persetujuan Panitia', isi: 'Pendaftaran Anda sudah kami terima dengan baik. Panitia akan memeriksanya, dan halaman ini berubah sendiri setelah disetujui.' },
   DITOLAK: { Ikon: XCircle, nada: 'border-(--gagal-line) bg-gagal-soft text-gagal', judul: 'Pendaftaran Belum Bisa Diterima', isi: 'Mohon maaf, panitia belum bisa menerima pendaftaran ini. Silakan hubungi panitia untuk mengetahui alasannya dan cara memperbaikinya.' },
@@ -25,7 +24,7 @@ export default function KartuPendaftaran({ data, kode }: { data: StatusDaftar; k
       <dl className="mt-4 space-y-2">
         <Baris label="Masjid" isi={data.nama_masjid} />
         {data.status === 'MENUNGGU' && <>
-          <Baris label="Paket" isi={`${PAKET[data.jenis_pilihan]}, ${data.jumlah_slot} nama`} />
+          <Baris label="Paket" isi={`${data.paket}, ${data.jumlah_slot} nama`} />
           {data.porsi_info && <Baris label="Jatah daging" isi={data.porsi_info} />}
           <div>
             <dt className="text-sm text-muted">Nama pengqurban</dt>

@@ -7,16 +7,17 @@ import { toast } from 'sonner'
 import { ArrowRight, ClipboardCheck, ListChecks, Megaphone, Pencil, ScrollText, Video } from 'lucide-react'
 import { STATUS_ORDER } from '@/types'
 import { STATUS_CONFIG } from '@/lib/statusLabels'
-import type { BagianHewan, HasilWa, HewanStation, StatusHewan, JenisHewan, Penerimaan } from '@/types'
+import type { BagianHewan, HasilWa, HewanStation, StatusHewan, JenisHewan, Paket, Penerimaan } from '@/types'
 import { isValidGDriveUrl, convertGDriveToPreview } from '@/lib/utils'
-import { cocokJenis, cocokPenerimaan, FASE_SEMBELIH, statusBerikutnya, statusMundur, type FilterJenis, type FilterPenerimaan } from '@/lib/lapangan'
+import { cocokPaket, cocokPenerimaan, FASE_SEMBELIH, statusBerikutnya, statusMundur, type FilterPenerimaan } from '@/lib/lapangan'
+import { labelPaket, paketTampil } from '@/lib/paket'
 import { cariQr } from '@/lib/cariQr'
 import { pesanError } from '@/lib/errors'
 import { useWorkspace } from '@/context/WorkspaceContext'
 import MemuatModal from '@/components/ui/MemuatModal'
 import Modal from '@/components/ui/Modal'
 import Strip from '@/components/ui/Strip'
-import { BarisChip, BilahMassal, Centang, Isian, KotakCari, Paginasi, PilihJenis, TombolScan } from '@/components/ui/kontrol'
+import { BarisChip, BilahMassal, Centang, Isian, KotakCari, Paginasi, PilihPaket, TombolScan } from '@/components/ui/kontrol'
 import { JUDUL, KARTU, LENCANA, TOMBOL } from '@/components/ui/gaya'
 import { useKabarWa, type Kabar } from '@/components/dashboard/KabarWa'
 import { bolehCheckIn, CheckInModal, LencanaPenerimaan, PilihPenerimaan } from '@/components/dashboard/CheckIn'
@@ -29,6 +30,7 @@ interface HewanItem extends Penerimaan {
   id: string
   kode_resi: string
   jenis_hewan: JenisHewan
+  id_paket: string
   status: StatusHewan
   url_dokumentasi: string | null
   bagian_terverifikasi: Record<BagianHewan, boolean>
@@ -80,7 +82,7 @@ function PeringatanMundur({ sekarang, baru }: { sekarang: StatusHewan[]; baru: S
   )
 }
 
-export default function StatusClient({ hewanList, kantong }: { hewanList: HewanItem[]; kantong: Record<string, { terlabel: number; total: number }> }) {
+export default function StatusClient({ paket, hewanList, kantong }: { paket: Paket[]; hewanList: HewanItem[]; kantong: Record<string, { terlabel: number; total: number }> }) {
   const router = useRouter()
   const { permissions } = useWorkspace()
   const bisaUbah = permissions.status === 'full'
@@ -88,7 +90,7 @@ export default function StatusClient({ hewanList, kantong }: { hewanList: HewanI
   const [list, setList] = useState<HewanItem[]>(hewanList)
   const [modal, setModal] = useState<{ hewan: HewanItem; statusBaru: StatusHewan; urlDok: string } | null>(null)
   const [loading, setLoading] = useState(false)
-  const [jenis, setJenis] = useState<FilterJenis>('SEMUA')
+  const [idPaket, setIdPaket] = useState('SEMUA')
   const [tahap, setTahap] = useState<'SEMUA' | StatusHewan>('SEMUA')
   const [tiba, setTiba] = useState<FilterPenerimaan>('SEMUA')
   const [checkIn, setCheckIn] = useState<HewanItem | null>(null)
@@ -113,10 +115,11 @@ export default function StatusClient({ hewanList, kantong }: { hewanList: HewanI
   }
 
   const cari = search.toLowerCase().trim()
+  const paketTersedia = paketTampil(paket, list) // dari semua hewan, supaya chip tidak hilang saat tahap diganti
   // Angka di tiap baris filter mengikuti baris lainnya, jadi sama dengan jumlah kartu yang akan muncul
   const cocokKode = list.filter((h) => h.kode_resi.toLowerCase().includes(cari))
   const cocokCari = cocokKode.filter((h) => cocokPenerimaan(h, tiba))
-  const sejenis = cocokCari.filter((h) => cocokJenis(h, jenis))
+  const sejenis = cocokCari.filter((h) => cocokPaket(h, idPaket))
   const setahap = cocokCari.filter((h) => tahap === 'SEMUA' || h.status === tahap)
   const cocokSemua = sejenis.filter((h) => tahap === 'SEMUA' || h.status === tahap)
   // Yang dipanggil ke depan selalu paling atas, dari yang paling lama menunggu
@@ -126,7 +129,7 @@ export default function StatusClient({ hewanList, kantong }: { hewanList: HewanI
   ]
 
   // Reset ke halaman 1 saat search / filter berubah
-  const kunciFilter = `${jenis}|${tahap}|${tiba}|${search}`
+  const kunciFilter = `${idPaket}|${tahap}|${tiba}|${search}`
   const [kunciLama, setKunciLama] = useState(kunciFilter)
   if (kunciLama !== kunciFilter) {
     setKunciLama(kunciFilter)
@@ -306,10 +309,10 @@ export default function StatusClient({ hewanList, kantong }: { hewanList: HewanI
         })}
       </section>
 
-      <div className="flex flex-col gap-2 lg:flex-row">
+      <div className="flex">
         <KotakCari label="Cari kode resi" nilai={search} onUbah={setSearch} />
-        <PilihJenis nilai={jenis} onPilih={setJenis} jumlah={(f) => setahap.filter((h) => cocokJenis(h, f)).length} />
       </div>
+      <PilihPaket paket={paketTersedia} hewan={setahap} nilai={idPaket} onPilih={setIdPaket} />
       <BarisChip label="Tahap" nilai={tahap} onPilih={setTahap} pilihan={[
         { key: 'SEMUA', label: 'Semua Tahap', jumlah: sejenis.length },
         ...STATUS_ORDER.map((s) => ({
@@ -344,7 +347,7 @@ export default function StatusClient({ hewanList, kantong }: { hewanList: HewanI
                 {bisaUbah && <Centang label={`Pilih ${h.kode_resi}`} checked={dipilih} onChange={() => toggleSelect(h.id)} />}
                 <p className="min-w-0 flex-1 whitespace-nowrap">
                   <span className="font-mono text-[15px] font-extrabold text-heading">{h.kode_resi}</span>
-                  <span className="ml-1.5 text-xs text-muted">{h.jenis_hewan === 'SAPI' ? 'Sapi' : 'Kambing'}</span>
+                  <span className="ml-1.5 text-xs text-muted">{labelPaket(paket.find((p) => p.id === h.id_paket) ?? { jenis_hewan: h.jenis_hewan, kode_huruf: '' })}</span>
                 </p>
                 {h.url_dokumentasi && <Video size={16} role="img" aria-label="Ada dokumentasi" className="mx-2 flex-shrink-0 text-primary-text" />}
                 <span className={`${LENCANA} mr-1`} style={{ background: sg.bg, color: sg.color, borderColor: sg.border }}>{sg.labelShort}</span>

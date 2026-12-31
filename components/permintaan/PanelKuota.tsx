@@ -15,7 +15,7 @@ async function minta(alamat: string, metode = 'GET', isi?: object) {
   return data
 }
 
-/** Kuota tiap bagian di seluruh Sapi A, antrean cadangannya, dan pembagian sisa stok. */
+/** Kuota tiap bagian di seluruh sapi paket masjid, antrean cadangannya, dan pembagian sisa stok. */
 export default function PanelKuota({ bisaUbah, onBerubah, onClose }: { bisaUbah: boolean; onBerubah: () => void; onClose: () => void }) {
   const [data, setData] = useState<RingkasanKuota | null>(null)
   const [galat, setGalat] = useState('')
@@ -61,7 +61,7 @@ export default function PanelKuota({ bisaUbah, onBerubah, onClose }: { bisaUbah:
   )
 
   return (
-    <Modal judul="Kuota & Antrean Permintaan" keterangan="Seluruh Sapi Tipe A di periode aktif. Sapi titipan (Tipe B) tidak pernah diambil bagiannya." lebar="max-w-xl" onClose={onClose}
+    <Modal judul="Kuota & Antrean Permintaan" keterangan="Seluruh sapi paket masjid (patungan) di periode aktif. Sapi titipan tidak pernah diambil bagiannya." lebar="max-w-xl" onClose={onClose}
       kaki={bisaUbah && data && data.antrean.length > 0 ? (
         <button type="button" onClick={alokasikan} disabled={proses} className={TOMBOL.utama}>{proses ? 'Menyimpan...' : 'Alokasikan Cadangan dari Sisa Stok'}</button>
       ) : undefined}>
@@ -88,7 +88,7 @@ export default function PanelKuota({ bisaUbah, onBerubah, onClose }: { bisaUbah:
           {bisaUbah && data.antrean.length > 0 && (
             <div>
               <PilihSatu label="Ambil sisa stok dari" nilai={donor} onPilih={setDonor}
-                pilihan={[{ key: 'penuh', label: 'Hanya Sapi 7/7 Penuh' }, { key: 'semua', label: 'Semua Sapi Tipe A Aktif' }]} />
+                pilihan={[{ key: 'penuh', label: 'Hanya Sapi 7/7 Penuh' }, { key: 'semua', label: 'Semua Sapi Masjid Aktif' }]} />
               <p className="mt-1 text-xs text-muted">{donor === 'penuh'
                 ? 'Aman selama pendaftaran masih dibuka: sapi yang belum penuh tidak disentuh.'
                 : 'Pakai setelah pendaftaran ditutup. Jamaah yang masuk belakangan bisa kehabisan bagian.'}</p>

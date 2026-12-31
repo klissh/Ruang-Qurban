@@ -2,28 +2,8 @@
 // Utility Functions
 // ============================================================
 
-/**
- * Generate kode_resi berurutan berdasarkan jenis, urutan, dan tipe.
- * Sapi  : SAPI-A01, SAPI-A02, ..., SAPI-A10, SAPI-A100 dst (tanpa batas per tipe)
- * Kambing: KMB-001, KMB-002, dst
- *
- * @param jenis  - 'SAPI' | 'KAMBING'
- * @param index  - urutan dalam tipe, dimulai dari 1, tanpa batas atas
- * @param tipe   - 'A' | 'B' (hanya untuk SAPI, default 'A')
- */
-export function generateKodeResi(
-  jenis: 'SAPI' | 'KAMBING',
-  index: number,
-  tipe: 'A' | 'B' = 'A'
-): string {
-  if (jenis === 'SAPI') {
-    // padStart(2) → "01".."09" lalu "10","11","99","100","1123" — tidak pernah terpotong
-    const num = String(index).padStart(2, '0')
-    return `SAPI-${tipe}${num}`
-  } else {
-    return `KMB-${String(index).padStart(3, '0')}`
-  }
-}
+/** Awalan nomor hewan satu paket: SAPI-A, SAPI-E, KMB-C. Sama dengan generate_next_kode_resi() di migrasi 020. */
+export const awalanKode = (jenis: 'SAPI' | 'KAMBING', huruf: string) => `${jenis === 'SAPI' ? 'SAPI' : 'KMB'}-${huruf}`
 
 /**
  * Konversi link Google Drive share ke embed preview

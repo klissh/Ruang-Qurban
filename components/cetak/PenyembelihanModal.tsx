@@ -170,7 +170,7 @@ function KambingSheet({ entries, kambingPerHal, showTitle, orientation }: {
       {showTitle && (
         <div style={{ height: titleHpx, display: 'flex', alignItems: 'flex-end', paddingBottom: 4, marginBottom: 4 }}>
           <span style={{ fontFamily: 'Arial', fontWeight: 700, fontSize: ptToPx(14), color: '#000' }}>
-            TIPE C (Penitipan Kambing)
+            KAMBING
           </span>
         </div>
       )}
@@ -327,7 +327,7 @@ export default function PenyembelihanModal({ data, onClose, onBack }: Props) {
 
         if (isFirstPage) {
           pdf.setFont('helvetica', 'bold'); pdf.setFontSize(14); pdf.setTextColor(0)
-          pdf.text('TIPE C (Penitipan Kambing)', mx, curY + 8)
+          pdf.text('KAMBING', mx, curY + 8)
           curY += 14
         }
 

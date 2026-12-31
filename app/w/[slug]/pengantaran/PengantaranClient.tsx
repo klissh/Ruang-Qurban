@@ -8,14 +8,15 @@ import { toast } from 'sonner'
 import { AlertTriangle, ArrowRight, ChevronDown, Clock, MapPin, MessageCircle, Phone, UserCheck } from 'lucide-react'
 import { METODE_AMBIL, STATUS_ANTAR_CONFIG } from '@/lib/statusLabels'
 import { ALASAN_GAGAL, alasanBaku, cocokPengantaran, hpUntukTautan } from '@/lib/lapangan'
-import type { StatusAntar, JenisHewan, Kurir, MetodeAmbil, PermintaanTampil } from '@/types'
+import { labelPaket } from '@/lib/paket'
+import type { StatusAntar, JenisHewan, Kurir, MetodeAmbil, Paket, PermintaanTampil } from '@/types'
 import RiwayatAntar from './RiwayatAntar'
 import { CustomSelect } from '@/components/ui/CustomSelect'
 import MemuatModal from '@/components/ui/MemuatModal'
 import LencanaPermintaan from '@/components/permintaan/LencanaPermintaan'
 import Modal from '@/components/ui/Modal'
 import Strip from '@/components/ui/Strip'
-import { BarisChip, BilahMassal, Centang, Isian, KotakCari, Paginasi, TombolScan } from '@/components/ui/kontrol'
+import { BarisChip, BilahMassal, Centang, Isian, KotakCari, Paginasi, PilihPaket, TombolScan } from '@/components/ui/kontrol'
 import { JUDUL, KARTU, LABEL, LENCANA, TOMBOL } from '@/components/ui/gaya'
 import { useDiBrowser } from '@/lib/useDiBrowser'
 import { pesanError } from '@/lib/errors'
@@ -24,7 +25,7 @@ import { useWorkspace } from '@/context/WorkspaceContext'
 // Kamera dan pembaca QR baru diunduh saat tombol Scan ditekan
 const ScanAntar = dynamic(() => import('@/components/scan/ScanAntar'), { ssr: false, loading: MemuatModal })
 
-interface HewanRef { id: string; kode_resi: string; jenis_hewan: JenisHewan; status: string }
+interface HewanRef { id: string; kode_resi: string; jenis_hewan: JenisHewan; id_paket: string; status: string }
 interface JamaahItem {
   id: string; nama_lengkap: string; atas_nama: string | null
   no_hp: string | null; alamat_lengkap: string | null
@@ -58,12 +59,13 @@ interface IsiModal {
 }
 
 interface Props {
+  paket: Paket[]
   jamaahList: JamaahItem[]
   kurirList: Kurir[]
   isSuperAdmin: boolean
 }
 
-export default function PengantaranClient({ jamaahList, kurirList, isSuperAdmin }: Props) {
+export default function PengantaranClient({ paket, jamaahList, kurirList, isSuperAdmin }: Props) {
   const router = useRouter()
   const { slug, permissions } = useWorkspace()
   const bisaUbah = permissions.pengantaran === 'full'
@@ -71,6 +73,7 @@ export default function PengantaranClient({ jamaahList, kurirList, isSuperAdmin 
   const [list, setList] = useState<JamaahItem[]>(jamaahList)
   const [search, setSearch] = useState('')
   const [metode, setMetode] = useState<MetodeAmbil>('DIANTAR')
+  const [idPaket, setIdPaket] = useState('SEMUA')
   const [filter, setFilter] = useState<'SEMUA' | StatusAntar>('SEMUA')
   const [page, setPage] = useState(1)
   const [perPage, setPerPage] = useState(10)
@@ -88,7 +91,9 @@ export default function PengantaranClient({ jamaahList, kurirList, isSuperAdmin 
     setList(jamaahList)
   }
 
-  const semetode = list.filter((j) => j.metode_ambil === metode)
+  const semetodeSemua = list.filter((j) => j.metode_ambil === metode)
+  const hewanDari = (daftar: JamaahItem[]) => daftar.flatMap((j) => getHewan(j) ?? [])
+  const semetode = semetodeSemua.filter((j) => idPaket === 'SEMUA' || getHewan(j)?.id_paket === idPaket)
   const jumlah = (s: StatusAntar) => semetode.filter((j) => j.status_antar === s).length
   const cocokCari = semetode.filter((j) => cocokPengantaran(j, getHewan(j)?.kode_resi, search))
   const filtered = cocokCari.filter((j) => filter === 'SEMUA' || j.status_antar === filter)
@@ -104,7 +109,7 @@ export default function PengantaranClient({ jamaahList, kurirList, isSuperAdmin 
   const groups = [...perHewan.values()].sort((a, b) => (a.hewan?.kode_resi ?? '').localeCompare(b.hewan?.kode_resi ?? ''))
 
   // Reset ke halaman 1 saat search / filter berubah
-  const kunciFilter = `${metode}|${filter}|${search}`
+  const kunciFilter = `${metode}|${idPaket}|${filter}|${search}`
   const [kunciLama, setKunciLama] = useState(kunciFilter)
   if (kunciLama !== kunciFilter) {
     setKunciLama(kunciFilter)
@@ -114,7 +119,7 @@ export default function PengantaranClient({ jamaahList, kurirList, isSuperAdmin 
   const halaman = perPage === 0 ? 1 : Math.min(page, Math.max(1, Math.ceil(groups.length / perPage)))
   const paginatedGroups = perPage === 0 ? groups : groups.slice((halaman - 1) * perPage, halaman * perPage)
   // Hasil pencarian atau filter langsung terbuka supaya tombol telepon tidak butuh ketukan tambahan
-  const terbukaBawaan = search.trim() !== '' || filter !== 'SEMUA' || metode === 'AMBIL_SENDIRI'
+  const terbukaBawaan = search.trim() !== '' || idPaket !== 'SEMUA' || filter !== 'SEMUA' || metode === 'AMBIL_SENDIRI'
 
   function toggleSelect(ids: string[], pilih: boolean) {
     setSelected((p) => {
@@ -221,7 +226,7 @@ export default function PengantaranClient({ jamaahList, kurirList, isSuperAdmin 
 
       <div role="group" aria-label="Metode ambil" className="grid grid-cols-3 rounded-xl border border-line-strong bg-surface p-0.5 lg:max-w-xl">
         {METODE.map((m) => (
-          <button key={m} type="button" aria-pressed={metode === m} onClick={() => { setMetode(m); setFilter('SEMUA'); setSelected(new Set()) }}
+          <button key={m} type="button" aria-pressed={metode === m} onClick={() => { setMetode(m); setFilter('SEMUA'); setIdPaket('SEMUA'); setSelected(new Set()) }}
             className={`min-h-11 cursor-pointer rounded-[10px] px-1 text-xs font-semibold sm:text-sm ${metode === m ? 'bg-primary-soft text-primary-text' : 'text-body hover:bg-surface-2'}`}>
             {METODE_AMBIL[m].label} <span className="font-bold">{list.filter((j) => j.metode_ambil === m).length}</span>
           </button>
@@ -239,6 +244,7 @@ export default function PengantaranClient({ jamaahList, kurirList, isSuperAdmin 
       <div className="flex">
         <KotakCari label="Cari nama, kode, no. HP, atau alamat" nilai={search} onUbah={setSearch} />
       </div>
+      <PilihPaket paket={paket.map((p) => ({ ...p, aktif: false }))} hewan={hewanDari(semetodeSemua)} nilai={idPaket} onPilih={(p) => { setIdPaket(p); setSelected(new Set()) }} />
       <BarisChip label="Status pengantaran" nilai={filter} onPilih={setFilter} pilihan={[
         { key: 'SEMUA', label: 'Semua', jumlah: cocokCari.length },
         ...STATUS_ORDER.map((s) => ({
@@ -250,7 +256,7 @@ export default function PengantaranClient({ jamaahList, kurirList, isSuperAdmin 
         <p className={`${KARTU} px-4 py-10 text-center text-sm text-muted`}>
           {list.length === 0
             ? 'Belum ada yang bisa diantar. Jamaah muncul di sini setelah hewannya berstatus Siap Distribusi.'
-            : semetode.length === 0 ? `Tidak ada jamaah dengan metode ${METODE_AMBIL[metode].label}.`
+            : semetodeSemua.length === 0 ? `Tidak ada jamaah dengan metode ${METODE_AMBIL[metode].label}.`
             : 'Tidak ada jamaah yang cocok dengan pencarian atau filter ini.'}
         </p>
       )}
@@ -267,7 +273,7 @@ export default function PengantaranClient({ jamaahList, kurirList, isSuperAdmin 
               <button type="button" aria-expanded={terbuka} aria-controls={`grup-${key}`} onClick={() => setBukaan((p) => new Map(p).set(key, !terbuka))}
                 className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl px-3 text-left">
                 <span className="font-mono text-[15px] font-extrabold text-heading">{nama}</span>
-                <span className="text-xs text-muted">{items.length} orang</span>
+                <span className="text-xs text-muted">{hewan && `${labelPaket(paket.find((p) => p.id === hewan.id_paket) ?? { jenis_hewan: hewan.jenis_hewan, kode_huruf: '' })} · `}{items.length} orang</span>
                 <span className="ml-auto flex gap-1">
                   {items.map((j) => <span key={j.id} aria-hidden className="h-2 w-2 rounded-full" style={{ background: STATUS_ANTAR_CONFIG[j.status_antar].dot }} />)}
                 </span>
@@ -339,7 +345,7 @@ export default function PengantaranClient({ jamaahList, kurirList, isSuperAdmin 
       <Paginasi total={groups.length} halaman={halaman} perHalaman={perPage} pilihan={[5, 10, 20, 0]} satuan="kelompok"
         onHalaman={setPage} onPerHalaman={(n) => { setPerPage(n); setPage(1) }} />
 
-      <BilahMassal jumlah={selected.size} satuan="jamaah" onBatal={() => setSelected(new Set())} onUbah={() => openModal([...selected])} />
+      <BilahMassal satuan="jamaah" jumlah={selected.size} onBatal={() => setSelected(new Set())} onUbah={() => openModal([...selected])} />
 
       {bisaUbah && selected.size === 0 && <TombolScan onClick={() => setScan(true)} />}
       {scan && (

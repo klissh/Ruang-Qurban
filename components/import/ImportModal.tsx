@@ -13,8 +13,11 @@ import { TOMBOL } from '@/components/ui/gaya'
 import { detectAndParse } from '@/lib/importParser'
 import { METODE_AMBIL } from '@/lib/statusLabels'
 import type { ParseResult } from '@/lib/importParser'
+import { labelPaket } from '@/lib/paket'
+import type { Paket, PolaPaket } from '@/types'
 
 interface Props {
+  paket    : Paket[]
   onClose  : () => void
   onSuccess: () => void
 }
@@ -50,77 +53,49 @@ function KotakPesan({ nada, judul, daftar = [] }: { nada: 'gagal' | 'proses' | '
   )
 }
 
-// ─── Warna per tipe ──────────────────────────────────────────────────────
-const TC = {
-  'SAPI-A': { bg: 'var(--primary-soft)',  border: 'var(--primary-line)',  color: 'var(--primary-text)' },
-  'SAPI-B': { bg: 'var(--idle-soft)',  border: 'var(--idle-line)',  color: 'var(--idle)' },
-  'KAMBING': { bg: 'var(--idle-soft)', border: 'var(--idle-line)',  color: 'var(--idle)' },
-} as const
+// Paket patungan memakai warna utama, sisanya netral
+const nadaPaket = (p: Paket | undefined) => p?.pola_paket === 'SAPI_MASJID'
+  ? { background: 'var(--primary-soft)', color: 'var(--primary-text)', border: '1px solid var(--primary-line)' }
+  : { background: 'var(--idle-soft)', color: 'var(--idle)', border: '1px solid var(--idle-line)' }
 
-// ─── Download template helper (format persis Google Forms export) ─────────
-function downloadTemplate() {
-  const SAPI_B_NAMES = [
-    'Dummy Nama Satu bin Contoh',
-    'Dummy Nama Dua binti Contoh',
-    'Dummy Nama Tiga bin Contoh',
-    'Dummy Nama Empat binti Contoh',
-    'Dummy Nama Lima bin Contoh',
-    'Dummy Nama Enam binti Contoh',
-    'Dummy Nama Tujuh bin Contoh',
-  ].join('\n')
+const CONTOH_NAMA: Record<PolaPaket, string> = {
+  SAPI_MASJID: '1) Nama Satu bin Contoh 2) Nama Dua binti Contoh',
+  SAPI_TITIP: ['Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh'].map((n) => `Nama ${n} bin Contoh`).join('\n'),
+  KAMBING_MASJID: 'Nama Satu bin Contoh',
+  KAMBING_TITIP: 'Nama Satu bin Contoh',
+}
+const CARA_ISI: Record<PolaPaket, string> = {
+  SAPI_MASJID: 'Satu nama per sel, atau beberapa nama dengan angka: "1) Nama 2) Nama". Semua nama dikumpulkan lalu diisi 7 orang per sapi.',
+  SAPI_TITIP: 'Semua nama dalam 1 sel, pisahkan dengan Enter (Alt+Enter di Excel). Maksimal 7 orang per sel, langsung jadi 1 sapi.',
+  KAMBING_MASJID: '1 sel = 1 nama = 1 kambing.',
+  KAMBING_TITIP: '1 sel = 1 nama = 1 kambing.',
+}
 
-  const headers = [
-    'Timestamp',
-    'Nama pendaftar',
-    'Alamat lengkap',
-    'Nomor HP pendaftar',
-    'ABS',
-    'Nama Peng-Qurban TIPE A (1/7 sapi)',
-    'Nama Peng-Qurban TIPE B (Penitipan Sapi)',
-    'Nama Peng-Qurban TIPE C (Penitipan Kambing)',
-    'Notes',
-    'Metode Ambil',
-    'Permintaan Khusus',
-  ]
+// ─── Isi template (format sama dengan ekspor Google Forms), satu kolom per paket yang ditawarkan ─────
+function isiTemplate(paket: Paket[]) {
+  const judul = ['Timestamp', 'Nama pendaftar', 'Alamat lengkap', 'Nomor HP pendaftar', 'ABS',
+    ...paket.map((p) => `Nama Peng-Qurban TIPE ${p.kode_huruf} (${p.nama})`), 'Notes', 'Metode Ambil', 'Permintaan Khusus']
+  const baris = paket.map((p, i) => {
+    const n = String(i + 1).padStart(2, '0')
+    return [`2026-01-${n} 08:00:00`, `Pendaftar ${p.kode_huruf}`, `Jl. Contoh No. ${i + 1} RT.01/01, Kel. Contoh, Kec. Contoh`, `0811000000${n}`, '',
+      ...paket.map((x) => x === p ? CONTOH_NAMA[p.pola_paket] : ''), '', i ? '' : 'Diantar', i ? '' : 'Minta 1 kaki & buntut']
+  })
+  return { judul, baris }
+}
 
-  const rows = [
-    // SAPI-A individu biasa
-    ['2026-01-01 08:00:00', 'Pendaftar A', 'Jl. Contoh No. 1 RT.01/01, Kel. Contoh, Kec. Contoh', '081100000001', '', 'Nama Peng-Qurban A bin Contoh', '', '', '', 'Diantar', 'Minta 1 kaki & buntut'],
-    ['2026-01-02 09:00:00', 'Pendaftar B', 'Jl. Contoh No. 2 RT.02/01, Kel. Contoh, Kec. Contoh', '081100000002', '', 'Nama Peng-Qurban B binti Contoh', '', '', ''],
-    // SAPI-A multi-nama dalam 1 sel (format angka inline)
-    ['2026-01-03 10:00:00', 'Pendaftar C', 'Jl. Contoh No. 3 RT.03/01, Kel. Contoh, Kec. Contoh', '081100000003', '', '1) Nama Peng-Qurban C bin Contoh 2) Nama Peng-Qurban D binti Contoh', '', '', ''],
-    // SAPI-B penitipan (7 nama dalam 1 sel, pisah Enter)
-    ['2026-01-04 11:00:00', 'Pendaftar D', 'Jl. Contoh No. 4 RT.04/01, Kel. Contoh, Kec. Contoh', '081100000004', '', '', SAPI_B_NAMES, '', ''],
-    // KAMBING
-    ['2026-01-05 12:00:00', 'Pendaftar E', 'Jl. Contoh No. 5 RT.05/01, Kel. Contoh, Kec. Contoh', '081100000005', '', '', '', 'Nama Peng-Qurban E bin Contoh', '', 'Ambil Sendiri', ''],
-    ['2026-01-06 13:00:00', 'Pendaftar F', 'Jl. Contoh No. 6 RT.06/01, Kel. Contoh, Kec. Contoh', '081100000006', '', '', '', 'Nama Peng-Qurban F binti Contoh', ''],
-  ]
-
-  const ws = XLSX.utils.aoa_to_sheet([headers, ...rows])
-
-  ws['!cols'] = [
-    { wch: 20 }, // Timestamp
-    { wch: 18 }, // Nama pendaftar
-    { wch: 40 }, // Alamat lengkap
-    { wch: 20 }, // Nomor HP
-    { wch: 8  }, // ABS
-    { wch: 40 }, // TIPE A
-    { wch: 40 }, // TIPE B
-    { wch: 36 }, // TIPE C
-    { wch: 14 }, // Notes
-    { wch: 16 }, // Metode Ambil (opsional): Diantar / Ambil Sendiri / Disedekahkan
-    { wch: 30 }, // Permintaan Khusus (opsional)
-  ]
-
-  if (ws['G5']) ws['G5'].s = { alignment: { wrapText: true } }
-
+function downloadTemplate(paket: Paket[]) {
+  const { judul, baris } = isiTemplate(paket)
+  const ws = XLSX.utils.aoa_to_sheet([judul, ...baris])
+  ws['!cols'] = judul.map((j) => ({ wch: j.startsWith('Nama Peng') || j === 'Alamat lengkap' ? 40 : 20 }))
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, 'Form Responses 1')
   XLSX.writeFile(wb, 'template_pendaftaran_qurban.xlsx')
 }
 
-
-export default function ImportModal({ onClose, onSuccess }: Props) {
+export default function ImportModal({ paket, onClose, onSuccess }: Props) {
+  const ditawarkan = paket.some((p) => p.aktif) ? paket.filter((p) => p.aktif) : paket
+  const template = isiTemplate(ditawarkan)
+  const paketDari = (huruf: string) => paket.find((p) => p.kode_huruf === huruf)
   const [parseResult,     setParseResult]     = useState<ParseResult | null>(null)
   // `untuk` memastikan hasil periksa berkas lama tidak dipakai setelah berkas diganti
   const [periksa,         setPeriksa]         = useState<{ untuk: ParseResult; hasil: HasilPeriksa | null } | null>(null)
@@ -141,7 +116,7 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
         const wb   = XLSX.read(e.target?.result, { type: 'binary' })
         const ws   = wb.Sheets[wb.SheetNames[0]]
         const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: '' })
-        const hasil = detectAndParse(rows)
+        const hasil = detectAndParse(rows, paket)
         setParseResult(hasil)
         if (hasil.kelompokList.length) {
           kirimImpor(hasil.kelompokList, true)
@@ -196,9 +171,6 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
 
   // ── Derived counts ──────────────────────────────────────────────────
   const total     = parseResult?.kelompokList.length ?? 0
-  const cntA      = parseResult?.kelompokList.filter((k) => k.tipe === 'SAPI-A').length  ?? 0
-  const cntB      = parseResult?.kelompokList.filter((k) => k.tipe === 'SAPI-B').length  ?? 0
-  const cntKmb    = parseResult?.kelompokList.filter((k) => k.tipe === 'KAMBING').length ?? 0
   const hasData   = total > 0
   const jamaah    = parseResult?.kelompokList.flatMap((k) => k.jamaahList) ?? []
   const tanpaHp   = jamaah.filter((j) => !j.no_hp).length
@@ -265,18 +237,11 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
               {/* Summary chips */}
               <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, justifyContent: 'space-between' }}>
                 <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
-                  {[
-                    { label: `${cntA} Sapi A`,     tipe: 'SAPI-A'  as const, icon: <Beef size={11} />   },
-                    { label: `${cntB} Sapi B`,     tipe: 'SAPI-B'  as const, icon: <Beef size={11} />   },
-                    { label: `${cntKmb} Kambing`,  tipe: 'KAMBING' as const, icon: <PawPrint size={11} /> },
-                  ].map(({ label, tipe, icon }) => {
-                    const tc = TC[tipe]
-                    return (
-                      <div key={tipe} style={{ display: 'flex', alignItems: 'center', gap: 5, background: tc.bg, border: `1px solid ${tc.border}`, color: tc.color, padding: '4px 10px', borderRadius: 8, fontSize: 12, fontWeight: 700 }}>
-                        {icon} {label}
-                      </div>
-                    )
-                  })}
+                  {paket.map((p) => ({ p, n: parseResult.kelompokList.filter((k) => k.tipe === p.kode_huruf).length })).filter(({ n }) => n).map(({ p, n }) => (
+                    <div key={p.id} style={{ ...nadaPaket(p), display: 'flex', alignItems: 'center', gap: 5, padding: '4px 10px', borderRadius: 8, fontSize: 12, fontWeight: 700 }}>
+                      {p.jenis_hewan === 'SAPI' ? <Beef size={11} /> : <PawPrint size={11} />} {n} {labelPaket(p)}
+                    </div>
+                  ))}
                 </div>
                 {(parseResult.skippedRows > 0) && (
                   <span style={{ fontSize: 11, color: 'var(--muted)' }}>
@@ -311,14 +276,14 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
               {total > 0 && (
                 <>
                   {previewItems.map((k, i) => {
-                    const tc         = TC[k.tipe]
-                    const isSapi     = k.tipe !== 'KAMBING'
+                    const p          = paketDari(k.tipe)
+                    const isSapi     = p?.jenis_hewan === 'SAPI'
                     const isLast     = i === previewItems.length - 1 && (showAll || total <= PREVIEW_N)
                     return (
                       <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 12, padding: '10px 16px', borderBottom: isLast ? undefined : '1px solid var(--border)' }}>
                         <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
-                          <span style={{ background: tc.bg, color: tc.color, border: `1px solid ${tc.border}`, padding: '2px 8px', borderRadius: 5, fontSize: 10, fontWeight: 700 }}>
-                            {k.tipe}
+                          <span style={{ ...nadaPaket(p), padding: '2px 8px', borderRadius: 5, fontSize: 10, fontWeight: 700 }}>
+                            {p && labelPaket(p)}
                           </span>
                         </div>
                         {isSapi
@@ -379,7 +344,7 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
               </div>
               <button
                 type="button"
-                onClick={downloadTemplate}
+                onClick={() => downloadTemplate(ditawarkan)}
                 className={TOMBOL.sekunder}
               >
                 <Download size={16} aria-hidden /> Template
@@ -393,101 +358,27 @@ export default function ImportModal({ onClose, onSuccess }: Props) {
                 <table style={{ borderCollapse: 'collapse', fontSize: 10.5, whiteSpace: 'nowrap', width: '100%' }}>
                   <thead>
                     <tr style={{ background: 'var(--surface-3)' }}>
-                      {[
-                        'Timestamp',
-                        'Nama pendaftar',
-                        'Alamat lengkap',
-                        'Nomor HP pendaftar',
-                        'ABS',
-                        <>Nama Peng-Qurban<br/><span style={{ color: TC['SAPI-A'].color }}>TIPE A</span><br/><span style={{ fontSize: 9, color: 'var(--muted)', fontWeight: 400 }}>(Rp3,5 Juta per 1/7 sapi)</span></>,
-                        <>Nama Peng-Qurban<br/><span style={{ color: TC['SAPI-B'].color }}>TIPE B</span><br/><span style={{ fontSize: 9, color: 'var(--muted)', fontWeight: 400 }}>(Penitipan Sapi)</span></>,
-                        <>Nama Peng-Qurban<br/><span style={{ color: TC['KAMBING'].color }}>TIPE C</span><br/><span style={{ fontSize: 9, color: 'var(--muted)', fontWeight: 400 }}>(Penitipan Kambing)</span></>,
-                        'Notes',
-                      ].map((h, i) => (
-                        <th key={i} style={{ padding: '7px 10px', color: 'var(--body)', fontWeight: 700, textAlign: 'left', borderRight: '1px solid var(--border)', lineHeight: 1.4, verticalAlign: 'bottom' }}>
-                          {h}
-                        </th>
-                      ))}
+                      {template.judul.map((h) => <th key={h} style={{ padding: '7px 10px', color: 'var(--body)', fontWeight: 700, textAlign: 'left', borderRight: '1px solid var(--border)' }}>{h}</th>)}
                     </tr>
                   </thead>
                   <tbody>
-                    {([
-                      {
-                        ts: '2026-01-01 08:00:00', pend: 'Pendaftar A',
-                        alamat: 'Jl. Contoh No. 1 RT.01/01…', hp: '081100000001', abs: 'wa.me/…',
-                        a: 'Nama Peng-Qurban A bin Contoh', b: '', c: '', notes: '',
-                      },
-                      {
-                        ts: '2026-01-04 11:00:00', pend: 'Pendaftar D',
-                        alamat: 'Jl. Contoh No. 4 RT.04/01…', hp: '081100000004', abs: 'wa.me/…',
-                        a: '', b: 'Dummy Nama Satu\nDummy Nama Dua\n… (7 nama)', c: '', notes: '',
-                      },
-                      {
-                        ts: '2026-01-03 10:00:00', pend: 'Pendaftar C',
-                        alamat: 'Jl. Contoh No. 3 RT.03/01…', hp: '081100000003', abs: 'wa.me/…',
-                        a: '1) Nama Peng-Qurban C 2) Nama Peng-Qurban D', b: '', c: '', notes: '',
-                      },
-                      {
-                        ts: '2026-01-05 12:00:00', pend: 'Pendaftar E',
-                        alamat: 'Jl. Contoh No. 5 RT.05/01…', hp: '081100000005', abs: 'wa.me/…',
-                        a: '', b: '', c: 'Nama Peng-Qurban E bin Contoh', notes: '',
-                      },
-                    ] as const).map((r, i) => {
-                      const isB = !!r.b
-                      const isC = !!r.c
-                      const isA2 = r.a.startsWith('1)')
-                      return (
-                        <tr key={i} style={{ background: i % 2 === 0 ? 'var(--surface)' : 'transparent', borderTop: '1px solid var(--border)' }}>
-                          <td style={{ padding: '5px 10px', color: 'var(--muted)', borderRight: '1px solid var(--border)' }}>{r.ts}</td>
-                          <td style={{ padding: '5px 10px', color: 'var(--body)', borderRight: '1px solid var(--border)', fontWeight: 600 }}>{r.pend}</td>
-                          <td style={{ padding: '5px 10px', color: 'var(--muted)', borderRight: '1px solid var(--border)', maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.alamat}</td>
-                          <td style={{ padding: '5px 10px', color: 'var(--muted)', borderRight: '1px solid var(--border)' }}>{r.hp}</td>
-                          <td style={{ padding: '5px 10px', color: 'var(--muted)', borderRight: '1px solid var(--border)' }}>{r.abs}</td>
-                          <td style={{ padding: '5px 10px', borderRight: '1px solid var(--border)', color: r.a ? (isA2 ? TC['SAPI-A'].color : 'var(--body)') : 'transparent', fontStyle: isA2 ? 'italic' : 'normal', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {r.a || '—'}
-                          </td>
-                          <td style={{ padding: '5px 10px', borderRight: '1px solid var(--border)', color: isB ? TC['SAPI-B'].color : 'var(--muted)', whiteSpace: 'pre-line', maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {r.b || '—'}
-                          </td>
-                          <td style={{ padding: '5px 10px', borderRight: '1px solid var(--border)', color: isC ? TC['KAMBING'].color : 'var(--muted)' }}>
-                            {r.c || '—'}
-                          </td>
-                          <td style={{ padding: '5px 10px', color: 'var(--muted)' }}>{r.notes || '—'}</td>
-                        </tr>
-                      )
-                    })}
+                    {template.baris.map((baris, i) => (
+                      <tr key={i} style={{ borderTop: '1px solid var(--border)' }}>
+                        {baris.map((isi, k) => <td key={k} style={{ padding: '5px 10px', color: 'var(--body)', borderRight: '1px solid var(--border)', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis' }}>{isi || '—'}</td>)}
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
 
               {/* Keterangan per tipe */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                {([
-                  {
-                    tipe: 'SAPI-A' as const,
-                    note: 'Tiap baris = 1 orang. Jika ada beberapa nama dalam 1 sel, tulis dengan angka: "1) Nama 2) Nama". Semua individu dikumpul lalu diisi 7 orang/sapi.',
-                  },
-                  {
-                    tipe: 'SAPI-B' as const,
-                    note: 'Semua nama dalam 1 sel, pisahkan dengan Enter (Alt+Enter di Excel). Maks. 7 orang per sel — langsung jadi 1 sapi.',
-                  },
-                  {
-                    tipe: 'KAMBING' as const,
-                    note: '1 baris = 1 kambing.',
-                  },
-                ]).map(({ tipe, note }) => {
-                  const tc = TC[tipe]
-                  return (
-                    <div key={tipe} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-                      <span style={{ background: tc.bg, color: tc.color, border: `1px solid ${tc.border}`, padding: '2px 7px', borderRadius: 5, fontSize: 10, fontWeight: 700, flexShrink: 0, marginTop: 1 }}>
-                        {tipe}
-                      </span>
-                      <span style={{ fontSize: 11, color: 'var(--muted)', lineHeight: 1.6 }}>
-                        {note}
-                      </span>
-                    </div>
-                  )
-                })}
+                {ditawarkan.map((p) => (
+                  <div key={p.id} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                    <span style={{ ...nadaPaket(p), padding: '2px 7px', borderRadius: 5, fontSize: 10, fontWeight: 700, flexShrink: 0, marginTop: 1 }}>{labelPaket(p)}</span>
+                    <span style={{ fontSize: 11, color: 'var(--muted)', lineHeight: 1.6 }}>{CARA_ISI[p.pola_paket]}</span>
+                  </div>
+                ))}
               </div>
 
             </div>

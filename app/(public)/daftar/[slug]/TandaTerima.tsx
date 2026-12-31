@@ -8,27 +8,19 @@ import { salin } from '@/components/ui/kontrol'
 import { KARTU, TOMBOL } from '@/components/ui/gaya'
 import { WARNA_AKTIVITAS } from '@/components/permintaan/PilihPermintaan'
 import { tautanWa } from '@/lib/lapangan'
-import { isiNyata, jatahDaging, nomorRekening, rupiah } from '@/lib/pendaftaran'
+import { isiNyata, nomorRekening, rupiah } from '@/lib/pendaftaran'
 import type { Pengajuan } from '@/lib/permintaan'
-import type { InfoDaftar, JenisPilihan } from '@/types'
+import type { InfoDaftar } from '@/types'
 
-/** Jawaban POST /api/daftar/[slug], ditambah nama pendaftar dan status permintaan tiap nama dari formulir. */
+/** Jawaban POST /api/daftar/[slug], ditambah nama pendaftar, jatah daging, dan status permintaan tiap nama dari formulir. */
 export interface HasilDaftar {
-  kode_pendaftaran: string; total_tagihan: number | null; jumlah_slot: number; jenis_pilihan: JenisPilihan
+  kode_pendaftaran: string; total_tagihan: number | null; jumlah_slot: number; paket: string; jatah: string | null
   daftar_pengqurban: string[]; sudah_transfer: boolean; pendaftar: string; permintaan: Pengajuan[][]
 }
 
 async function salinKe(teks: string, pesan: string) {
   if (await salin(teks)) toast.success(pesan)
 }
-
-export const infoPaket = (jenis: JenisPilihan, titipKambing: boolean) => ({
-  SAPI_A: { judul: 'Sapi Tipe A', keterangan: 'Patungan 1/7 sapi masjid', satuan: 'orang', gratis: 'Tanpa biaya' },
-  SAPI_B: { judul: 'Sapi Tipe B', keterangan: 'Titip sapi sendiri', satuan: 'ekor', gratis: 'Tanpa biaya pemotongan' },
-  KAMBING: titipKambing
-    ? { judul: 'Tipe C — Penitipan Kambing', keterangan: 'Titip kambing sendiri', satuan: 'ekor', gratis: 'Tanpa biaya' }
-    : { judul: 'Kambing — Paket Masjid', keterangan: 'Kambing disediakan masjid', satuan: 'ekor', gratis: 'Tanpa biaya' },
-})[jenis]
 
 /** Rekening tujuan. Tidak tampil sama sekali bila masjid belum mengisinya. */
 export function KartuRekening({ info }: { info: InfoDaftar }) {
@@ -81,9 +73,7 @@ export function KeteranganAntre({ permintaan }: { permintaan: Pengajuan[][] }) {
 export default function TandaTerima({ hasil, info, onLagi }: { hasil: HasilDaftar; info: InfoDaftar; onLagi: () => void }) {
   const judul = useRef<HTMLHeadingElement>(null)
   useEffect(() => { judul.current?.focus() }, [])
-  const { kode_pendaftaran: kode, total_tagihan: total, daftar_pengqurban: nama } = hasil
-  const paket = infoPaket(hasil.jenis_pilihan, info.kambing_is_penitipan).judul
-  const jatah = jatahDaging(info, hasil.jenis_pilihan)
+  const { kode_pendaftaran: kode, total_tagihan: total, daftar_pengqurban: nama, paket, jatah } = hasil
   const biaya = total === null ? 'Dikabari panitia' : total === 0 ? 'Tanpa biaya' : rupiah(total)
   const pesan = `Assalamu'alaikum, saya sudah mendaftar qurban di ${info.nama}.
 Kode: ${kode}

@@ -11,7 +11,7 @@ import { Isian, salin } from '@/components/ui/kontrol'
 import { JUDUL, KARTU, TOMBOL } from '@/components/ui/gaya'
 import { pesanError } from '@/lib/errors'
 import type { WorkspacePermissions as Permissions } from '@/lib/permissions'
-import type { JenisHewan, Kurir, PengaturanDaftar } from '@/types'
+import type { JenisHewan, Kurir, Paket, PengaturanDaftar } from '@/types'
 import KatalogPermintaan from './KatalogPermintaan'
 import PendaftaranOnline from './PendaftaranOnline'
 
@@ -183,8 +183,8 @@ function InfoMasjid({ workspace }: { workspace: Workspace }) {
 }
 
 // ── PengaturanClient ───────────────────────────────────────────────────────────
-export default function PengaturanClient({ tab, workspace, pengaturanDaftar, itemTerpakai, roles: initialRoles, kurirList: initialKurirList }: {
-  tab: Exclude<TabKunci, 'anggota'>; workspace: Workspace; pengaturanDaftar: PengaturanDaftar; itemTerpakai: Map<string, Set<JenisHewan>>; roles: WorkspaceRole[]; kurirList: Kurir[]
+export default function PengaturanClient({ tab, workspace, pengaturanDaftar, paket, paketTerpakai, itemTerpakai, roles: initialRoles, kurirList: initialKurirList }: {
+  tab: Exclude<TabKunci, 'anggota'>; workspace: Workspace; pengaturanDaftar: PengaturanDaftar; paket: Paket[]; paketTerpakai: string[]; itemTerpakai: Map<string, Set<JenisHewan>>; roles: WorkspaceRole[]; kurirList: Kurir[]
 }) {
   const router = useRouter()
   const [formKotor, setFormKotor] = useState(false)
@@ -304,7 +304,7 @@ export default function PengaturanClient({ tab, workspace, pengaturanDaftar, ite
 
       {tab === 'pendaftaran' && (
         <div className="space-y-3">
-          <PendaftaranOnline slug={workspace.slug} awal={pengaturanDaftar} onKotor={setFormKotor} />
+          <PendaftaranOnline slug={workspace.slug} awal={pengaturanDaftar} paketAwal={paket} paketTerpakai={paketTerpakai} onKotor={setFormKotor} />
           <KatalogPermintaan awal={pengaturanDaftar} terpakai={itemTerpakai} onKotor={setChipKotor} />
         </div>
       )}

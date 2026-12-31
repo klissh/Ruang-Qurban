@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { dbErrorResponse, parseBody, requireApiAccess } from '@/lib/access'
-import { hpSchema, rupiahSchema } from '@/lib/daftar'
+import { hpSchema, KOLOM_PAKET, rupiahSchema } from '@/lib/daftar'
 import { galatBayar } from '@/lib/pendaftaran'
 import { aturPermintaan, tolakKodePanitia } from '@/lib/permintaanDb'
-import { getMaxJamaah } from '@/lib/utils'
+import type { Paket } from '@/types'
 
 const jamaahSchema = z.object({
   nama_lengkap:   z.string().trim().max(255),
@@ -21,11 +21,7 @@ const daftarSchema = z.array(jamaahSchema)
   .refine((list) => list.length >= 1, 'Minimal 1 nama jamaah wajib diisi')
 
 const tambahKeHewanSchema = z.object({ id_hewan: z.uuid(), jamaah: daftarSchema })
-const hewanBaruSchema = z.object({
-  jenis_hewan: z.enum(['SAPI', 'KAMBING']),
-  tipe_sapi: z.enum(['A', 'B']).nullish(),
-  jamaah: daftarSchema,
-}).refine((b) => b.jamaah.length <= getMaxJamaah(b.jenis_hewan), 'Jumlah jamaah melebihi slot hewan (sapi 7, kambing 1)')
+const hewanBaruSchema = z.object({ id_paket: z.uuid(), jamaah: daftarSchema })
 
 const editSchema = jamaahSchema.extend({
   id: z.uuid(),
@@ -52,11 +48,13 @@ const isiJamaah = (j: JamaahInput) => ({
   catatan_khusus: j.catatan_khusus === undefined ? undefined : j.catatan_khusus || null,
 })
 
-function barisJamaah(list: JamaahInput[], id_hewan: string, id_workspace: string, periode_id: string) {
+/** `isi` = jumlah nama yang sudah ada. Biaya sapi titipan dicatat sekali, di nama pertama. */
+function barisJamaah(list: JamaahInput[], paket: Pick<Paket, 'harga' | 'pola_paket'>, isi: number, id_hewan: string, id_workspace: string, periode_id: string) {
   const sekarang = Date.now()
   return list.map((j, i) => ({
     ...isiJamaah(j),
     metode_ambil: j.metode_ambil ?? 'DIANTAR',
+    nominal_tagihan: paket.pola_paket === 'SAPI_TITIP' && isi + i > 0 ? 0 : paket.harga,
     id_workspace,
     periode_id,
     id_hewan,
@@ -92,7 +90,7 @@ export async function POST(request: NextRequest) {
 
     const { data: hewan, error: hewanErr } = await supabase
       .from('hewan')
-      .select('id, jenis_hewan, kode_resi')
+      .select('id, jenis_hewan, kode_resi, paket_qurban(harga, pola_paket)')
       .eq('id', id_hewan)
       .eq('id_workspace', workspaceId)
       .eq('periode_id', periodeId)
@@ -105,9 +103,13 @@ export async function POST(request: NextRequest) {
     const tolak = await tolakKodePanitia(access, hewan.jenis_hewan, jamaah.flatMap((j) => j.permintaan_kode ?? []))
     if (tolak) return tolak
 
+    const { count: isi, error: isiErr } = await supabase
+      .from('jamaah').select('id', { count: 'exact', head: true }).eq('id_hewan', id_hewan).is('deleted_at', null)
+    if (isiErr) return dbErrorResponse(isiErr, 'Gagal membaca isi hewan')
+
     const { data: inserted, error } = await supabase
       .from('jamaah')
-      .insert(barisJamaah(jamaah, id_hewan, workspaceId, periodeId))
+      .insert(barisJamaah(jamaah, hewan.paket_qurban as unknown as Paket, isi ?? 0, id_hewan, workspaceId, periodeId))
       .select('id')
     if (error) return dbErrorResponse(error, 'Gagal menambah jamaah')
 
@@ -122,18 +124,26 @@ export async function POST(request: NextRequest) {
   }
 
   // ── Mode A: buat hewan baru + jamaah ──
-  const { jenis_hewan, tipe_sapi, jamaah } = body
-  const tolak = await tolakKodePanitia(access, jenis_hewan, jamaah.flatMap((j) => j.permintaan_kode ?? []))
+  const { id_paket, jamaah } = body
+  const { data, error: paketErr } = await supabase
+    .from('paket_qurban').select(KOLOM_PAKET).eq('id', id_paket).eq('id_workspace', workspaceId).maybeSingle()
+  if (paketErr) return dbErrorResponse(paketErr, 'Gagal membaca paket')
+  const paket = data as Paket | null
+  if (!paket) return NextResponse.json({ error: 'Paket tidak ditemukan' }, { status: 404 })
+  if (!paket.aktif) return NextResponse.json({ error: `Paket Tipe ${paket.kode_huruf} sedang dimatikan. Aktifkan dulu di Pengaturan.` }, { status: 409 })
+  if (jamaah.length > paket.max_slot)
+    return NextResponse.json({ error: 'Jumlah jamaah melebihi slot hewan (sapi 7, kambing 1)' }, { status: 400 })
+  const tolak = await tolakKodePanitia(access, paket.jenis_hewan, jamaah.flatMap((j) => j.permintaan_kode ?? []))
   if (tolak) return tolak
 
   // Nomor aktif terkecil yang kosong, dipilih di dalam transaksi database supaya dua panitia tidak bertabrakan
   const { data: hewan, error: hewanError } = await supabase
-    .rpc('buat_hewan_baru', { p_periode_id: periodeId, p_jenis: jenis_hewan, p_tipe_sapi: tipe_sapi ?? 'A' })
+    .rpc('buat_hewan_baru', { p_periode_id: periodeId, p_id_paket: id_paket })
   if (hewanError) return dbErrorResponse(hewanError, 'Gagal membuat data hewan')
 
   const { error: jamaahError } = await supabase
     .from('jamaah')
-    .insert(barisJamaah(jamaah, hewan.id, workspaceId, periodeId))
+    .insert(barisJamaah(jamaah, paket, 0, hewan.id, workspaceId, periodeId))
 
   if (jamaahError) {
     // Hapus permanen hanya untuk Super Admin (RLS), jadi hewan yang batal dihapus biasa

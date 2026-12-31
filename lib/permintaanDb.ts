@@ -1,8 +1,8 @@
 import 'server-only'
 import { type Access, dataOrThrow, dbErrorResponse } from '@/lib/access'
 import { fetchAllRows } from '@/lib/fetchAllRows'
-import { chipPanitia, jenisHewan, permintaanPerJamaah } from '@/lib/permintaan'
-import type { AturanPermintaan, HewanStation, JenisHewan, Permintaan, PermintaanTampil } from '@/types'
+import { chipPanitia, infoHewan, permintaanPerJamaah } from '@/lib/permintaan'
+import type { AturanPermintaan, HewanStation, JenisHewan, Paket, Permintaan, PermintaanTampil } from '@/types'
 import { NextResponse } from 'next/server'
 
 type Basis = Pick<Access, 'supabase' | 'workspaceId'>
@@ -41,19 +41,20 @@ export async function kodeTerpakai({ supabase, workspaceId }: Basis): Promise<Ma
   const idKambing = new Set((dataOrThrow(kambing) ?? []).map((h) => h.id))
   for (const p of dataOrThrow(dipakai) ?? []) catat(p.kode_item, idKambing.has(p.id_hewan) ? 'KAMBING' : 'SAPI')
   for (const d of dataOrThrow(menunggu) ?? [])
-    for (const p of d.daftar_pengqurban as { permintaan_kode?: string[] }[]) p.permintaan_kode?.forEach((k) => catat(k, jenisHewan(d.jenis_pilihan)))
+    for (const p of d.daftar_pengqurban as { permintaan_kode?: string[] }[]) p.permintaan_kode?.forEach((k) => catat(k, d.jenis_pilihan.startsWith('KAMBING') ? 'KAMBING' : 'SAPI'))
   return terpakai
 }
 
 /** Permintaan siap tampil untuk seluruh jamaah satu periode, termasuk kode sapi asal bagiannya. */
-export async function permintaanPeriode(basis: Basis, periodeId: string): Promise<Map<string, PermintaanTampil[]>> {
-  const [daftar, hewan] = await Promise.all([
+export async function permintaanPeriode(basis: Basis, periodeId: string, paket: Paket[] | Promise<Paket[]>): Promise<Map<string, PermintaanTampil[]>> {
+  const [daftar, isiPaket, hewan] = await Promise.all([
     bacaPermintaan(basis, periodeId),
+    paket,
     fetchAllRows((dari, sampai) => basis.supabase
-      .from('hewan').select('id, kode_resi')
+      .from('hewan').select('id, kode_resi, id_paket')
       .eq('id_workspace', basis.workspaceId).eq('periode_id', periodeId).is('deleted_at', null).order('id').range(dari, sampai)),
   ])
-  return permintaanPerJamaah(daftar, new Map((dataOrThrow(hewan) ?? []).map((h) => [h.id, h.kode_resi])))
+  return permintaanPerJamaah(daftar, infoHewan(dataOrThrow(hewan) ?? [], isiPaket))
 }
 
 /** Permintaan jamaah satu hewan dan bagian hewan itu yang dititipkan ke sapi lain. Tanpa nomor antrean: itu perlu data seluruh periode. */
@@ -66,14 +67,14 @@ export async function permintaanHewan({ supabase, workspaceId }: Basis, idHewan:
   const lain = ((dataOrThrow(keluar) ?? []) as Permintaan[]).filter((p) => p.id_hewan !== idHewan)
   const idKode = [...new Set([...sendiri.flatMap((p) => p.id_hewan_sumber ?? []), ...lain.map((p) => p.id_hewan)])]
   const [hewan, jamaah] = await Promise.all([
-    idKode.length ? supabase.from('hewan').select('id, kode_resi').in('id', idKode) : { data: [], error: null },
+    idKode.length ? supabase.from('hewan').select('id, kode_resi, id_paket').in('id', idKode) : { data: [], error: null },
     lain.length ? supabase.from('jamaah').select('id, nama_lengkap').in('id', lain.map((p) => p.id_jamaah)) : { data: [], error: null },
   ])
-  const kode = new Map((dataOrThrow(hewan) ?? []).map((h) => [h.id as string, h.kode_resi as string]))
+  const info = infoHewan(dataOrThrow(hewan) ?? [], [])
   const nama = new Map((dataOrThrow(jamaah) ?? []).map((j) => [j.id as string, j.nama_lengkap as string]))
-  const per = permintaanPerJamaah(sendiri, kode)
+  const per = permintaanPerJamaah(sendiri, info)
   for (const p of per.values()) for (const t of p) t.nomor = null
-  return { per, titipan: lain.map((p) => ({ id: p.id, label_item: p.label_item, nama: nama.get(p.id_jamaah) ?? '-', kode_resi: kode.get(p.id_hewan) ?? '-' })) }
+  return { per, titipan: lain.map((p) => ({ id: p.id, label_item: p.label_item, nama: nama.get(p.id_jamaah) ?? '-', kode_resi: info.get(p.id_hewan)?.kode_resi ?? '-' })) }
 }
 
 /** Panitia tidak dibatasi jumlahnya, tetapi pilihannya tetap harus dari katalog. null = sah. */

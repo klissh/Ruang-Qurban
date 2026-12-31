@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation'
 import { dataOrThrow, getCachedActivePeriode, requirePageAccess } from '@/lib/access'
+import { bacaPaket } from '@/lib/daftar'
 import { fetchAllRows } from '@/lib/fetchAllRows'
 import ArsipDetailClient from './ArsipDetailClient'
 import type { Periode } from '@/types'
@@ -35,10 +36,11 @@ export default async function ArsipDetailPage({ params }: Props) {
   const adaPeriodeAktifLain = !!aktif && aktif.id !== periode.id
 
   // Query hewan & jamaah untuk periode ini (read-only view)
-  const [hewanRes, jamaahRes] = await Promise.all([
+  const [paket, hewanRes, jamaahRes] = await Promise.all([
+    bacaPaket({ supabase, workspaceId }),
     fetchAllRows((dari, sampai) => supabase
       .from('hewan')
-      .select('id, kode_resi, kode_publik, jenis_hewan, status')
+      .select('id, kode_resi, kode_publik, jenis_hewan, id_paket, status')
       .eq('id_workspace', workspaceId)
       .eq('periode_id', periode.id)
       .is('deleted_at', null)
@@ -59,6 +61,7 @@ export default async function ArsipDetailPage({ params }: Props) {
   return (
     <ArsipDetailClient
       periode={periode}
+      paket={paket}
       hewanList={dataOrThrow(hewanRes) ?? []}
       jamaahList={dataOrThrow(jamaahRes) ?? []}
       userRole={role}

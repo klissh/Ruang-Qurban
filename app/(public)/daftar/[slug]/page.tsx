@@ -4,8 +4,6 @@ import { notFound } from 'next/navigation'
 import { bacaInfoDaftar } from '@/lib/daftar'
 import ThemeToggle from '@/components/ui/ThemeToggle'
 import { KARTU } from '@/components/ui/gaya'
-import { paketAktif } from '@/lib/pendaftaran'
-import { JENIS_PILIHAN } from '@/types'
 import DaftarClient from './DaftarClient'
 import InfoCp from './InfoCp'
 
@@ -21,8 +19,7 @@ export default async function DaftarPage({ params }: { params: Promise<{ slug: s
   const hasil = await bacaInfoDaftar((await params).slug)
   if (!hasil) notFound()
   const { info } = hasil
-  const paket = JENIS_PILIHAN.filter((j) => paketAktif(info, j))
-  const dibuka = info.pendaftaran_dibuka && info.periode_aktif && paket.length > 0
+  const dibuka = info.pendaftaran_dibuka && info.periode_aktif && info.paket.length > 0
 
   return (
     <div className="min-h-dvh bg-canvas">
@@ -40,7 +37,7 @@ export default async function DaftarPage({ params }: { params: Promise<{ slug: s
         </div>
       </header>
       <main className="mx-auto max-w-2xl px-4 pt-2.5">
-        {dibuka ? <DaftarClient info={info} paket={paket} /> : (
+        {dibuka ? <DaftarClient info={info} /> : (
           <section className={`${KARTU} px-5 py-10 text-center`}>
             <h1 className="text-xl font-extrabold text-heading">Pendaftaran Sedang Ditutup</h1>
             <p className="mx-auto mt-2 max-w-sm text-sm text-body">

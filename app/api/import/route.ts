@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
-import { dbErrorResponse, parseBody, pesanDb, pesanZod, requireApiAccess } from '@/lib/access'
+import { dbErrorResponse, layananOffline, parseBody, pesanDb, pesanZod, requireApiAccess } from '@/lib/access'
+import { bacaPaket } from '@/lib/daftar'
+import { LayananOfflineError } from '@/lib/errors'
 import { pisahkanDuplikat, rapikanHp } from '@/lib/importParser'
 import { fetchAllRows } from '@/lib/fetchAllRows'
 
@@ -11,7 +13,7 @@ const bodySchema = z.object({
 })
 
 const kelompokSchema = z.object({
-  tipe: z.enum(['SAPI-A', 'SAPI-B', 'KAMBING']),
+  tipe: z.string().regex(/^[A-Z]$/, 'huruf paket tidak dikenal'),
   jamaahList: z.array(z.object({
     nama_lengkap:   z.string().trim().max(255),
     no_hp:          z.string().trim().max(20, 'No. HP maksimal 20 karakter').nullish(),
@@ -19,10 +21,7 @@ const kelompokSchema = z.object({
     metode_ambil:   z.enum(['DIANTAR', 'AMBIL_SENDIRI', 'DISEDEKAHKAN']).optional(),
     catatan_khusus: z.string().trim().max(500, 'Permintaan khusus maksimal 500 karakter').nullish(),
   })).max(7, 'Maksimal 7 orang per sapi'),
-}).refine((k) => k.tipe !== 'KAMBING' || k.jamaahList.length <= 1, 'Kambing hanya untuk 1 orang')
-
-/** "SAPI-A01-3" → "SAPI-A", "KMB-001" → "KAMBING" */
-const tipeDariKode = (kode: string | null) => kode?.startsWith('KMB') ? 'KAMBING' : kode?.slice(0, 6) ?? ''
+})
 
 export async function POST(request: NextRequest) {
   const { access, response } = await requireApiAccess('data_hewan')
@@ -34,6 +33,12 @@ export async function POST(request: NextRequest) {
   const imported : string[] = []
   const errors   : string[] = []
 
+  let paket: Awaited<ReturnType<typeof bacaPaket>>
+  try { paket = await bacaPaket(access) } catch (e) {
+    if (e instanceof LayananOfflineError) return layananOffline()
+    throw e
+  }
+
   // Kelompok yang tidak valid dilaporkan dan dilewati, sisanya tetap diimport
   const validList = body.kelompokList.flatMap((raw, i) => {
     const hasil = kelompokSchema.safeParse(raw)
@@ -42,7 +47,12 @@ export async function POST(request: NextRequest) {
       return []
     }
     const jamaahList = hasil.data.jamaahList.filter((j) => j.nama_lengkap)
-    return jamaahList.length ? [{ ...hasil.data, jamaahList }] : []
+    const p = paket.find((x) => x.kode_huruf === hasil.data.tipe)
+    if (!p || jamaahList.length > p.max_slot) {
+      errors.push(`Kelompok ke-${i + 1} dilewati: ${p ? 'Kambing hanya untuk 1 orang' : `paket Tipe ${hasil.data.tipe} tidak ada di masjid ini`}`)
+      return []
+    }
+    return jamaahList.length ? [{ ...hasil.data, id_paket: p.id, jamaahList }] : []
   })
   if (validList.length === 0) {
     return NextResponse.json({ error: errors[0] ?? 'Semua kelompok kosong' }, { status: 400 })
@@ -69,15 +79,15 @@ export async function POST(request: NextRequest) {
   // ── Lewati jamaah yang sudah terdaftar, misalnya berkas yang sama diunggah ulang ──
   const jamaahLama = await fetchAllRows((dari, sampai) => supabase
     .from('jamaah')
-    .select('nama_lengkap, no_hp, kode_jamaah')
+    .select('nama_lengkap, no_hp, hewan(tipe)')
     .eq('id_workspace', workspaceId)
     .eq('periode_id', periodeId)
     .is('deleted_at', null)
     .order('id')
     .range(dari, sampai))
   if (jamaahLama.error) return dbErrorResponse(jamaahLama.error, 'Gagal memeriksa jamaah yang sudah terdaftar')
-  const terdaftar = (jamaahLama.data ?? []).map((j) => ({ ...j, tipe: tipeDariKode(j.kode_jamaah) }))
-  const { baru, dilewati, peringatan } = pisahkanDuplikat(validList, terdaftar)
+  const terdaftar = (jamaahLama.data ?? []).map((j) => ({ ...j, tipe: (j.hewan as unknown as { tipe: string } | null)?.tipe ?? '' }))
+  const { baru, dilewati, peringatan } = pisahkanDuplikat(validList, terdaftar, paket)
 
   if (body.periksa) return NextResponse.json({ sisa: baru.length, dilewati, peringatan })
   if (baru.length === 0) {
@@ -87,15 +97,14 @@ export async function POST(request: NextRequest) {
   }
 
   for (const [i, kelompok] of baru.entries()) {
-    // Nomor aktif terkecil yang kosong; tiap periode mulai dari SAPI-A01, SAPI-B01, dan KMB-001
+    // Nomor aktif terkecil yang kosong; tiap periode dan paket mulai dari 01
     const { data: hewan, error: hewanErr } = await supabase.rpc('buat_hewan_baru', {
       p_periode_id: periodeId,
-      p_jenis: kelompok.tipe === 'KAMBING' ? 'KAMBING' : 'SAPI',
-      p_tipe_sapi: kelompok.tipe === 'SAPI-B' ? 'B' : 'A',
+      p_id_paket: kelompok.id_paket,
     })
     if (hewanErr) {
       console.error('[import]', hewanErr.code, hewanErr.message)
-      errors.push(`Gagal membuat ${kelompok.tipe} ke-${i + 1}: ${pesanDb(hewanErr, 'coba import lagi')}`)
+      errors.push(`Gagal membuat hewan Tipe ${kelompok.tipe} (kelompok ke-${i + 1}): ${pesanDb(hewanErr, 'coba import lagi')}`)
       continue
     }
     const kode_resi: string = hewan.kode_resi

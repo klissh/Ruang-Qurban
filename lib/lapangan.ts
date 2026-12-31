@@ -1,4 +1,4 @@
-import type { JenisHewan, MetodeAmbil, StatusHewan, StatusPenerimaan } from '@/types'
+import type { MetodeAmbil, StatusHewan, StatusPenerimaan } from '@/types'
 
 // Aturan kerja lapangan yang dipakai lebih dari satu halaman. Tanpa impor runtime supaya bisa diuji langsung:
 // node --test lib/lapangan.test.mjs
@@ -20,20 +20,14 @@ export const sudahDisembelih = (s: StatusHewan) => URUTAN.indexOf(s) >= URUTAN.i
 /** Status baru berada sebelum status lama pada urutan tahap. */
 export const statusMundur = (lama: StatusHewan, baru: StatusHewan) => URUTAN.indexOf(baru) < URUTAN.indexOf(lama)
 
-/** Jamaah hanya boleh masuk ke hewan sebelum tahap Dipanggil. Sama dengan jaga_jamaah_masuk_hewan() di migrasi 019. */
+/** Jamaah hanya boleh masuk ke hewan sebelum tahap Dipanggil. Sama dengan jaga_jamaah_masuk_hewan() di migrasi 020. */
 export const bisaTerimaJamaah = (s: StatusHewan) => FASE_SEMBELIH[0].status.includes(s)
 
 /** Dibulatkan ke bawah supaya 100% hanya tampil bila benar-benar selesai semua. */
 export const persen = (bagian: number, total: number) => (total > 0 ? Math.floor((bagian / total) * 100) : 0)
 
-export type FilterJenis = 'SEMUA' | 'SAPI-A' | 'SAPI-B' | 'KAMBING'
-
-export const cocokJenis = (h: { kode_resi: string; jenis_hewan: JenisHewan }, f: FilterJenis) =>
-  f === 'SEMUA' || (f === 'KAMBING' ? h.jenis_hewan === 'KAMBING' : h.kode_resi.startsWith(f))
-
-/** Jamaah hanya bisa dipindah di dalam kelompok yang sama, karena tagihannya berbeda. */
-export const kelompokHewan = (h: { kode_resi: string; jenis_hewan: JenisHewan }) =>
-  h.jenis_hewan === 'KAMBING' ? 'KAMBING' : h.kode_resi.startsWith('SAPI-B') ? 'SAPI-B' : 'SAPI-A'
+/** 'SEMUA' atau id satu paket. */
+export const cocokPaket = (h: { id_paket: string }, f: string) => f === 'SEMUA' || h.id_paket === f
 
 /** Satu-satunya isi keterangan_gagal: tampil di tracking publik, jadi tulisan bebas tidak diterima. */
 export const ALASAN_GAGAL = [

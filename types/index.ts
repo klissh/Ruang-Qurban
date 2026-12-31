@@ -75,6 +75,7 @@ export interface Hewan {
   kode_resi: string        // SAPI-A01 (internal, untuk panitia)
   kode_publik: string      // K7QM-2XRT-9BHN (acak, untuk jamaah)
   jenis_hewan: JenisHewan
+  id_paket: string
   status: StatusHewan
   qr_token: string         // isi QR di tag kalung dan tag bagian
 }
@@ -114,8 +115,27 @@ export interface Bayar {
   diverifikasi_oleh: string | null
 }
 
-export const JENIS_PILIHAN = ['SAPI_A', 'SAPI_B', 'KAMBING'] as const
-export type JenisPilihan = (typeof JENIS_PILIHAN)[number]
+export type PolaPaket = 'SAPI_MASJID' | 'SAPI_TITIP' | 'KAMBING_MASJID' | 'KAMBING_TITIP'
+
+/** Paket qurban milik masjid. Kolom jenis_hewan sampai max_slot diisi database dari polanya (migrasi 020). */
+export interface Paket {
+  id: string
+  kode_huruf: string               // A sampai Z
+  pola_paket: PolaPaket
+  jenis_hewan: JenisHewan
+  model_harga: 'PER_ORANG' | 'PER_EKOR'
+  butuh_kedatangan: boolean        // hewan dibawa jamaah atau dikirim pedagang
+  ikut_surplus: boolean            // sisa bagiannya boleh dibagikan ke sapi masjid lain
+  max_slot: number
+  nama: string
+  deskripsi: string | null
+  harga: number                    // 0 = tanpa biaya
+  porsi: string | null             // hak daging per pengqurban
+  aktif: boolean
+  is_default: boolean
+}
+
+export type JenisPilihan = `${JenisHewan}_${string}` // SAPI_A, KAMBING_C, SAPI_E
 export type StatusPendaftaran = 'MENUNGGU' | 'DISETUJUI' | 'DITOLAK'
 
 /** Satu chip di katalog permintaan milik masjid */
@@ -153,16 +173,9 @@ export interface PermintaanTampil extends Pick<Permintaan, 'id' | 'kode_item' | 
   sumber: string | null            // kode sapi lain asal bagiannya
 }
 
-/** Pengaturan pendaftaran online milik masjid. Harga null = belum diatur. */
+/** Pengaturan pendaftaran online milik masjid. Paketnya terpisah, lihat Paket. */
 export interface PengaturanDaftar extends AturanPermintaan {
   pendaftaran_dibuka: boolean
-  sapi_a_aktif: boolean
-  sapi_b_aktif: boolean
-  kambing_aktif: boolean
-  kambing_is_penitipan: boolean    // false = kambing disediakan masjid
-  harga_sapi_a: number | null      // per orang (1/7 sapi)
-  harga_sapi_b: number | null      // flat per ekor, berapa pun jumlah namanya
-  harga_kambing: number | null     // per ekor
   nama_bank: string | null
   kode_bank: string | null
   no_rekening: string | null
@@ -170,8 +183,6 @@ export interface PengaturanDaftar extends AturanPermintaan {
   info_rekening: string | null     // teks bebas lama, dipakai bila rekening terstruktur kosong
   info_pelaksanaan: string | null
   info_porsi: string | null
-  porsi_sapi: string | null        // hak daging per 1/7 sapi, tampil di kartu paket
-  porsi_kambing: string | null     // hak daging per ekor
   catatan_pendaftaran: string | null
   cp_panitia: KontakPanitia[]      // maks. 3
 }
@@ -182,12 +193,14 @@ export interface KontakPanitia { nama: string; no_hp: string; peran?: string }
 export interface InfoDaftar extends PengaturanDaftar {
   nama: string
   slug: string
+  paket: Paket[]                   // hanya yang aktif
   periode_aktif: { nama_event: string; tahun: number } | null
 }
 
 /** Satu hewan di halaman tracking publik. Tidak memuat no. HP, alamat, pembayaran, dan id internal. */
 export interface HewanLacak extends Pick<Hewan, 'kode_resi' | 'status'> {
   url_dokumentasi: string | null
+  paket: string | null             // "Tipe A — Sapi Paket Masjid"
   jamaah: (Pick<Jamaah, 'nama_lengkap' | 'atas_nama' | 'kode_jamaah'> & {
     status_antar: StatusAntar; diantar_oleh: string | null; keterangan_gagal: string | null
   })[]
@@ -195,7 +208,7 @@ export interface HewanLacak extends Pick<Hewan, 'kode_resi' | 'status'> {
 
 /** Jawaban tracking kode pendaftaran yang belum punya hewan. DISETUJUI hanya bila hewannya kemudian dihapus panitia. */
 export type StatusDaftar = { mode: 'PENDAFTARAN'; nama_masjid: string; cp_panitia: KontakPanitia[] } & (
-  | { status: 'MENUNGGU'; kode_pendaftaran: string; jenis_pilihan: JenisPilihan; jumlah_slot: number; daftar_nama: string[]; porsi_info: string | null }
+  | { status: 'MENUNGGU'; kode_pendaftaran: string; paket: string; jumlah_slot: number; daftar_nama: string[]; porsi_info: string | null }
   | { status: 'DITOLAK' } // alasannya hanya untuk panitia, bisa memuat nominal atau rekening
   | { status: 'DISETUJUI' })
 
@@ -203,6 +216,9 @@ export interface PendaftaranMasuk {
   id: string
   kode_pendaftaran: string
   jenis_pilihan: JenisPilihan
+  id_paket: string
+  kode_paket_snapshot: string      // huruf dan nama paket saat mendaftar
+  nama_paket_snapshot: string
   nama_lengkap: string
   atas_nama: string | null         // ringkasan: "nama1 (+3 lainnya)"
   daftar_pengqurban: { atas_nama: string; permintaan_kode?: string[] }[]

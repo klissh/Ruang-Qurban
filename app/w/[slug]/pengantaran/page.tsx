@@ -1,4 +1,5 @@
 import { dataOrThrow, getCachedActivePeriode, requirePageAccess } from '@/lib/access'
+import { bacaPaket } from '@/lib/daftar'
 import { fetchAllRows } from '@/lib/fetchAllRows'
 import { permintaanPeriode } from '@/lib/permintaanDb'
 import TanpaPeriode from '@/components/ui/TanpaPeriode'
@@ -20,7 +21,7 @@ interface JamaahRow {
   catatan_khusus: string | null
   permintaan?: PermintaanTampil[]
   id_hewan: string | null
-  hewan: { id: string; kode_resi: string; jenis_hewan: JenisHewan; status: string } | { id: string; kode_resi: string; jenis_hewan: JenisHewan; status: string }[] | null
+  hewan: { id: string; kode_resi: string; jenis_hewan: JenisHewan; id_paket: string; status: string } | null
 }
 
 export default async function PengantaranPage() {
@@ -31,13 +32,15 @@ export default async function PengantaranPage() {
 
   if (!periodeAktif) return <TanpaPeriode judul="Pengantaran" slug={workspace.slug} bisaBuat={isSuperAdmin} />
 
-  const [jamaahRes, kurirRes, permintaan] = await Promise.all([
+  const paketJanji = bacaPaket(access)
+  const [paket, jamaahRes, kurirRes, permintaan] = await Promise.all([
+    paketJanji,
     fetchAllRows((dari, sampai) => supabase
       .from('jamaah')
       .select(`
         id, nama_lengkap, atas_nama, no_hp, alamat_lengkap,
         kode_jamaah, status_antar, waktu_antar, diantar_oleh, keterangan_gagal, metode_ambil, catatan_khusus,
-        id_hewan, hewan!inner ( id, kode_resi, jenis_hewan, status )
+        id_hewan, hewan!inner ( id, kode_resi, jenis_hewan, id_paket, status )
       `)
       .eq('id_workspace', workspaceId)
       .eq('periode_id', periodeAktif.id)
@@ -51,11 +54,12 @@ export default async function PengantaranPage() {
       .select('id, nama, no_hp')
       .eq('id_workspace', workspaceId)
       .order('nama'),
-    permintaanPeriode(access, periodeAktif.id),
+    permintaanPeriode(access, periodeAktif.id, paketJanji),
   ])
 
   return (
     <PengantaranClient
+      paket={paket}
       jamaahList={((dataOrThrow(jamaahRes) as unknown as JamaahRow[]) ?? []).map((j) => ({ ...j, permintaan: permintaan.get(j.id) }))}
       kurirList={(dataOrThrow(kurirRes) as Kurir[]) ?? []}
       isSuperAdmin={isSuperAdmin}

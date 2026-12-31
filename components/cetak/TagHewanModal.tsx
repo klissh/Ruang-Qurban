@@ -4,15 +4,15 @@ import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Download, Printer } from 'lucide-react'
 import Modal from '@/components/ui/Modal'
-import { PilihJenis } from '@/components/ui/kontrol'
+import { PilihPaket } from '@/components/ui/kontrol'
 import { TOMBOL } from '@/components/ui/gaya'
 import { PESAN_POPUP_DIBLOKIR } from '@/lib/cetak'
-import { cocokJenis, type FilterJenis } from '@/lib/lapangan'
+import { cocokPaket } from '@/lib/lapangan'
 import { gambarQr, svgQr } from '@/lib/qr'
 import { escapeHtml } from '@/lib/utils'
-import type { Hewan } from '@/types'
+import type { Hewan, Paket } from '@/types'
 
-interface Props { data: { hewan: Hewan }[]; onClose: () => void; onBack?: () => void }
+interface Props { data: { hewan: Hewan }[]; paket: Paket[]; onClose: () => void; onBack?: () => void }
 
 // Satu blok per hewan: tag kalung di kiri, 2 × 2 tag pengikat di kanan. Tiga blok per lembar A4 potret (mm).
 const BAGIAN = ['KEPALA', 'KAKI', 'BUNTUT', 'KULIT/JEROAN']
@@ -67,12 +67,12 @@ function halamanHtml(hewan: Hewan[]): string {
   </style></head><body>${blok}</body></html>`
 }
 
-export default function TagHewanModal({ data, onClose, onBack }: Props) {
-  const [jenis, setJenis] = useState<FilterJenis>('SEMUA')
+export default function TagHewanModal({ data, paket, onClose, onBack }: Props) {
+  const [idPaket, setIdPaket] = useState('SEMUA')
   const [membuat, setMembuat] = useState(false)
   const semua = data.map((d) => d.hewan)
-  const hewan = semua.filter((h) => cocokJenis(h, jenis))
-  const pratinjau = useMemo(() => halamanHtml(data.map((d) => d.hewan).filter((h) => cocokJenis(h, jenis)).slice(0, PER_HALAMAN)), [data, jenis])
+  const hewan = semua.filter((h) => cocokPaket(h, idPaket))
+  const pratinjau = useMemo(() => halamanHtml(data.map((d) => d.hewan).filter((h) => cocokPaket(h, idPaket)).slice(0, PER_HALAMAN)), [data, idPaket])
 
   function cetak() {
     const win = window.open('', '_blank')
@@ -129,7 +129,7 @@ export default function TagHewanModal({ data, onClose, onBack }: Props) {
         <button type="button" onClick={unduh} disabled={membuat || !hewan.length} className={`${TOMBOL.sekunder} px-3`}><Download size={16} aria-hidden /> {membuat ? 'Membuat PDF...' : 'Unduh PDF'}</button>
         <button type="button" onClick={cetak} disabled={!hewan.length} className={TOMBOL.utama}><Printer size={16} aria-hidden /> Print</button>
       </>}>
-      <PilihJenis nilai={jenis} onPilih={setJenis} jumlah={(f) => semua.filter((h) => cocokJenis(h, f)).length} />
+      <PilihPaket sempit paket={paket} hewan={semua} nilai={idPaket} onPilih={setIdPaket} />
       <p className="my-3 text-sm text-muted">{hewan.length} hewan, {hewan.length * 5} tag, {Math.ceil(hewan.length / PER_HALAMAN)} lembar A4. Pratinjau lembar pertama:</p>
       <div className="overflow-x-auto rounded-xl border border-line bg-white p-2">
         <iframe title="Pratinjau tag hewan" sandbox="" srcDoc={pratinjau} className="block h-[1050px] w-[735px] border-0" />

@@ -1,4 +1,4 @@
-import type { AturanPermintaan, ItemPermintaan, JenisHewan, JenisPilihan, Permintaan, PermintaanTampil } from '@/types'
+import type { AturanPermintaan, ItemPermintaan, JenisHewan, Paket, Permintaan, PermintaanTampil } from '@/types'
 
 // Aturan permintaan bagian yang dipakai server maupun browser. Kuotanya sendiri dihitung database (migrasi 015).
 // Diuji: node --test lib/permintaan.test.mjs
@@ -7,7 +7,6 @@ import type { AturanPermintaan, ItemPermintaan, JenisHewan, JenisPilihan, Permin
 export const KODE_BAWAAN = ['kaki', 'buntut', 'kepala', 'iga', 'tanpa_tulang', 'sembelih_sendiri']
 export const MAKS_ITEM = 20
 
-export const jenisHewan = (j: JenisPilihan): JenisHewan => j === 'KAMBING' ? 'KAMBING' : 'SAPI'
 const cocok = (i: ItemPermintaan, jenis: JenisHewan) => i.berlaku_untuk === 'SEMUA' || i.berlaku_untuk === jenis
 
 /** Batas bagian berkuota per orang: null = bebas, 0 = bagian hewan tidak bisa diminta. Aktivitas tidak pernah dibatasi. */
@@ -57,23 +56,29 @@ export function pengajuanPerOrang(a: AturanPermintaan, jenis: JenisHewan, perOra
   }))
 }
 
-const sapiA = (kode: string | undefined) => !!kode?.startsWith('SAPI-A')
+/** Kode hewan, dan apakah paketnya ikut berbagi sisa bagian. */
+type InfoHewan = Map<string, { kode_resi: string; ikut_surplus: boolean }>
 
-/** Permintaan tiap jamaah siap tampil. `daftar` harus urut antrean; `kode` memetakan id hewan ke kodenya. */
-export function permintaanPerJamaah(daftar: Permintaan[], kode: Map<string, string>): Map<string, PermintaanTampil[]> {
+export function infoHewan(hewan: { id: string; kode_resi: string; id_paket: string }[], paket: Pick<Paket, 'id' | 'ikut_surplus'>[]): InfoHewan {
+  const berbagi = new Set(paket.filter((p) => p.ikut_surplus).map((p) => p.id))
+  return new Map(hewan.map((h) => [h.id, { kode_resi: h.kode_resi, ikut_surplus: berbagi.has(h.id_paket) }]))
+}
+
+/** Permintaan tiap jamaah siap tampil. `daftar` harus urut antrean. */
+export function permintaanPerJamaah(daftar: Permintaan[], hewan: InfoHewan): Map<string, PermintaanTampil[]> {
   const hasil = new Map<string, PermintaanTampil[]>()
   const urut = new Map<string, number>()
   for (const p of daftar) {
     let nomor: number | null = null
     if (p.status === 'CADANGAN') {
-      // Sapi A mengantre bersama untuk sisa stok; Sapi B dan kambing hanya menunggu di hewannya sendiri
-      const antrean = `${sapiA(kode.get(p.id_hewan)) ? '' : p.id_hewan}|${p.kode_item}`
+      // Sapi paket masjid mengantre bersama untuk sisa stok; hewan titipan dan kambing hanya menunggu di hewannya sendiri
+      const antrean = `${hewan.get(p.id_hewan)?.ikut_surplus ? '' : p.id_hewan}|${p.kode_item}`
       nomor = (urut.get(antrean) ?? 0) + 1
       urut.set(antrean, nomor)
     }
     const isi: PermintaanTampil = {
       id: p.id, kode_item: p.kode_item, label_item: p.label_item, status: p.status, nomor,
-      sumber: p.status === 'TERPENUHI_SURPLUS' ? kode.get(p.id_hewan_sumber ?? '') ?? 'sapi lain' : null,
+      sumber: p.status === 'TERPENUHI_SURPLUS' ? hewan.get(p.id_hewan_sumber ?? '')?.kode_resi ?? 'sapi lain' : null,
     }
     hasil.set(p.id_jamaah, [...(hasil.get(p.id_jamaah) ?? []), isi])
   }
@@ -96,31 +101,32 @@ export interface RingkasanItem {
 export interface BarisAntrean { id: string; label: string; nama: string; kode_jamaah: string | null; hewan: string; sumber: string | null; nomor: number | null }
 export interface RingkasanKuota { item: RingkasanItem[]; antrean: BarisAntrean[]; surplus: BarisAntrean[] }
 
-/** Kuota seluruh Sapi A di periode aktif. Rumus sisa stoknya sama dengan alokasi_cadangan_surplus(). */
-export function susunRingkasan({ katalog, hewan, jamaah, permintaan }: {
+/** Kuota seluruh sapi paket masjid di periode aktif. Rumus sisa stoknya sama dengan alokasi_cadangan_surplus(). */
+export function susunRingkasan({ katalog, paket, hewan, jamaah, permintaan }: {
   katalog: ItemPermintaan[]
-  hewan: { id: string; kode_resi: string; status: string }[]
+  paket: Pick<Paket, 'id' | 'ikut_surplus'>[]
+  hewan: { id: string; kode_resi: string; id_paket: string; status: string }[]
   jamaah: { id: string; id_hewan: string | null; nama_lengkap: string; kode_jamaah: string | null }[]
   permintaan: Permintaan[]
 }): RingkasanKuota {
-  const kode = new Map(hewan.map((h) => [h.id, h.kode_resi]))
-  const sapi = hewan.filter((h) => sapiA(h.kode_resi))
+  const info = infoHewan(hewan, paket)
+  const sapi = hewan.filter((h) => info.get(h.id)!.ikut_surplus)
   const orang = new Map(jamaah.map((j) => [j.id, j]))
   const isi = new Map<string, number>()
   for (const { id_hewan } of jamaah) if (id_hewan) isi.set(id_hewan, (isi.get(id_hewan) ?? 0) + 1)
-  const milikA = permintaan.filter((p) => sapiA(kode.get(p.id_hewan)))
-  const tampil = permintaanPerJamaah(permintaan, kode)
-  const baris = (status: Permintaan['status']) => milikA.filter((p) => p.status === status).map((p): BarisAntrean => {
+  const milik = permintaan.filter((p) => info.get(p.id_hewan)?.ikut_surplus)
+  const tampil = permintaanPerJamaah(permintaan, info)
+  const baris = (status: Permintaan['status']) => milik.filter((p) => p.status === status).map((p): BarisAntrean => {
     const t = tampil.get(p.id_jamaah)?.find((x) => x.id === p.id)
     const j = orang.get(p.id_jamaah)
     return {
       id: p.id, label: p.label_item, nama: j?.nama_lengkap ?? '-', kode_jamaah: j?.kode_jamaah ?? null,
-      hewan: kode.get(p.id_hewan) ?? '-', sumber: t?.sumber ?? null, nomor: t?.nomor ?? null,
+      hewan: info.get(p.id_hewan)?.kode_resi ?? '-', sumber: t?.sumber ?? null, nomor: t?.nomor ?? null,
     }
   })
   return {
     item: katalog.filter((i) => i.punya_kuota && i.berlaku_untuk !== 'KAMBING').map((i) => {
-      const ini = milikA.filter((p) => p.kode_item === i.kode)
+      const ini = milik.filter((p) => p.kode_item === i.kode)
       const kuota = i.kuota_per_hewan ?? 0
       const sisa = sapi.filter((h) => h.status !== 'SELESAI').map((h) => ({
         penuh: (isi.get(h.id) ?? 0) >= 7,

@@ -4,8 +4,9 @@ import { useId } from 'react'
 import { ChevronLeft, ChevronRight, ScanLine, Search, X } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Nada } from '@/lib/statusLabels'
-import type { FilterJenis } from '@/lib/lapangan'
+import { labelPaket, paketTampil } from '@/lib/paket'
 import { bacaRupiah, MAX_RUPIAH, PESAN_MAKS_RUPIAH } from '@/lib/pendaftaran'
+import type { Paket } from '@/types'
 import ModalPortal from './ModalPortal'
 import { INPUT, LABEL, TOMBOL, TOMBOL_IKON } from './gaya'
 
@@ -100,31 +101,25 @@ export function KotakCari({ label, nilai, onUbah }: { label: string; nilai: stri
   )
 }
 
-const JENIS: [FilterJenis, string][] = [['SEMUA', 'Semua'], ['SAPI-A', 'Sapi A'], ['SAPI-B', 'Sapi B'], ['KAMBING', 'Kambing']]
-
-export function PilihJenis({ nilai, onPilih, jumlah }: {
-  nilai: FilterJenis; onPilih: (f: FilterJenis) => void; jumlah: (f: FilterJenis) => number
+/** Filter paket: Semua, lalu tiap paket yang ditawarkan atau sudah punya hewan di daftar ini. `nilai` = 'SEMUA' atau id paket. */
+export function PilihPaket({ paket, hewan, nilai, onPilih, sempit }: {
+  paket: Paket[]; hewan: { id_paket: string }[]; nilai: string; onPilih: (f: string) => void; sempit?: boolean
 }) {
-  return (
-    <div role="group" aria-label="Jenis hewan" className="grid grid-cols-4 rounded-xl border border-line-strong bg-surface p-0.5 lg:w-96 lg:flex-shrink-0">
-      {JENIS.map(([key, label]) => (
-        <button key={key} type="button" aria-pressed={nilai === key} onClick={() => onPilih(key)}
-          className={`min-h-11 cursor-pointer whitespace-nowrap rounded-[10px] text-xs font-semibold sm:text-sm ${nilai === key ? 'bg-primary-soft text-primary-text' : 'text-body hover:bg-surface-2'}`}>
-          {label} <span className="font-bold">{jumlah(key)}</span>
-        </button>
-      ))}
-    </div>
-  )
+  return <BarisChip label="Paket hewan" nilai={nilai} onPilih={onPilih} sempit={sempit} pilihan={[
+    { key: 'SEMUA', label: 'Semua', jumlah: hewan.length },
+    ...paketTampil(paket, hewan).map((p) => ({ key: p.id, label: labelPaket(p), jumlah: hewan.filter((h) => h.id_paket === p.id).length })),
+  ]} />
 }
 
-export function BarisChip<T extends string>({ label, pilihan, nilai, onPilih }: {
-  label: string; nilai: T; onPilih: (v: T) => void
+/** `sempit` = di dalam modal: tidak melebar sampai tepi layar. */
+export function BarisChip<T extends string>({ label, pilihan, nilai, onPilih, sempit }: {
+  label: string; nilai: T; onPilih: (v: T) => void; sempit?: boolean
   pilihan: { key: T; label: string; jumlah?: number; nada?: Nada }[]
 }) {
   return (
     // HP: digeser ke samping sampai tepi layar. Layar lebar: turun baris, jadi tidak ada yang terpotong.
     <div role="group" aria-label={label}
-      className="-mx-4 flex gap-2 overflow-x-auto scroll-smooth whitespace-nowrap px-4 py-1 [scrollbar-width:none] sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:px-0">
+      className={`flex gap-2 overflow-x-auto scroll-smooth whitespace-nowrap py-1 [scrollbar-width:none] ${sempit ? 'px-0.5' : '-mx-4 px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:px-0'}`}>
       {pilihan.map(({ key, label: teks, jumlah, nada }) => {
         const aktif = nilai === key
         return (

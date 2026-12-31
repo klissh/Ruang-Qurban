@@ -3,51 +3,54 @@
 import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useRouter } from 'next/navigation'
-import { Check, Copy, Loader2, Plus, Trash2, TriangleAlert } from 'lucide-react'
+import { Check, Copy, Loader2, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { toast } from 'sonner'
-import { AreaTeks, Isian, IsianRupiah, PilihSatu, salin } from '@/components/ui/kontrol'
+import Modal from '@/components/ui/Modal'
+import { AreaTeks, Isian, salin } from '@/components/ui/kontrol'
 import { KARTU, TOMBOL } from '@/components/ui/gaya'
 import { pesanError } from '@/lib/errors'
-import { MAX_RUPIAH } from '@/lib/pendaftaran'
-import type { KontakPanitia, PengaturanDaftar } from '@/types'
+import { labelPaket, MAKS_PAKET, POLA_PAKET } from '@/lib/paket'
+import { rupiah } from '@/lib/pendaftaran'
+import type { KontakPanitia, Paket, PengaturanDaftar } from '@/types'
+import ModalPaket from './ModalPaket'
 
-const PAKET = [
-  { kolom: 'sapi_a_aktif', label: 'Sapi A (patungan)' }, { kolom: 'sapi_b_aktif', label: 'Sapi B (penitipan)' }, { kolom: 'kambing_aktif', label: 'Kambing' },
-] as const
-const TEKS = ['nama_bank', 'kode_bank', 'no_rekening', 'atas_nama_rekening', 'info_rekening', 'info_pelaksanaan', 'info_porsi', 'porsi_sapi', 'porsi_kambing', 'catatan_pendaftaran'] as const
+const TEKS = ['nama_bank', 'kode_bank', 'no_rekening', 'atas_nama_rekening', 'info_rekening', 'info_pelaksanaan', 'info_porsi', 'catatan_pendaftaran'] as const
 const PERINGATAN = 'Minimal 1 paket harus aktif agar jamaah bisa mendaftar'
 const SUBJUDUL = 'text-sm font-bold text-heading'
 
-type KolomSaklar = 'pendaftaran_dibuka' | (typeof PAKET)[number]['kolom']
-
 /** Isian yang ikut tombol Simpan. Saklar tidak termasuk karena tersimpan sendiri. */
 const isiForm = (p: PengaturanDaftar) => ({
-  kambing_is_penitipan: p.kambing_is_penitipan,
-  harga_sapi_a: p.harga_sapi_a, harga_sapi_b: p.harga_sapi_b, harga_kambing: p.harga_kambing,
   ...Object.fromEntries(TEKS.map((k) => [k, p[k] ?? ''])),
   cp_panitia: p.cp_panitia.filter((k) => k.nama.trim() || k.no_hp.trim()),
 })
 
-/** Buka atau tutup formulir publik, dan atur harga serta rekening yang tampil di sana. */
-export default function PendaftaranOnline({ slug, awal, onKotor }: { slug: string; awal: PengaturanDaftar; onKotor: (kotor: boolean) => void }) {
+/** Buka atau tutup formulir publik, dan atur paket serta rekening yang tampil di sana. */
+export default function PendaftaranOnline({ slug, awal, paketAwal, paketTerpakai, onKotor }: {
+  slug: string; awal: PengaturanDaftar; paketAwal: Paket[]; paketTerpakai: string[]; onKotor: (kotor: boolean) => void
+}) {
   const router = useRouter()
   const [tersimpan, setTersimpan] = useState(awal)
   const [form, setForm] = useState(awal)
   const [menyimpan, setMenyimpan] = useState(false)
-  const [saklarProses, setSaklarProses] = useState<KolomSaklar | null>(null)
+  const [saklarProses, setSaklarProses] = useState<string | null>(null) // 'pendaftaran' atau id paket
+  const [paket, setPaket] = useState(paketAwal)
+  const [paketLama, setPaketLama] = useState(paketAwal)
+  if (paketLama !== paketAwal) { setPaketLama(paketAwal); setPaket(paketAwal) } // hasil router.refresh()
+  const [modal, setModal] = useState<{ jenis: 'isi'; paket: Paket | null } | { jenis: 'hapus'; paket: Paket } | null>(null)
+  const [menghapus, setMenghapus] = useState(false)
+  const [paketKotor, setPaketKotor] = useState(false)
   const [tersalin, setTersalin] = useState(false)
   const dibuka = tersimpan.pendaftaran_dibuka
-  const paketAktif = PAKET.filter(({ kolom }) => tersimpan[kolom]).length
+  const paketAktif = paket.filter((p) => p.aktif).length
   const belumDisimpan = JSON.stringify(isiForm(form)) !== JSON.stringify(isiForm(tersimpan))
-  const hargaLewat = [form.harga_sapi_a, form.harga_sapi_b, form.harga_kambing].some((n) => (n ?? 0) > MAX_RUPIAH)
-  useEffect(() => { onKotor(belumDisimpan); return () => onKotor(false) }, [belumDisimpan, onKotor])
+  useEffect(() => { onKotor(belumDisimpan || paketKotor); return () => onKotor(false) }, [belumDisimpan, paketKotor, onKotor])
   const ubah = (isi: Partial<PengaturanDaftar>) => setForm((p) => ({ ...p, ...isi }))
   const teks = (kolom: (typeof TEKS)[number]) => ({
     value: form[kolom] ?? '', onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => ubah({ [kolom]: e.target.value }),
   })
 
-  async function kirim(isi: Partial<PengaturanDaftar>, pesan: string) {
-    const res = await fetch('/api/workspace', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(isi) })
+  async function kirim(alamat: string, isi: object, pesan: string) {
+    const res = await fetch(alamat, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(isi) })
     const data = await res.json()
     if (!res.ok) throw new Error(data.error)
     toast.success(pesan)
@@ -58,7 +61,7 @@ export default function PendaftaranOnline({ slug, awal, onKotor }: { slug: strin
     const isi = isiForm(form)
     setMenyimpan(true)
     try {
-      await kirim(isi, 'Pengaturan pendaftaran disimpan')
+      await kirim('/api/workspace', isi, 'Pengaturan pendaftaran disimpan')
       setTersimpan((p) => ({ ...p, ...isi }))
     } catch (e) { toast.error(pesanError(e, 'Gagal menyimpan pengaturan')) }
     finally { setMenyimpan(false) }
@@ -66,21 +69,38 @@ export default function PendaftaranOnline({ slug, awal, onKotor }: { slug: strin
 
   // Saklar bergeser lebih dulu, lalu dikembalikan bila server menolak. Semua saklar terkunci selama proses,
   // supaya dua ketukan cepat tidak mematikan dua paket terakhir sekaligus.
-  async function geser(tombol: HTMLButtonElement, kolom: KolomSaklar, pesan: string) {
-    const baru = !tersimpan[kolom]
-    if (kolom === 'pendaftaran_dibuka' ? baru && paketAktif === 0 : dibuka && !baru && paketAktif === 1) { toast.error(`${PERINGATAN}.`); return }
-    setTersimpan((p) => ({ ...p, [kolom]: baru }))
-    setSaklarProses(kolom)
+  async function geser(tombol: HTMLButtonElement, p?: Paket) {
+    const baru = !(p ? p.aktif : dibuka)
+    if (p ? dibuka && !baru && paketAktif === 1 : baru && paketAktif === 0) { toast.error(`${PERINGATAN}.`); return }
+    const pasang = (nilai: boolean) => p
+      ? setPaket((l) => l.map((x) => x.id === p.id ? { ...x, aktif: nilai } : x))
+      : setTersimpan((l) => ({ ...l, pendaftaran_dibuka: nilai }))
+    pasang(baru)
+    setSaklarProses(p?.id ?? 'pendaftaran')
     try {
-      await kirim({ [kolom]: baru }, pesan)
+      if (p) await kirim('/api/paket', { id: p.id, aktif: baru }, `Paket ${labelPaket(p)} ${baru ? 'diaktifkan' : 'dimatikan'}`)
+      else await kirim('/api/workspace', { pendaftaran_dibuka: baru }, `Pendaftaran online ${baru ? 'dibuka' : 'ditutup'}`)
     } catch (e) {
-      setTersimpan((p) => ({ ...p, [kolom]: !baru }))
+      pasang(!baru)
       toast.error(`Perubahan dibatalkan. ${pesanError(e, 'Gagal menyimpan pengaturan')}`)
     } finally {
       flushSync(() => setSaklarProses(null))
       // Tombol yang terkunci kehilangan fokus; kembalikan untuk pengguna keyboard
       if (document.activeElement === document.body) tombol.focus({ preventScroll: true })
     }
+  }
+
+  async function hapus(p: Paket) {
+    setMenghapus(true)
+    try {
+      const res = await fetch(`/api/paket?id=${p.id}`, { method: 'DELETE' })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error)
+      setPaket((l) => l.filter((x) => x.id !== p.id))
+      setModal(null)
+      toast.success(`Paket ${labelPaket(p)} dihapus`)
+    } catch (e) { toast.error(pesanError(e, 'Gagal menghapus paket')) }
+    finally { setMenghapus(false); router.refresh() }
   }
 
   async function salinLink() {
@@ -105,19 +125,38 @@ export default function PendaftaranOnline({ slug, awal, onKotor }: { slug: strin
       </div>
 
       <div className="mt-4">
-        <Saklar utama label="Buka Pendaftaran Online" aktif={dibuka} teks={['Dibuka', 'Ditutup']} terkunci={saklarProses !== null} proses={saklarProses === 'pendaftaran_dibuka'}
-          onUbah={(b) => geser(b, 'pendaftaran_dibuka', dibuka ? 'Pendaftaran online ditutup' : 'Pendaftaran online dibuka')} />
+        <Saklar utama label="Buka Pendaftaran Online" aktif={dibuka} teks={['Dibuka', 'Ditutup']} terkunci={saklarProses !== null} proses={saklarProses === 'pendaftaran'} onUbah={(b) => geser(b)} />
       </div>
       <div role="group" aria-labelledby="judul-paket" className="ml-3 mt-2 border-l-2 border-line pl-3 sm:ml-4 sm:pl-4">
         <h3 id="judul-paket" className="py-2 text-sm font-semibold text-body">Paket yang ditawarkan saat pendaftaran dibuka</h3>
-        {/* Teks di dalam panel redup memakai warna paling tegas, supaya tetap di atas 4,5:1 setelah diredupkan */}
-        <div className={`space-y-2 transition-opacity duration-150 motion-reduce:transition-none ${dibuka ? '' : 'opacity-65'}`}>
-          {PAKET.map(({ kolom, label }) => (
-            <Saklar key={kolom} label={`Paket ${label}`} aktif={tersimpan[kolom]} teks={[dibuka ? 'Aktif' : 'Disiapkan', 'Mati']} netral={!dibuka}
-              terkunci={saklarProses !== null} proses={saklarProses === kolom}
-              onUbah={(b) => geser(b, kolom, `Paket ${label} ${tersimpan[kolom] ? 'dimatikan' : 'diaktifkan'}`)} />
+        <ul className="grid gap-2 lg:grid-cols-2">
+          {paket.map((p) => (
+            <li key={p.id} className="flex flex-col rounded-xl border border-line-strong bg-surface p-2">
+              <Saklar label={<span className="min-w-0 break-words py-1.5">
+                <span className="mr-1.5 whitespace-nowrap text-xs font-bold text-primary-text">Tipe {p.kode_huruf}</span>
+                {p.is_default && <span className="whitespace-nowrap rounded-md border border-line-strong px-1.5 text-[11px] font-semibold text-muted">Bawaan</span>}
+                <span className="block text-heading">{p.nama}</span>
+              </span>} aktif={p.aktif} teks={[dibuka ? 'Aktif' : 'Disiapkan', 'Mati']} netral={!dibuka}
+                terkunci={saklarProses !== null} proses={saklarProses === p.id} onUbah={(b) => geser(b, p)} />
+              <div className="flex-1 px-1.5 pt-2 text-xs text-muted">
+                <p className="break-words">{p.deskripsi ?? POLA_PAKET[p.pola_paket].label}</p>
+                <p className="mt-0.5 text-sm font-bold text-heading">{p.harga ? rupiah(p.harga) : 'Gratis'} <span className="text-xs font-normal text-muted">per {p.model_harga === 'PER_ORANG' ? 'orang' : 'ekor'}</span></p>
+                {p.porsi && <p className="mt-0.5 break-words">Jatah: {p.porsi}</p>}
+                {p.aktif && p.harga === 0 && <p className="mt-0.5 font-semibold text-(--proses)">Harga masih Rp0, jamaah akan melihat &quot;Gratis&quot;.</p>}
+                {!p.is_default && paketTerpakai.includes(p.id) && <p className="mt-0.5">Sudah dipakai di data aktif — matikan saklar jika tidak ditawarkan lagi</p>}
+              </div>
+              <div className="mt-2 flex gap-2">
+                <button type="button" onClick={() => setModal({ jenis: 'isi', paket: p })} className={`${TOMBOL.sekunder} flex-1 px-3`}><Pencil size={16} aria-hidden /> Ubah<span className="sr-only"> paket {labelPaket(p)}</span></button>
+                {!p.is_default && !paketTerpakai.includes(p.id) && (
+                  <button type="button" onClick={() => setModal({ jenis: 'hapus', paket: p })} className={`${TOMBOL.bahayaLembut} px-3`}><Trash2 size={16} aria-hidden /> Hapus Paket<span className="sr-only"> {labelPaket(p)}</span></button>
+                )}
+              </div>
+            </li>
           ))}
-        </div>
+        </ul>
+        {paket.length < MAKS_PAKET
+          ? <button type="button" onClick={() => setModal({ jenis: 'isi', paket: null })} className={`${TOMBOL.sekunder} mt-2 w-full border-dashed`}><Plus size={16} aria-hidden /> Tambah Paket Baru</button>
+          : <p className="mt-2 text-xs text-muted">Sudah {MAKS_PAKET} paket, jumlah terbanyak untuk satu masjid.</p>}
         {!dibuka && <p className="mt-2 text-xs text-muted">Konfigurasi paket tersimpan — tidak tampil ke jamaah selama pendaftaran ditutup.</p>}
       </div>
       {paketAktif === 0 && (
@@ -125,31 +164,9 @@ export default function PendaftaranOnline({ slug, awal, onKotor }: { slug: strin
           <TriangleAlert size={18} aria-hidden className="mt-px flex-shrink-0" /> {PERINGATAN}
         </p>
       )}
-      <p className="mt-4 border-t border-line pt-4 text-xs text-muted">Saklar di atas langsung tersimpan. Isian di bawah baru berlaku setelah Anda menekan Simpan.</p>
+      <p className="mt-4 border-t border-line pt-4 text-xs text-muted">Saklar dan paket di atas langsung tersimpan. Isian di bawah baru berlaku setelah Anda menekan Simpan.</p>
 
       <form className="mt-4 space-y-5" onSubmit={(e) => { e.preventDefault(); simpan() }}>
-        <div className="space-y-3">
-          <h3 className={SUBJUDUL}>Biaya</h3>
-          <PilihSatu label="Label Kambing" nilai={form.kambing_is_penitipan ? 'titip' : 'paket'} onPilih={(v) => ubah({ kambing_is_penitipan: v === 'titip' })}
-            pilihan={[{ key: 'titip', label: 'Penitipan Kambing' }, { key: 'paket', label: 'Paket Masjid' }]} />
-          <div className={`grid gap-3 sm:grid-cols-3 ${hargaLewat ? '' : 'items-end'}`}>
-            <IsianRupiah label="Sapi A: harga per 1/7 (per orang)" nilai={form.harga_sapi_a} onUbah={(n) => ubah({ harga_sapi_a: n })} />
-            <IsianRupiah label="Sapi B: biaya pemotongan per ekor" nilai={form.harga_sapi_b} onUbah={(n) => ubah({ harga_sapi_b: n })} />
-            <IsianRupiah label={form.kambing_is_penitipan ? 'Kambing: biaya pemotongan per ekor' : 'Kambing: harga per ekor'} nilai={form.harga_kambing} onUbah={(n) => ubah({ harga_kambing: n })} />
-          </div>
-          <p className="text-xs text-muted">Dalam rupiah. Isi 0 bila gratis; kosong tampil sebagai &quot;tanya panitia&quot;. Biaya Sapi B berlaku untuk satu ekor, berapa pun jumlah namanya.</p>
-        </div>
-
-        <div className="space-y-3">
-          <h3 className={SUBJUDUL}>Hak / Porsi Daging per Pengqurban (opsional)</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Isian label="Porsi Sapi (per 1/7 orang)" maxLength={200} placeholder="Mis. 2 kg daging + 5 kantong" {...teks('porsi_sapi')}
-              petunjuk={!form.porsi_sapi?.trim() && form.info_porsi?.trim() ? 'Selama kosong, yang tampil adalah Info Porsi di bagian Ketentuan.' : undefined} />
-            <Isian label="Porsi Kambing (per 1 ekor)" maxLength={200} placeholder="Mis. 1/3 bagian daging" {...teks('porsi_kambing')} />
-          </div>
-          <p className="text-xs text-muted">Tampil langsung pada kartu pilihan paket dan tanda terima jamaah. Kosongkan bila tidak dicantumkan.</p>
-        </div>
-
         <div className="space-y-3">
           <h3 className={SUBJUDUL}>Rekening</h3>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -164,7 +181,7 @@ export default function PendaftaranOnline({ slug, awal, onKotor }: { slug: strin
         <div className="space-y-3">
           <h3 className={SUBJUDUL}>Ketentuan</h3>
           <AreaTeks label="Info Pelaksanaan" rows={3} maxLength={2000} placeholder="Tanggal, jam, dan lokasi penyembelihan" {...teks('info_pelaksanaan')} />
-          <AreaTeks label="Info Porsi" rows={3} maxLength={2000} placeholder="Bagian daging untuk pengqurban dan prioritas pembagian" {...teks('info_porsi')} />
+          <AreaTeks label="Info Porsi" rows={3} maxLength={2000} petunjuk="Juga tampil sebagai jatah pada paket sapi yang Jatah Daging-nya kosong." placeholder="Bagian daging untuk pengqurban dan prioritas pembagian" {...teks('info_porsi')} />
           <AreaTeks label="Catatan untuk Pendaftar (opsional)" rows={3} maxLength={2000} placeholder="Batas pelunasan dan ketentuan lain" {...teks('catatan_pendaftaran')} />
         </div>
 
@@ -192,15 +209,32 @@ export default function PendaftaranOnline({ slug, awal, onKotor }: { slug: strin
         <div className={`flex flex-col gap-2 sm:flex-row-reverse sm:items-center sm:justify-end sm:gap-3 ${belumDisimpan
           ? 'sticky bottom-[calc(var(--nav-bawah)+0.5rem)] z-10 rounded-xl border border-(--proses-line) bg-surface p-2.5 shadow-(--shadow-modal) lg:bottom-3' : ''}`}>
           <p role="status" className="text-sm font-semibold text-(--proses) empty:hidden">{belumDisimpan && 'Perubahan belum disimpan'}</p>
-          <button type="submit" disabled={menyimpan || hargaLewat} className={`${TOMBOL.utama} w-full sm:w-auto`}>{menyimpan ? 'Menyimpan...' : 'Simpan Pengaturan Pendaftaran'}</button>
+          <button type="submit" disabled={menyimpan} className={`${TOMBOL.utama} w-full sm:w-auto`}>{menyimpan ? 'Menyimpan...' : 'Simpan Pengaturan Pendaftaran'}</button>
         </div>
       </form>
+
+      {modal?.jenis === 'isi' && (
+        <ModalPaket awal={modal.paket} paket={paket} onKotor={setPaketKotor} onClose={() => setModal(null)} onSimpan={(p) => {
+          setPaket((l) => l.some((x) => x.id === p.id) ? l.map((x) => x.id === p.id ? p : x) : [...l, p].sort((a, b) => a.kode_huruf.localeCompare(b.kode_huruf)))
+          setModal(null)
+          router.refresh()
+        }} />
+      )}
+      {modal?.jenis === 'hapus' && (
+        <Modal judul="Hapus Paket Ini?" onClose={() => setModal(null)}
+          kaki={<>
+            <button type="button" onClick={() => setModal(null)} className={TOMBOL.sekunder}>Batal</button>
+            <button type="button" onClick={() => hapus(modal.paket)} disabled={menghapus} className={TOMBOL.bahaya}>{menghapus ? 'Menghapus...' : 'Ya, Hapus'}</button>
+          </>}>
+          <p className="break-words text-sm">Paket <strong>Tipe {modal.paket.kode_huruf}, {modal.paket.nama}</strong> dihapus dari pilihan. Belum ada hewan atau pendaftaran yang memakainya.</p>
+        </Modal>
+      )}
     </section>
   )
 }
 
 export function Saklar({ label, aktif, teks, utama, netral, terkunci, proses, onUbah }: {
-  label: string; aktif: boolean; teks: [string, string]; utama?: boolean; netral?: boolean; terkunci: boolean; proses: boolean; onUbah: (tombol: HTMLButtonElement) => void
+  label: React.ReactNode; aktif: boolean; teks: [string, string]; utama?: boolean; netral?: boolean; terkunci: boolean; proses: boolean; onUbah: (tombol: HTMLButtonElement) => void
 }) {
   return (
     <button type="button" role="switch" aria-checked={aktif} aria-busy={proses} disabled={terkunci} onClick={(e) => onUbah(e.currentTarget)}

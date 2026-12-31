@@ -1,8 +1,11 @@
 import Link from 'next/link'
 import { ArrowRight, ChevronDown } from 'lucide-react'
 import { dataOrThrow, getCachedActivePeriode, requirePageAccess } from '@/lib/access'
+import { bacaPaket } from '@/lib/daftar'
 import { fetchAllRows } from '@/lib/fetchAllRows'
 import { FASE_SEMBELIH, persen, sudahDisembelih } from '@/lib/lapangan'
+import { paketTampil } from '@/lib/paket'
+import { rupiah } from '@/lib/pendaftaran'
 import { STATUS_ANTAR_CONFIG, STATUS_CONFIG } from '@/lib/statusLabels'
 import { JUDUL, KARTU } from '@/components/ui/gaya'
 import TanpaPeriode from '@/components/ui/TanpaPeriode'
@@ -30,12 +33,15 @@ function KartuProgres({ judul, bagian, total, satuan }: { judul: string; bagian:
 }
 
 export default async function AnalitikPage() {
-  const { supabase, workspaceId: wid, workspace, isSuperAdmin, permissions } = await requirePageAccess('analitik')
+  const access = await requirePageAccess('analitik')
+  const { supabase, workspaceId: wid, workspace, isSuperAdmin, permissions } = access
 
   const periode = dataOrThrow(await getCachedActivePeriode(wid))
   if (!periode) return <TanpaPeriode judul="Ringkasan" slug={workspace.slug} bisaBuat={isSuperAdmin} />
 
-  const [hewanRes, jamaahRes, antarRes] = await Promise.all([
+  const [semuaPaket, perPaketRes, hewanRes, jamaahRes, antarRes] = await Promise.all([
+    bacaPaket(access),
+    supabase.rpc('ringkasan_paket', { p_periode_id: periode.id }),
     fetchAllRows((dari, sampai) => supabase
       .from('hewan')
       .select('jenis_hewan, status')
@@ -70,6 +76,15 @@ export default async function AnalitikPage() {
   const jumlahStatus = (s: StatusHewan) => hewan.filter((h) => h.status === s).length
   const jumlahAntar = (s: StatusAntar) => antar.filter((j) => j.status_antar === s).length
 
+  const perPaket = (dataOrThrow(perPaketRes) ?? []) as { id_paket: string; hewan: number; jamaah: number; tagihan: number; terbayar: number }[]
+  const baris = paketTampil(semuaPaket, perPaket).map((p) => ({
+    ...p, ...(perPaket.find((r) => r.id_paket === p.id) ?? { hewan: 0, jamaah: 0, tagihan: 0, terbayar: 0 }),
+  }))
+  const kelompok = [
+    { judul: 'Paket Masjid (Beli)', isi: baris.filter((b) => !b.butuh_kedatangan) },
+    { judul: 'Penitipan Sendiri', isi: baris.filter((b) => b.butuh_kedatangan) },
+  ].filter((k) => k.isi.length)
+
   const angka = [
     { label: 'Total Hewan', nilai: hewan.length },
     { label: 'Sapi', nilai: sapi },
@@ -102,6 +117,29 @@ export default async function AnalitikPage() {
           </div>
         ))}
       </dl>
+
+      <section aria-labelledby="judul-per-paket" className={`${KARTU} p-4`}>
+        <h2 id="judul-per-paket" className="text-sm font-bold text-heading">Hewan &amp; Kas per Paket</h2>
+        <div className="mt-3 grid items-start gap-x-6 gap-y-4 lg:grid-cols-2">
+          {kelompok.map(({ judul, isi }) => (
+            <div key={judul} role="group" aria-label={judul}>
+              <h3 className="flex flex-wrap justify-between gap-x-3 border-b border-line pb-1.5 text-sm font-semibold text-body">
+                {judul} <span>{isi.reduce((n, b) => n + b.hewan, 0)} ekor · {rupiah(isi.reduce((n, b) => n + b.terbayar, 0))}</span>
+              </h3>
+              <ul className="divide-y divide-line">
+                {isi.map((b) => (
+                  <li key={b.id} className="flex items-start justify-between gap-3 py-2 text-sm">
+                    <span className="min-w-0 break-words"><strong className="text-heading">Tipe {b.kode_huruf}</strong> <span className="text-body">{b.nama}</span>
+                      <span className="block text-xs text-muted">{b.hewan} ekor, {b.jamaah} jamaah</span></span>
+                    <span className="flex-shrink-0 text-right font-bold text-heading">{rupiah(b.terbayar)}
+                      <span className="block text-xs font-normal text-muted">dari {rupiah(b.tagihan)}</span></span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </section>
 
       <div className="grid items-start gap-3 lg:grid-cols-2">
         <section aria-labelledby="judul-pipeline" className={KARTU}>

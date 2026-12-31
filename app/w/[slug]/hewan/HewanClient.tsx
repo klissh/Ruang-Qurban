@@ -9,9 +9,10 @@ import {
 } from 'lucide-react'
 import { STATUS_ORDER } from '@/types'
 import { METODE_AMBIL, STATUS_CONFIG } from '@/lib/statusLabels'
-import type { AturanPermintaan, Bayar, ItemPermintaan, PermintaanTampil, StatusHewan, JenisHewan, Hewan as HewanDasar, Jamaah as JamaahDasar, JamaahFormData, MetodeAmbil, Penerimaan, Role } from '@/types'
-import { generateKodeResi, getMaxJamaah } from '@/lib/utils'
-import { bisaTerimaJamaah, cocokJenis, cocokPenerimaan, kelompokHewan, nomorJamaah, type FilterJenis, type FilterPenerimaan } from '@/lib/lapangan'
+import type { AturanPermintaan, Bayar, ItemPermintaan, PermintaanTampil, StatusHewan, Paket, Hewan as HewanDasar, Jamaah as JamaahDasar, JamaahFormData, MetodeAmbil, Penerimaan, Role } from '@/types'
+import { awalanKode, getMaxJamaah } from '@/lib/utils'
+import { bisaTerimaJamaah, cocokPaket, cocokPenerimaan, nomorJamaah, type FilterPenerimaan } from '@/lib/lapangan'
+import { labelPaket } from '@/lib/paket'
 import { MAX_RUPIAH, rupiah } from '@/lib/pendaftaran'
 import { hitungBayar } from '@/lib/rekap'
 import { chipPanitia } from '@/lib/permintaan'
@@ -20,7 +21,7 @@ import { useWorkspace } from '@/context/WorkspaceContext'
 import Modal from '@/components/ui/Modal'
 import Strip from '@/components/ui/Strip'
 import { CustomSelect } from '@/components/ui/CustomSelect'
-import { AreaTeks, Isian, KotakCari, Paginasi, PilihJenis, salin } from '@/components/ui/kontrol'
+import { AreaTeks, Isian, KotakCari, Paginasi, PilihPaket, salin } from '@/components/ui/kontrol'
 import { JUDUL, KARTU, LABEL, LENCANA, TOMBOL, TOMBOL_IKON } from '@/components/ui/gaya'
 import CetakPickerModal from '@/components/cetak/CetakPickerModal'
 import LencanaPermintaan from '@/components/permintaan/LencanaPermintaan'
@@ -45,11 +46,6 @@ const PILIHAN_STATUS = [
   { value: 'SEMUA', label: 'Semua Status' },
   ...STATUS_ORDER.map((s) => ({ value: s, label: STATUS_CONFIG[s].labelShort })),
 ]
-const PILIHAN_KELOMPOK = [
-  { jenis: 'SAPI', tipe: 'A', label: 'Sapi Tipe A', sub: 'SAPI-A01, A02, ...' },
-  { jenis: 'SAPI', tipe: 'B', label: 'Sapi Tipe B', sub: 'SAPI-B01, B02, ...' },
-  { jenis: 'KAMBING', tipe: 'A', label: 'Kambing', sub: 'KMB-001, ...' },
-] as const
 
 type ModalType =
   | 'tambah' | 'editJamaah' | 'hapusJamaah' | 'hapusHewan' | 'pindahJamaah' | 'tambahKeHewan' | 'tukarKambing'
@@ -106,19 +102,19 @@ function PilihHewan({ daftar, nilai, onPilih, info, kosong }: {
 }
 
 interface Props {
+  paket: Paket[]
   hewanList: Hewan[]
   jamaahList: Jamaah[]
   permintaan: Record<string, PermintaanTampil[]>
   kodePendaftar: Record<string, string> // id jamaah ke kode di Tanda Terimanya, hanya untuk pencarian
   jumlahCadangan: number
   aturan: AturanPermintaan
-  workspaceId: string
   namaWorkspace: string
   periode: { tahun: number }
   userRole: Role
 }
 
-export default function HewanClient({ hewanList, jamaahList, permintaan, kodePendaftar, jumlahCadangan, aturan, workspaceId, namaWorkspace, periode, userRole }: Props) {
+export default function HewanClient({ paket, hewanList, jamaahList, permintaan, kodePendaftar, jumlahCadangan, aturan, namaWorkspace, periode, userRole }: Props) {
   const router = useRouter()
   const { permissions } = useWorkspace()
   const bisaUbah = permissions.data_hewan === 'full'
@@ -126,7 +122,7 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
   const [jamaah, setJamaah] = useState<Jamaah[]>(jamaahList)
   const [modal, setModal] = useState<ModalType>(null)
   const [search, setSearch] = useState('')
-  const [filterTipe, setFilterTipe] = useState<FilterJenis>('SEMUA')
+  const [filterTipe, setFilterTipe] = useState('SEMUA')
   const [filterStatus, setFilterStatus] = useState<'SEMUA' | StatusHewan>('SEMUA')
   const [filterTiba, setFilterTiba] = useState<FilterPenerimaan>('SEMUA')
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -150,10 +146,11 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
   }
 
   // ── State form Tambah ──
-  const [jenisHewan, setJenisHewan] = useState<JenisHewan>('SAPI')
-  const [sapiTipe, setSapiTipe] = useState<'A' | 'B'>('A')
+  const ditawarkan = paket.filter((p) => p.aktif)
+  const [idPaketBaru, setIdPaketBaru] = useState<string | null>(null)
+  const paketBaru = ditawarkan.find((p) => p.id === idPaketBaru) ?? ditawarkan[0]
   const [jamaahForms, setJamaahForms] = useState<JamaahFormData[]>([{ ...EMPTY_JAMAAH }])
-  const maxJamaah = getMaxJamaah(jenisHewan)
+  const maxJamaah = paketBaru?.max_slot ?? 1
 
   // ── State CRUD ──
   const [selectedJamaah, setSelectedJamaah] = useState<Jamaah | null>(null)
@@ -176,7 +173,7 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
 
   const q = search.toLowerCase().trim()
   const filtered = hewan.filter((h) =>
-    cocokJenis(h, filterTipe)
+    cocokPaket(h, filterTipe)
     && (filterStatus === 'SEMUA' || h.status === filterStatus)
     && cocokPenerimaan(h, filterTiba)
     && (!q
@@ -191,43 +188,43 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
     setJamaahForms((p) => p.map((j, i) => i === idx ? { ...j, ...isi } : j))
   }
   function resetTambah() {
-    setJenisHewan('SAPI'); setSapiTipe('A')
+    setIdPaketBaru(null)
     setJamaahForms([{ ...EMPTY_JAMAAH }]); setModal(null)
   }
 
   // ── Preview kode berikutnya: nomor aktif terkecil yang kosong, sama dengan generate_next_kode_resi() ──
-  const nomorBerikut = (prefix: string) => {
+  const kodeBerikut = (p: Paket) => {
+    const prefix = awalanKode(p.jenis_hewan, p.kode_huruf)
     const dipakai = new Set(hewan.filter((h) => h.kode_resi.startsWith(prefix)).map((h) => parseInt(h.kode_resi.slice(prefix.length), 10)))
     let n = 1
     while (dipakai.has(n)) n++
-    return n
+    return prefix + String(n).padStart(2, '0')
   }
-  const nextKodeSapiA   = generateKodeResi('SAPI', nomorBerikut('SAPI-A'), 'A')
-  const nextKodeSapiB   = generateKodeResi('SAPI', nomorBerikut('SAPI-B'), 'B')
-  const nextKodeKambing = generateKodeResi('KAMBING', nomorBerikut('KMB-'))
 
-  // ── Hewan valid untuk pindah: tipe sama, belum masuk proses sembelih, ada slot ──
+  // ── Hewan valid untuk pindah: paket sama, belum masuk proses sembelih, ada slot ──
   function getPindahOptions(sumber: Hewan) {
     return hewan.filter((h) => {
       if (h.id === sumber.id) return false
-      if (kelompokHewan(h) !== kelompokHewan(sumber) || !bisaTerimaJamaah(h.status)) return false
+      if (h.id_paket !== sumber.id_paket || !bisaTerimaJamaah(h.status)) return false
       const jumlah = getJamaahFor(h.id).length
       return jumlah < getMaxJamaah(h.jenis_hewan)
     })
   }
 
-  /** Yang terjadi pada uang bila jamaah ini dihapus: di Sapi B biaya satu sapi dipegang satu nama, jadi pindah ke nama berikutnya. */
+  const paketDari = (h: Hewan) => paket.find((p) => p.id === h.id_paket)
+
+  /** Yang terjadi pada uang bila jamaah ini dihapus: di sapi titipan biaya satu sapi dipegang satu nama, jadi pindah ke nama berikutnya. */
   function dampakHapus(j: Jamaah) {
     const h = hewan.find((x) => x.id === j.id_hewan)
-    const lain = h && kelompokHewan(h) === 'SAPI-B' && (j.nominal_tagihan > 0 || j.nominal_terbayar > 0)
+    const lain = h && paketDari(h)?.pola_paket === 'SAPI_TITIP' && (j.nominal_tagihan > 0 || j.nominal_terbayar > 0)
       ? getJamaahFor(h.id).filter((x) => x.id !== j.id).sort((a, b) => (a.kode_jamaah ?? '~').localeCompare(b.kode_jamaah ?? '~')) : []
     if (lain[0]) return `Tagihan ${rupiah(j.nominal_tagihan)} dan pembayaran ${rupiah(j.nominal_terbayar)} sapi ini dipindahkan ke ${lain[0].nama_lengkap}. Total kas tidak berubah.`
     return j.nominal_terbayar > 0 && `Total kas berkurang ${rupiah(j.nominal_terbayar)}, yaitu uang yang sudah dibayar jamaah ini.`
   }
 
-  // ── Kambing lain untuk tukar nomor ──
+  // ── Kambing lain untuk tukar nomor: paket sama, karena tagihannya berbeda ──
   function getTukarOptions(sumber: Hewan) {
-    return hewan.filter((h) => h.id !== sumber.id && h.jenis_hewan === 'KAMBING' && bisaTerimaJamaah(h.status))
+    return hewan.filter((h) => h.id !== sumber.id && h.id_paket === sumber.id_paket && bisaTerimaJamaah(h.status))
   }
 
   // ══════════════════════════════════════════════════════
@@ -235,6 +232,7 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
   // ══════════════════════════════════════════════════════
 
   async function handleTambah() {
+    if (!paketBaru) return
     const valid = jamaahForms.filter((j) => j.nama_lengkap.trim())
     if (!valid.length) { toast.error('Minimal 1 nama jamaah wajib diisi'); return }
     setSaving(true)
@@ -242,7 +240,7 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
       const res = await fetch('/api/jamaah', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jenis_hewan: jenisHewan, tipe_sapi: jenisHewan === 'SAPI' ? sapiTipe : null, jamaah: valid, workspace_id: workspaceId }),
+        body: JSON.stringify({ id_paket: paketBaru.id, jamaah: valid }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error)
@@ -424,7 +422,6 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
 
   const tutup = () => setModal(null)
   const batal = <button type="button" onClick={tutup} className={TOMBOL.sekunder}>Batal</button>
-  const kodeBaru = jenisHewan === 'KAMBING' ? nextKodeKambing : sapiTipe === 'B' ? nextKodeSapiB : nextKodeSapiA
 
   return (
     <div className="animate-slide-up space-y-3">
@@ -496,16 +493,14 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
           </> : <p className="mt-1 text-sm text-muted">Data akan tampil setelah panitia mengisinya.</p>}
         </section>
       ) : <>
-        <div className="flex flex-col gap-2 lg:flex-row">
-          <div className="flex flex-1 gap-2">
-            <KotakCari label="Cari kode / nama" nilai={search} onUbah={setSearch} />
-            <div className="w-36 flex-shrink-0 sm:w-48">
-              <CustomSelect label="Status" value={filterStatus} options={PILIHAN_STATUS}
-                onChange={(v) => setFilterStatus(v as typeof filterStatus)} />
-            </div>
+        <div className="flex gap-2">
+          <KotakCari label="Cari kode / nama" nilai={search} onUbah={setSearch} />
+          <div className="w-36 flex-shrink-0 sm:w-48">
+            <CustomSelect label="Status" value={filterStatus} options={PILIHAN_STATUS}
+              onChange={(v) => setFilterStatus(v as typeof filterStatus)} />
           </div>
-          <PilihJenis nilai={filterTipe} onPilih={setFilterTipe} jumlah={(f) => hewan.filter((h) => cocokJenis(h, f)).length} />
         </div>
+        <PilihPaket paket={paket} hewan={hewan} nilai={filterTipe} onPilih={setFilterTipe} />
         <PilihPenerimaan daftar={hewan} nilai={filterTiba} onPilih={setFilterTiba} />
 
         {filtered.length === 0 && (
@@ -529,7 +524,7 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 pl-4 pr-2">
                   <p className="min-w-0 flex-1 whitespace-nowrap">
                     <span className="font-mono text-[15px] font-extrabold text-heading">{h.kode_resi}</span>
-                    <span className="ml-2 text-xs text-muted">{sapi ? 'Sapi' : 'Kambing'}</span>
+                    <span className="ml-2 text-xs text-muted">{labelPaket(paketDari(h) ?? { jenis_hewan: h.jenis_hewan, kode_huruf: '' })}</span>
                   </p>
                   <span className={`${LENCANA} mr-2 md:mr-0`} style={{ background: sg.bg, color: sg.color, borderColor: sg.border }}>{sg.labelShort}</span>
                   <span aria-hidden className="h-0 basis-full md:hidden" />
@@ -630,38 +625,41 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
       </>}
 
       {modal === 'tambah' && (
-        <Modal kunci judul="Tambah Kelompok Hewan" keterangan="Pilih jenis hewan, lalu isi nama jamaahnya" lebar="max-w-lg" onClose={resetTambah}
+        <Modal kunci judul="Tambah Kelompok Hewan" keterangan="Pilih paket, lalu isi nama jamaahnya" lebar="max-w-lg" onClose={resetTambah}
           kaki={<>
             <button type="button" onClick={resetTambah} className={TOMBOL.sekunder}>Batal</button>
-            <button type="button" onClick={handleTambah} disabled={saving} className={TOMBOL.utama}>{saving ? 'Menyimpan...' : 'Simpan Kelompok'}</button>
+            <button type="button" onClick={handleTambah} disabled={saving || !paketBaru} className={TOMBOL.utama}>{saving ? 'Menyimpan...' : 'Simpan Kelompok'}</button>
           </>}>
-          <div role="group" aria-label="Jenis hewan" className="grid grid-cols-3 gap-2">
-            {PILIHAN_KELOMPOK.map(({ jenis, tipe, label, sub }) => {
-              const aktif = jenisHewan === jenis && sapiTipe === tipe
+          <div role="group" aria-label="Paket hewan" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {ditawarkan.map((p) => {
+              const aktif = p.id === paketBaru?.id
               return (
-                <button key={label} type="button" aria-pressed={aktif}
+                <button key={p.id} type="button" aria-pressed={aktif}
                   onClick={() => {
                     // Pilihan bagian sapi belum tentu ada untuk kambing
-                    if (jenis !== jenisHewan) setJamaahForms((p) => p.map((j) => ({ ...j, permintaan_kode: [] })))
-                    setJenisHewan(jenis); setSapiTipe(tipe)
+                    if (p.jenis_hewan !== paketBaru?.jenis_hewan) setJamaahForms((lama) => lama.map((j) => ({ ...j, permintaan_kode: [] })))
+                    setIdPaketBaru(p.id)
                     // Nama yang sudah diketik tetap ada; kambing hanya memuat satu orang
-                    setJamaahForms((p) => p.slice(0, getMaxJamaah(jenis)))
+                    setJamaahForms((lama) => lama.slice(0, p.max_slot))
                   }}
-                  className={`min-h-11 cursor-pointer rounded-xl border px-1.5 py-2.5 text-center text-xs ${aktif
+                  className={`min-h-11 min-w-0 cursor-pointer break-words rounded-xl border px-1.5 py-2.5 text-center text-xs ${aktif
                     ? 'border-primary-line bg-primary-soft text-primary-text' : 'border-line-strong bg-surface text-body hover:bg-surface-2'}`}>
-                  <span className="block text-sm font-bold">{label}</span>{sub}
+                  <span className="block text-sm font-bold">{labelPaket(p)}</span>{p.nama}
                 </button>
               )
             })}
           </div>
           <p className="my-3 rounded-xl border border-primary-line bg-primary-soft px-3.5 py-2.5 text-xs text-primary-text">
-            Kode otomatis: <strong className="font-mono">{kodeBaru}</strong> · maks. {maxJamaah} jamaah
+            {paketBaru ? <>
+              Kode otomatis: <strong className="font-mono">{kodeBerikut(paketBaru)}</strong> · maks. {maxJamaah} jamaah
+              {' · '}{paketBaru.harga ? `tagihan otomatis ${rupiah(paketBaru.harga)} per ${paketBaru.model_harga === 'PER_ORANG' ? 'orang' : 'ekor'}` : 'tanpa tagihan'}
+            </> : 'Belum ada paket yang aktif. Aktifkan dulu di Pengaturan, tab Pendaftaran.'}
           </p>
           <div className="space-y-3">
             {jamaahForms.map((j, idx) => (
               <fieldset key={idx} className="rounded-xl border border-line px-3.5 pb-3.5">
                 <legend className="px-1.5 text-sm font-bold text-heading">Jamaah {idx + 1}</legend>
-                <FormJamaah nilai={j} chip={chipPanitia(aturan, jenisHewan)} onUbah={(isi) => updateForm(idx, isi)} />
+                <FormJamaah nilai={j} chip={chipPanitia(aturan, paketBaru?.jenis_hewan ?? 'SAPI')} onUbah={(isi) => updateForm(idx, isi)} />
                 {jamaahForms.length > 1 && (
                   <button type="button" onClick={() => setJamaahForms((p) => p.filter((_, i) => i !== idx))} className={`${TOMBOL.bahayaLembut} mt-3 w-full`}>
                     Hapus Jamaah {idx + 1}
@@ -701,9 +699,9 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
       {modal === 'pindahJamaah' && selectedJamaah && selectedHewan && (
         <Modal judul="Pindah Jamaah" keterangan={`${selectedJamaah.nama_lengkap}, sekarang di ${selectedHewan.kode_resi}`} onClose={tutup}
           kaki={<>{batal}<button type="button" onClick={handlePindahJamaah} disabled={saving || !pindahTargetId} className={TOMBOL.utama}>{saving ? 'Memindahkan...' : 'Pindahkan'}</button></>}>
-          <p className="mb-3 text-sm text-muted">Pilih {kelompokHewan(selectedHewan) === 'SAPI-B' ? 'Sapi B' : 'Sapi A'} tujuan yang belum disembelih dan masih punya slot:</p>
+          <p className="mb-3 text-sm text-muted">Pilih sapi Tipe {paketDari(selectedHewan)?.kode_huruf} tujuan yang belum disembelih dan masih punya slot:</p>
           <PilihHewan daftar={getPindahOptions(selectedHewan)} nilai={pindahTargetId} onPilih={setPindahTargetId}
-            info={(h) => `${getJamaahFor(h.id).length}/${getMaxJamaah(h.jenis_hewan)} terisi`} kosong="Tidak ada sapi setipe yang belum disembelih dan masih punya slot" />
+            info={(h) => `${getJamaahFor(h.id).length}/${getMaxJamaah(h.jenis_hewan)} terisi`} kosong="Tidak ada sapi dari paket yang sama yang belum disembelih dan masih punya slot" />
         </Modal>
       )}
 
@@ -713,7 +711,7 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
           kaki={<>{batal}<button type="button" onClick={handleTukarKambing} disabled={saving || !pindahTargetId} className={TOMBOL.utama}>{saving ? 'Menukar...' : 'Tukar Nomor'}</button></>}>
           <p className="mb-3 text-sm text-muted">Pilih kambing untuk bertukar jamaah:</p>
           <PilihHewan daftar={getTukarOptions(selectedHewan)} nilai={pindahTargetId} onPilih={setPindahTargetId}
-            info={(h) => getJamaahFor(h.id).map((j) => j.nama_lengkap).join(', ') || 'kosong'} kosong="Tidak ada kambing lain yang belum disembelih" />
+            info={(h) => getJamaahFor(h.id).map((j) => j.nama_lengkap).join(', ') || 'kosong'} kosong="Tidak ada kambing lain dari paket yang sama yang belum disembelih" />
         </Modal>
       )}
 
@@ -759,10 +757,10 @@ export default function HewanClient({ hewanList, jamaahList, permintaan, kodePen
       {modal === 'kuota' && <PanelKuota bisaUbah={bisaUbah} onBerubah={() => router.refresh()} onClose={tutup} />}
       {modal === 'cetakPicker' && <CetakPickerModal onPilih={setModal} onClose={tutup} />}
       {modal === 'label' && <LabelPVCModal data={cetakData} onClose={tutup} onBack={() => setModal('cetakPicker')} />}
-      {modal === 'tag' && <TagHewanModal data={cetakData} onClose={tutup} onBack={() => setModal('cetakPicker')} />}
+      {modal === 'tag' && <TagHewanModal data={cetakData} paket={paket} onClose={tutup} onBack={() => setModal('cetakPicker')} />}
       {modal === 'marbot' && <MarbotModal data={cetakData} namaWorkspace={namaWorkspace} onClose={tutup} onBack={() => setModal('cetakPicker')} />}
       {modal === 'penyembelihan' && <PenyembelihanModal data={cetakData} onClose={tutup} onBack={() => setModal('cetakPicker')} />}
-      {modal === 'import' && <ImportModal onClose={tutup} onSuccess={() => router.refresh()} />}
+      {modal === 'import' && <ImportModal paket={paket} onClose={tutup} onSuccess={() => router.refresh()} />}
     </div>
   )
 }

@@ -7,7 +7,7 @@ import { hpUntukTautan } from '@/lib/lapangan'
 import { MAX_RUPIAH, PESAN_MAKS_RUPIAH } from '@/lib/pendaftaran'
 import { createServiceClient } from '@/lib/supabase/server'
 import { KOLOM_ATURAN_PERMINTAAN } from '@/lib/permintaanDb'
-import type { InfoDaftar, ItemPermintaan, KontakPanitia } from '@/types'
+import type { InfoDaftar, ItemPermintaan, KontakPanitia, Paket } from '@/types'
 
 /** Private bucket: tidak ada policy untuk anon maupun authenticated, hanya service_role di server. */
 export const BUCKET_BUKTI = 'bukti-transfer'
@@ -24,7 +24,16 @@ export const hpSchema = z.string().max(50, 'No. HP terlalu panjang').nullish().t
 
 /** Kolom workspaces untuk pengaturan pendaftaran (tipe PengaturanDaftar). */
 export const KOLOM_PENGATURAN =
-  `pendaftaran_dibuka, sapi_a_aktif, sapi_b_aktif, kambing_aktif, kambing_is_penitipan, harga_sapi_a, harga_sapi_b, harga_kambing, nama_bank, kode_bank, no_rekening, atas_nama_rekening, info_rekening, info_pelaksanaan, info_porsi, porsi_sapi, porsi_kambing, catatan_pendaftaran, cp_panitia, ${KOLOM_ATURAN_PERMINTAAN}` as const
+  `pendaftaran_dibuka, nama_bank, kode_bank, no_rekening, atas_nama_rekening, info_rekening, info_pelaksanaan, info_porsi, catatan_pendaftaran, cp_panitia, ${KOLOM_ATURAN_PERMINTAAN}` as const
+
+/** Kolom paket_qurban untuk tipe Paket. */
+export const KOLOM_PAKET = 'id, kode_huruf, pola_paket, jenis_hewan, model_harga, butuh_kedatangan, ikut_surplus, max_slot, nama, deskripsi, harga, porsi, aktif, is_default'
+
+/** Semua paket satu masjid, urut tampil. */
+export async function bacaPaket({ supabase, workspaceId }: Pick<Access, 'supabase' | 'workspaceId'>): Promise<Paket[]> {
+  return dataOrThrow(await supabase
+    .from('paket_qurban').select(KOLOM_PAKET).eq('id_workspace', workspaceId).order('urutan').order('kode_huruf')) as Paket[]
+}
 
 /** Nomor siap untuk wa.me; yang tidak valid tidak ditampilkan supaya tidak ada tautan putus. */
 export const kontakTautan = (daftar: KontakPanitia[]): KontakPanitia[] => daftar.flatMap((k) => {
@@ -43,13 +52,18 @@ export async function bacaInfoDaftar(slug: string): Promise<{ info: InfoDaftar; 
     .is('deleted_at', null)
     .maybeSingle())
   if (!ws) return null
-  const periode = dataOrThrow(await supabase
-    .from('periode_qurban').select('id, nama_event, tahun').eq('id_workspace', ws.id).eq('status', 'aktif').maybeSingle())
+  const [periodeRes, semuaPaket] = await Promise.all([
+    supabase.from('periode_qurban').select('id, nama_event, tahun').eq('id_workspace', ws.id).eq('status', 'aktif').maybeSingle(),
+    bacaPaket({ supabase, workspaceId: ws.id }),
+  ])
+  const periode = dataOrThrow(periodeRes)
   const { id, ...publik } = ws
   const cp_panitia = kontakTautan(publik.cp_panitia)
   const katalog_permintaan = (publik.katalog_permintaan as ItemPermintaan[]).filter((i) => i.aktif)
+  // Info Porsi lama masih dipakai selama Jatah Daging paket sapinya kosong
+  const paket = semuaPaket.filter((p) => p.aktif).map((p) => ({ ...p, porsi: p.porsi ?? (p.jenis_hewan === 'SAPI' ? publik.info_porsi : null) }))
   return {
-    info: { ...publik, porsi_sapi: publik.porsi_sapi ?? publik.info_porsi, cp_panitia, katalog_permintaan, periode_aktif: periode && { nama_event: periode.nama_event, tahun: periode.tahun } },
+    info: { ...publik, paket, cp_panitia, katalog_permintaan, periode_aktif: periode && { nama_event: periode.nama_event, tahun: periode.tahun } },
     workspaceId: id, periodeId: periode?.id ?? null,
   }
 }
@@ -59,7 +73,7 @@ export const bolehLihatPendaftaran = ({ permissions, workspace }: Access) => per
 
 /** Kolom antrean yang ditampilkan di dashboard. */
 export const KOLOM_PENDAFTARAN =
-  'id, kode_pendaftaran, jenis_pilihan, nama_lengkap, atas_nama, daftar_pengqurban, jumlah_slot, no_hp, alamat_lengkap, metode_ambil, catatan_khusus, sumber_hewan, nama_pengirim, no_hp_pengirim, sudah_transfer, nominal_transfer, harga_satuan_snapshot, total_tagihan_snapshot, bukti_bayar_path, status, alasan_tolak, diproses_nama, diproses_pada, created_at'
+  'id, kode_pendaftaran, jenis_pilihan, id_paket, kode_paket_snapshot, nama_paket_snapshot, nama_lengkap, atas_nama, daftar_pengqurban, jumlah_slot, no_hp, alamat_lengkap, metode_ambil, catatan_khusus, sumber_hewan, nama_pengirim, no_hp_pengirim, sudah_transfer, nominal_transfer, harga_satuan_snapshot, total_tagihan_snapshot, bukti_bayar_path, status, alasan_tolak, diproses_nama, diproses_pada, created_at'
 
 /** Jawaban saat tidak ada baris MENUNGGU yang terubah: milik masjid lain (404) atau sudah diproses (409). */
 export async function gagalDiproses({ supabase, workspaceId }: Access, id: string) {

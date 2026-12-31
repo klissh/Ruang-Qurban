@@ -3,7 +3,8 @@ import { z } from 'zod'
 import { dbErrorResponse, parseBody, requireApiAccess } from '@/lib/access'
 import { gagalDiproses, rupiahSchema } from '@/lib/daftar'
 import { amankanWa, kabariDisetujui } from '@/lib/notifikasi'
-import { galatBayar, tagihanTersimpan } from '@/lib/pendaftaran'
+import { galatBayar, jumlahPenanggung, tagihanTersimpan } from '@/lib/pendaftaran'
+import type { Paket } from '@/types'
 
 const schema = z.object({
   mode_penempatan: z.enum(['BARU', 'EKSISTING']),
@@ -27,13 +28,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const { body, response: invalid } = await parseBody(request, schema)
   if (invalid) return invalid
 
-  const [{ data: d, error: bacaErr }, { data: harga, error: hargaErr }] = await Promise.all([
-    access.supabase.from('pendaftaran_masuk').select('jenis_pilihan, jumlah_slot, total_tagihan_snapshot').eq('id', id).eq('id_workspace', access.workspaceId).eq('status', 'MENUNGGU').maybeSingle(),
-    access.supabase.from('workspaces').select('harga_sapi_a, harga_sapi_b, harga_kambing').eq('id', access.workspaceId).single(),
-  ])
-  if (bacaErr ?? hargaErr) return dbErrorResponse((bacaErr ?? hargaErr)!, 'Gagal membaca tagihan')
+  const { data: d, error: bacaErr } = await access.supabase
+    .from('pendaftaran_masuk').select('jumlah_slot, total_tagihan_snapshot, paket_qurban(pola_paket, model_harga, max_slot, harga)')
+    .eq('id', id).eq('id_workspace', access.workspaceId).eq('status', 'MENUNGGU').maybeSingle()
+  if (bacaErr) return dbErrorResponse(bacaErr, 'Gagal membaca tagihan')
   if (!d) return gagalDiproses(access, id)
-  const galat = galatBayar(body.status_bayar, body.nominal_terbayar, tagihanTersimpan(harga!, d), d.jenis_pilihan === 'SAPI_B' ? 1 : d.jumlah_slot)
+  const paket = d.paket_qurban as unknown as Paket
+  const galat = galatBayar(body.status_bayar, body.nominal_terbayar, tagihanTersimpan(paket, d), jumlahPenanggung(paket, d.jumlah_slot))
   if (galat) return NextResponse.json({ error: galat }, { status: 400 })
 
   const { data, error } = await access.supabase.rpc('setujui_pendaftaran', {

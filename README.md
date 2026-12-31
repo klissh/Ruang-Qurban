@@ -84,6 +84,7 @@ Decisions worth reading in the code:
 | `017_unified_tracking_code_dan_keamanan` | One code for the receipt and tracking, cryptographic code generator, and the lockout for code guessing |
 | `018_penyatuan_kode_lacak_penuh` | Every approval keeps the receipt code as the animal code, also for an empty cow that already exists |
 | `019_hardening_pembukuan_dan_keamanan` | Atomic delete for people and animals (a Sapi B bill moves to the next person), move guards, price snapshot per registration, idempotency key, waiting list promotion when a quota goes up, and a much faster surplus allocation |
+| `020_paket_dinamis_abcd_dan_kustom` | Qurban packages as data: four default packages (A to D), up to eight custom ones (E to Z) built on four fixed patterns, and database guards for packages that are in use |
 
 ### Tracking security
 

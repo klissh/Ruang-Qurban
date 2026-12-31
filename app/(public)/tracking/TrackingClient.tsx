@@ -455,7 +455,7 @@ export default function TrackingClient() {
                       : <PawPrint size={14} color="var(--muted)" />
                     }
                     <span style={{ fontSize: 13, color: 'var(--muted)' }}>
-                      {result.jenis_hewan} · {result.nama_workspace}
+                      {result.jenis_hewan}{result.paket && ` · ${result.paket}`} · {result.nama_workspace}
                     </span>
                   </div>
                 </div>

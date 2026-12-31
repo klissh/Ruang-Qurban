@@ -5,11 +5,11 @@ import { dbErrorResponse, layananOffline, pesanZod } from '@/lib/access'
 import { BUCKET_BUKTI, bacaInfoDaftar, rupiahSchema } from '@/lib/daftar'
 import { LayananOfflineError } from '@/lib/errors'
 import { rapikanHp } from '@/lib/importParser'
-import { galatTransfer, hargaPilihan, jenisGambar, MAKS_BUKTI, MAKS_NAMA, MIME_BUKTI, paketAktif, ringkasNama, totalTagihan } from '@/lib/pendaftaran'
-import { jenisHewan, MAKS_ITEM, periksaPermintaan } from '@/lib/permintaan'
+import { namaPaket } from '@/lib/paket'
+import { galatTransfer, jenisGambar, MAKS_BUKTI, MIME_BUKTI, ringkasNama, totalTagihan } from '@/lib/pendaftaran'
+import { MAKS_ITEM, periksaPermintaan } from '@/lib/permintaan'
 import { createServiceClient } from '@/lib/supabase/server'
 import { kodeLacakUnik } from '@/lib/tracking-code'
-import { JENIS_PILIHAN } from '@/types'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,7 +38,7 @@ const daftarNama = z.string().max(8000).transform((teks, ctx): unknown => {
 const tanpaTeks = z.string().trim().max(0, 'Permintaan khusus hanya bisa dipilih dari pilihan panitia').optional().transform(() => undefined)
 
 const schema = z.object({
-  jenis_pilihan: z.enum(JENIS_PILIHAN, 'Pilih jenis hewan'),
+  id_paket: z.uuid('Pilih paket qurban'),
   nama_lengkap: z.string().trim().min(3, 'Minimal 3 huruf').max(255),
   daftar_pengqurban: daftarNama,
   no_hp: z.string().transform(hp('Nomor WhatsApp')),
@@ -55,18 +55,15 @@ const schema = z.object({
   akad_disetujui: z.literal('true', 'Centang akad lebih dulu').transform(() => true),
 })
   .refine((d) => d.metode_ambil !== 'DIANTAR' || (d.alamat_lengkap?.length ?? 0) >= 5, { path: ['alamat_lengkap'], message: 'Alamat minimal 5 karakter bila daging diantar' })
-  .refine((d) => d.daftar_pengqurban.length <= MAKS_NAMA[d.jenis_pilihan], {
-    path: ['daftar_pengqurban'], error: (i) => (i.input as { jenis_pilihan: string }).jenis_pilihan === 'KAMBING' ? PESAN_KAMBING : 'Maksimal 7 nama untuk pilihan ini',
-  })
 
-const KOLOM_TERIMA = 'kode_pendaftaran, total_tagihan_snapshot, jumlah_slot, jenis_pilihan, daftar_pengqurban, sudah_transfer'
+const KOLOM_TERIMA = 'kode_pendaftaran, total_tagihan_snapshot, jumlah_slot, kode_paket_snapshot, nama_paket_snapshot, daftar_pengqurban, sudah_transfer'
 /** Isi Tanda Terima, selalu dari baris yang tersimpan supaya kiriman ulang menjawab sama persis. */
-const tandaTerima = (d: { kode_pendaftaran: string; total_tagihan_snapshot: number | null; jumlah_slot: number; jenis_pilihan: string; daftar_pengqurban: { atas_nama: string }[]; sudah_transfer: boolean }) =>
+const tandaTerima = (d: { kode_pendaftaran: string; total_tagihan_snapshot: number | null; jumlah_slot: number; kode_paket_snapshot: string; nama_paket_snapshot: string; daftar_pengqurban: { atas_nama: string }[]; sudah_transfer: boolean }) =>
   NextResponse.json({
     kode_pendaftaran: d.kode_pendaftaran,
     total_tagihan: d.total_tagihan_snapshot, // null = harga belum diatur
     jumlah_slot: d.jumlah_slot,
-    jenis_pilihan: d.jenis_pilihan,
+    paket: namaPaket({ kode_huruf: d.kode_paket_snapshot, nama: d.nama_paket_snapshot }),
     daftar_pengqurban: d.daftar_pengqurban.map((o) => o.atas_nama),
     sudah_transfer: d.sudah_transfer,
   }, { status: 201 })
@@ -93,7 +90,7 @@ export async function POST(request: NextRequest, { params }: Konteks) {
   if (form.get('situs_web')) return tolak('Formulir tidak dapat diproses', 400)
 
   const isian = schema.safeParse(Object.fromEntries([...form].filter(([, v]) => typeof v === 'string')))
-  if (!isian.success) return tolak(isian.error.issues[0].message === PESAN_KAMBING ? PESAN_KAMBING : pesanZod(isian.error), 400)
+  if (!isian.success) return tolak(pesanZod(isian.error), 400)
 
   const { daftar_pengqurban: orang, sudah_transfer, ...data } = isian.data
   const nama = orang.map((o) => o.atas_nama)
@@ -127,15 +124,16 @@ export async function POST(request: NextRequest, { params }: Konteks) {
     if (ada) return tandaTerima(ada)
   }
   if (!hasil.info.pendaftaran_dibuka || !hasil.periodeId) return tolak('Pendaftaran online sedang ditutup', 403)
-  if (!paketAktif(hasil.info, data.jenis_pilihan)) return tolak('Pilihan hewan ini sedang tidak dibuka panitia', 400)
-  const total = totalTagihan(hasil.info, data.jenis_pilihan, nama.length) // null = harga belum diatur
+  const paket = hasil.info.paket.find((p) => p.id === data.id_paket)
+  if (!paket) return tolak('Paket ini sedang tidak dibuka panitia', 400)
+  if (nama.length > paket.max_slot) return tolak(paket.max_slot === 1 ? PESAN_KAMBING : `Maksimal ${paket.max_slot} nama untuk paket ini`, 400)
+  const total = totalTagihan(paket, nama.length)
   const galat = sudah_transfer && (total === 0 ? 'Paket ini tanpa biaya, jadi tidak perlu transfer' : galatTransfer(data.nominal_transfer, total))
   if (galat) return tolak(galat, 400)
   for (const o of orang) {
-    const salah = periksaPermintaan(hasil.info, jenisHewan(data.jenis_pilihan), o.permintaan_kode)
+    const salah = periksaPermintaan(hasil.info, paket.jenis_hewan, o.permintaan_kode)
     if (salah) return tolak(`${o.atas_nama}: ${salah}`, 400)
   }
-  const titipan = data.jenis_pilihan === 'SAPI_B' || (data.jenis_pilihan === 'KAMBING' && hasil.info.kambing_is_penitipan)
 
   const kode = await kodeLacakUnik(supabase)
   if (!kode) return layananOffline()
@@ -153,7 +151,8 @@ export async function POST(request: NextRequest, { params }: Konteks) {
     .from('pendaftaran_masuk')
     .insert({
       ...data,
-      ...(!titipan && { sumber_hewan: null, nama_pengirim: null, no_hp_pengirim: null }),
+      ...(!paket.butuh_kedatangan && { sumber_hewan: null, nama_pengirim: null, no_hp_pengirim: null }),
+      jenis_pilihan: `${paket.jenis_hewan}_${paket.kode_huruf}`,
       atas_nama: ringkasNama(nama),
       daftar_pengqurban: orang,
       jumlah_slot: nama.length,
@@ -162,7 +161,7 @@ export async function POST(request: NextRequest, { params }: Konteks) {
       id_workspace: hasil.workspaceId,
       periode_id: hasil.periodeId,
       kode_pendaftaran: kode,
-      harga_satuan_snapshot: hargaPilihan(hasil.info, data.jenis_pilihan),
+      harga_satuan_snapshot: paket.harga,
       total_tagihan_snapshot: total,
       bukti_bayar_path: path,
     })

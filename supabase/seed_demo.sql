@@ -1,7 +1,7 @@
 -- ============================================================
 -- DATA CONTOH: Masjid Al-Ikhlas (Demo)
 -- ============================================================
--- Jalankan setelah migrasi 018. Boleh dijalankan ulang kapan saja untuk mengembalikan demo ke awal.
+-- Jalankan setelah migrasi 020. Boleh dijalankan ulang kapan saja untuk mengembalikan demo ke awal.
 -- Seluruh nama, alamat, dan nomor di sini karangan. Awalan 0800-0000 dipakai supaya tidak menghubungi siapa pun.
 -- Hanya workspace demo yang disentuh; data masjid lain tidak pernah dibaca maupun diubah.
 -- ============================================================
@@ -77,6 +77,16 @@ BEGIN
   DELETE FROM pendaftaran_masuk WHERE id_workspace = v_ws;
   DELETE FROM jamaah            WHERE id_workspace = v_ws;  -- riwayat pengantaran ikut terhapus
   DELETE FROM hewan             WHERE id_workspace = v_ws;  -- riwayat status ikut terhapus
+  -- Paket kembali ke empat bawaan, semuanya ditawarkan
+  DELETE FROM paket_qurban      WHERE id_workspace = v_ws AND NOT is_default;
+  UPDATE paket_qurban p SET nama = x.nama, deskripsi = x.deskripsi, harga = x.harga, porsi = x.porsi, aktif = true
+    FROM (VALUES
+      ('A', 'Sapi Paket Masjid',         'Patungan 1/7 sapi yang disediakan masjid',        3500000, '2 kg daging + 5 kantong'),
+      ('B', 'Sapi Penitipan Sendiri',    'Titip sapi sendiri, biaya pemotongan per ekor',   1000000, '2 kg daging + 5 kantong'),
+      ('C', 'Kambing Paket Masjid',      'Kambing disediakan masjid',                       3000000, '1/3 bagian daging'),
+      ('D', 'Kambing Penitipan Sendiri', 'Titip kambing sendiri, biaya pemotongan per ekor', 100000, '1/3 bagian daging')
+    ) x(huruf, nama, deskripsi, harga, porsi)
+    WHERE p.id_workspace = v_ws AND p.kode_huruf = x.huruf;
   DELETE FROM kurir             WHERE id_workspace = v_ws;
   DELETE FROM periode_qurban    WHERE id_workspace = v_ws;
 
@@ -100,29 +110,30 @@ BEGIN
       (false, 'SAPI-B02', 7, 'SEDANG_DISEMBELIH', 'TERVERIFIKASI'),
       (false, 'SAPI-B03', 5, 'MENUNGGU_SEMBELIH', 'TERVERIFIKASI'),
       (false, 'SAPI-B04', 2, 'SAMPAI_MASJID',     'TERVERIFIKASI'),
-      (false, 'KMB-001',  1, 'SELESAI',           'TERVERIFIKASI'),
-      (false, 'KMB-002',  1, 'SELESAI',           'TERVERIFIKASI'),
-      (false, 'KMB-003',  1, 'SELESAI',           'TERVERIFIKASI'),
-      (false, 'KMB-004',  1, 'PACKING',           'TERVERIFIKASI'),
-      (false, 'KMB-005',  1, 'PENCACAHAN',        'TERVERIFIKASI'),
-      (false, 'KMB-006',  1, 'PENGULITAN',        'TERVERIFIKASI'),
-      (false, 'KMB-007',  1, 'SUDAH_DISEMBELIH',  'TERVERIFIKASI'),
-      (false, 'KMB-008',  1, 'SEDANG_DISEMBELIH', 'TERVERIFIKASI'),
-      (false, 'KMB-009',  1, 'MENUNGGU_SEMBELIH', 'TERVERIFIKASI'),
-      (false, 'KMB-010',  1, 'SAMPAI_MASJID',     'TERVERIFIKASI'),
-      (false, 'KMB-011',  1, 'TERDAFTAR',         'SALAH_ALAMAT'),
-      (false, 'KMB-012',  1, 'TERDAFTAR',         'PERLU_KONFIRMASI'),
+      (false, 'KMB-C01',  1, 'SELESAI',           'TERVERIFIKASI'),
+      (false, 'KMB-D01',  1, 'SELESAI',           'TERVERIFIKASI'),
+      (false, 'KMB-D02',  1, 'SELESAI',           'TERVERIFIKASI'),
+      (false, 'KMB-C02',  1, 'PACKING',           'TERVERIFIKASI'),
+      (false, 'KMB-D03',  1, 'PENCACAHAN',        'TERVERIFIKASI'),
+      (false, 'KMB-D04',  1, 'PENGULITAN',        'TERVERIFIKASI'),
+      (false, 'KMB-C03',  1, 'SUDAH_DISEMBELIH',  'TERVERIFIKASI'),
+      (false, 'KMB-D05',  1, 'SEDANG_DISEMBELIH', 'TERVERIFIKASI'),
+      (false, 'KMB-D06',  1, 'MENUNGGU_SEMBELIH', 'TERVERIFIKASI'),
+      (false, 'KMB-D07',  1, 'SAMPAI_MASJID',     'TERVERIFIKASI'),
+      (false, 'KMB-D08',  1, 'TERDAFTAR',         'SALAH_ALAMAT'),
+      (false, 'KMB-D09',  1, 'TERDAFTAR',         'PERLU_KONFIRMASI'),
       (true,  'SAPI-A01', 7, 'SELESAI',           'TERVERIFIKASI'),
       (true,  'SAPI-B01', 7, 'SELESAI',           'TERVERIFIKASI'),
-      (true,  'KMB-001',  1, 'SELESAI',           'TERVERIFIKASI'),
-      (true,  'KMB-002',  1, 'SELESAI',           'TERVERIFIKASI'),
-      (true,  'KMB-003',  1, 'SELESAI',           'TERVERIFIKASI')
+      (true,  'KMB-C01',  1, 'SELESAI',           'TERVERIFIKASI'),
+      (true,  'KMB-D01',  1, 'SELESAI',           'TERVERIFIKASI'),
+      (true,  'KMB-D02',  1, 'SELESAI',           'TERVERIFIKASI')
     ) x(arsip, kode, orang, status, penerimaan)
   LOOP
     v_tahap := array_position(c_urutan, h.status);
     -- Tiap tahap berjarak 20 menit dan tahap terakhir baru saja terjadi
     v_mulai := now() - make_interval(mins => 20 * v_tahap + v_no % 15) - CASE WHEN h.arsip THEN INTERVAL '1 year' ELSE INTERVAL '0' END;
-    v_harga := CASE WHEN h.kode LIKE 'SAPI-A%' THEN 3500000 WHEN h.kode LIKE 'SAPI-B%' THEN 1000000 ELSE 100000 END;
+    v_harga := CASE WHEN h.kode LIKE 'SAPI-A%' THEN 3500000 WHEN h.kode LIKE 'SAPI-B%' THEN 1000000
+                    WHEN h.kode LIKE 'KMB-C%' THEN 3000000 ELSE 100000 END;
 
     INSERT INTO hewan (id_workspace, periode_id, kode_resi, kode_publik, jenis_hewan, status, created_at,
                        sumber_hewan, status_penerimaan, nama_pengirim, no_hp_pengirim, ciri_fisik, nametag_terpasang, waktu_tiba,
@@ -135,7 +146,7 @@ BEGIN
             CASE WHEN h.penerimaan <> 'BELUM_TIBA' THEN 'Kandang Contoh Jaya' END,
             CASE WHEN h.penerimaan <> 'BELUM_TIBA' THEN '0800-0000-9900' END,
             CASE WHEN h.penerimaan <> 'BELUM_TIBA' THEN CASE WHEN h.kode LIKE 'SAPI%' THEN 'Cokelat, tanduk pendek' ELSE 'Putih, telinga hitam' END END,
-            h.penerimaan = 'TERVERIFIKASI' AND h.kode <> 'KMB-010',
+            h.penerimaan = 'TERVERIFIKASI' AND h.kode <> 'KMB-D07',
             CASE WHEN h.penerimaan <> 'BELUM_TIBA' THEN v_mulai END,
             CASE WHEN h.penerimaan <> 'BELUM_TIBA' THEN 'Pak Ridwan' END,
             CASE WHEN v_tahap >= 4 THEN v_mulai + INTERVAL '60 minutes' END,
@@ -157,7 +168,7 @@ BEGIN
                         WHEN v_no % 7 = 3 THEN 'DP' ELSE 'LUNAS' END;
       END IF;
       v_antar  := CASE WHEN h.arsip THEN 'SUDAH_DIANTAR' WHEN h.status <> 'SELESAI' THEN 'BELUM_DIANTAR'
-                       ELSE c_antar[CASE WHEN h.kode LIKE 'KMB%' THEN right(h.kode, 1)::INT ELSE k END] END;
+                       ELSE c_antar[CASE WHEN h.kode LIKE 'KMB%' THEN right(h.kode, 2)::INT ELSE k END] END;
       -- Yang diambil sendiri tidak pernah sedang atau gagal diantar
       IF v_metode <> 'DIANTAR' AND v_antar <> 'BELUM_DIANTAR' THEN v_antar := 'SUDAH_DIANTAR'; END IF;
       v_kurir  := CASE WHEN v_antar <> 'BELUM_DIANTAR' THEN CASE WHEN v_metode = 'DIANTAR' THEN c_kurir[v_no % 3 + 1] ELSE 'Panitia masjid' END END;
@@ -203,7 +214,7 @@ BEGIN
       ('SAPI-A05-1', 'kepala'), ('SAPI-A05-1', 'sembelih_sendiri'),
       ('SAPI-A05-2', 'kepala'),  -- kepala kedua: menunggu di antrean cadangan
       ('SAPI-A06-1', 'kaki'), ('SAPI-B01-1', 'kepala'), ('SAPI-B01-2', 'kaki'),
-      ('KMB-006', 'kaki'), ('KMB-006', 'kulit_utuh'), ('KMB-009', 'sembelih_sendiri')
+      ('KMB-D04', 'kaki'), ('KMB-D04', 'kulit_utuh'), ('KMB-D06', 'sembelih_sendiri')
     ) x(kode, item)
     JOIN jamaah j ON j.periode_id = v_aktif AND j.kode_jamaah = x.kode
     ORDER BY x.kode, x.item;
@@ -222,7 +233,7 @@ BEGIN
   FROM (VALUES
     ('DEMO-2026-0001', 'SAPI_A', 'Hamzah Nugroho', ARRAY['Hamzah Nugroho'], '0800-0000-0201',
      'Jl. Melati No. 88, RT 02/RW 01 (alamat contoh)', 'DIANTAR', '{"Hamzah Nugroho": ["kaki"]}'::JSONB, NULL, NULL, NULL, 3500000, 300),
-    ('DEMO-2026-0002', 'KAMBING', 'Aminah Puspita', ARRAY['Aminah Puspita'], '0800-0000-0202',
+    ('DEMO-2026-0002', 'KAMBING_D', 'Aminah Puspita', ARRAY['Aminah Puspita'], '0800-0000-0202',
      NULL, 'AMBIL_SENDIRI', '{"Aminah Puspita": ["sembelih_sendiri"]}', 'BAWA_SENDIRI', NULL, NULL, 100000, 180),
     ('DEMO-2026-0003', 'SAPI_A', 'Fauzan Hakim', ARRAY['Fauzan Hakim', 'Mira Hakim', 'Rafi Hakim', 'Nadia Hakim'], '0800-0000-0203',
      'Jl. Kenanga No. 17, RT 03/RW 02 (alamat contoh)', 'DIANTAR', '{"Fauzan Hakim": ["kaki", "tanpa_tulang"], "Mira Hakim": ["kaki"]}', NULL, NULL, NULL, 14000000, 95),

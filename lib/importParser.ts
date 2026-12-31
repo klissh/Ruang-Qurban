@@ -7,9 +7,9 @@
 // ============================================================
 
 import { normalisasiHp } from '@/lib/lapangan'
-import type { MetodeAmbil } from '@/types'
+import type { MetodeAmbil, Paket } from '@/types'
 
-export type ImportTipe = 'SAPI-A' | 'SAPI-B' | 'KAMBING'
+export type PaketImpor = Pick<Paket, 'kode_huruf' | 'pola_paket' | 'nama' | 'aktif'>
 
 export interface ImportedJamaah {
   nama_lengkap: string
@@ -20,7 +20,7 @@ export interface ImportedJamaah {
 }
 
 export interface ImportedKelompok {
-  tipe: ImportTipe
+  tipe: string // huruf paketnya
   pendaftarNama: string
   pendaftarHp: string
   pendaftarAlamat: string
@@ -48,7 +48,7 @@ export function cleanNama(raw: string | null | undefined): string {
   if (!s || s === '.' || s === '-' || s === '(-)') return ''
 
   // Hapus prefix "TIPE A," / "TIPE B," / "Type A," (case insensitive)
-  s = s.replace(/^(tipe|type)\s+[a-c]\s*[,\s]*/gi, '').trim()
+  s = s.replace(/^(tipe|type)\s+[a-z]\s*[,\s]+/gi, '').trim()
 
   // Hapus prefix angka: "1.", "2.", "1)", "2)" — termasuk yang dengan spasi
   s = s.replace(/^\d+\s*[.)]\s*/g, '').trim()
@@ -136,10 +136,8 @@ const POLA_ALAMAT    = /^alamat\b(?!.*\be ?mail\b)/
 const POLA_HP        = /^((no|nomor|nomer) (\w+ )?)?(hp|wa|whats ?app|telp|tlp|telepon|telephone|handphone|ponsel)\b/
 // Hanya awalannya: harga dan keterangan di belakangnya berubah tiap tahun
 const POLA_QURBAN    = /^nama peng ?q?urban\b/
-const POLA_TIPE_A    = /^nama peng ?q?urban tipe a\b/
-const POLA_TIPE_B    = /^nama peng ?q?urban tipe b\b/
-const POLA_TIPE_C    = /^nama peng ?q?urban tipe c\b/
-const POLA_TIPE      = /^tipe( hewan)?$/
+const POLA_QURBAN_TIPE = /^nama peng ?q?urban tipe ([a-z])\b/
+const POLA_TIPE      = /^(tipe|paket)( hewan)?$/
 // Opsional, dan harus persis: pertanyaan formulir yang kebetulan diawali "Catatan" tidak ikut terbaca
 const POLA_CATATAN   = /^(catatan( khusus| tambahan| permintaan)?|permintaan( khusus| bagian)?)$/
 const POLA_METODE    = /^(metode|cara) (ambil|pengambilan)( daging)?$/
@@ -156,6 +154,22 @@ const cariKolom = (rows: Baris[], pola: RegExp) => semuaKolom(rows).filter((k) =
 /** Isi kolom pertama yang tidak kosong. */
 const isi = (row: Baris, kolom: string[]) =>
   kolom.map((k) => String(row[k] ?? '').trim()).find(Boolean) ?? ''
+
+// ─── Paket ────────────────────────────────────────────────────────────────
+/** Berkas lama hanya menulis "Kambing": paket kambing yang sedang ditawarkan, atau C, atau D. */
+const kambingUmum = (paket: PaketImpor[]) => {
+  const kambing = paket.filter((p) => p.pola_paket.startsWith('KAMBING'))
+  return kambing.find((p) => p.aktif) ?? kambing[0]
+}
+
+/** Paket dari tulisan di kolom Tipe: "Sapi E", "SAPI-E", "E", "Kambing F", "KMB-F", atau "Tipe E — Sapi Limousin" dari hasil ekspor. */
+export function cariPaket<P extends PaketImpor>(paket: P[], tulisan: string): P | undefined {
+  const teks = seragamkanJudul(tulisan).toUpperCase().replace(/^TIPE ([A-Z])\b.*/, '$1')
+  if (/^(KAMBING|KMB|DOMBA)$/.test(teks)) return kambingUmum(paket) as P | undefined
+  const [, jenis, huruf] = /^(?:(SAPI|KAMBING|KMB|DOMBA) )?([A-Z])$/.exec(teks) ?? []
+  const cocok = paket.find((p) => p.kode_huruf === huruf)
+  return cocok && (!jenis || cocok.pola_paket.startsWith(jenis === 'SAPI' ? 'SAPI' : 'KAMBING')) ? cocok : undefined
+}
 
 // ─── Nomor HP ─────────────────────────────────────────────────────────────
 const hpValid = (s: string) => /^62[2-9]\d{7,11}$/.test(normalisasiHp(s))
@@ -214,8 +228,8 @@ const sebut = (j: { nama_lengkap: string; no_hp?: string | null }) => j.nama_len
  * Buang jamaah yang sudah terdaftar pada tipe yang sama (nama dan HP sama), sebanyak yang sudah ada:
  * satu orang boleh mengambil dua bagian, jadi kembar di dalam berkas hanya diperingatkan.
  */
-export function pisahkanDuplikat<K extends { tipe: ImportTipe; jamaahList: { nama_lengkap: string; no_hp?: string | null }[] }>(
-  kelompokList: K[], terdaftar: JamaahTerdaftar[]
+export function pisahkanDuplikat<K extends { tipe: string; jamaahList: { nama_lengkap: string; no_hp?: string | null }[] }>(
+  kelompokList: K[], terdaftar: JamaahTerdaftar[], paket: PaketImpor[]
 ): { baru: K[]; dilewati: string[]; peringatan: string[] } {
   const hitung = (daftar: string[]) => {
     const m = new Map<string, number>()
@@ -235,8 +249,8 @@ export function pisahkanDuplikat<K extends { tipe: ImportTipe; jamaahList: { nam
 
   const baru: K[] = []
   // Sisa sapi patungan yang sebagian anggotanya sudah terdaftar digabung lagi supaya tidak jadi sapi berisi 1 orang
-  const sisaPatungan: K['jamaahList'] = []
-  let contohPatungan: K | undefined
+  const sisaPatungan = new Map<string, { contoh: K; orang: K['jamaahList'] }>()
+  const patungan = new Set(paket.filter((p) => p.pola_paket === 'SAPI_MASJID').map((p) => p.kode_huruf))
 
   for (const k of kelompokList) {
     const lama = k.jamaahList.filter((j) => {
@@ -255,156 +269,107 @@ export function pisahkanDuplikat<K extends { tipe: ImportTipe; jamaahList: { nam
 
     if (!belum.length) continue
     if (!lama.length) baru.push(k)
-    else if (k.tipe === 'SAPI-A') { sisaPatungan.push(...belum); contohPatungan = k }
+    else if (patungan.has(k.tipe)) sisaPatungan.set(k.tipe, { contoh: k, orang: [...sisaPatungan.get(k.tipe)?.orang ?? [], ...belum] })
     // Sapi milik satu keluarga: membuat sapi kedua untuk sisanya pasti keliru
-    else peringatan.push(`Sapi B sudah terdaftar, tetapi ${belum.map(sebut).join(', ')} belum. Tambahkan lewat Data Hewan`)
+    else peringatan.push(`Sapi ${k.tipe} sudah terdaftar, tetapi ${belum.map(sebut).join(', ')} belum. Tambahkan lewat Data Hewan`)
   }
-  for (let i = 0; i < sisaPatungan.length; i += 7)
-    baru.push({ ...contohPatungan!, jamaahList: sisaPatungan.slice(i, i + 7) })
+  for (const { contoh, orang } of sisaPatungan.values()) for (let i = 0; i < orang.length; i += 7)
+    baru.push({ ...contoh, jamaahList: orang.slice(i, i + 7) })
 
   return { baru, dilewati, peringatan }
 }
 
+// ─── Nama per paket ───────────────────────────────────────────────────────
+/** Nama di satu sel, menurut cara paketnya menampung orang. */
+function namaDiSel(p: PaketImpor, sel: string): string[] {
+  if (p.pola_paket === 'SAPI_MASJID') return splitTipeACell(sel)
+  if (p.pola_paket === 'SAPI_TITIP') return splitMultilineNama(sel)
+  const nama = cleanNama(sel)
+  return nama ? [nama] : []
+}
+
+/** Paling banyak 7 nama per sapi titipan; sisanya dilaporkan. */
+function batasiTitipan(p: PaketImpor, nama: string[], pendaftar: string, rowNum: number, errors: string[]): string[] {
+  if (p.pola_paket !== 'SAPI_TITIP' || nama.length <= 7) return nama
+  errors.push(`Baris ${rowNum}: Sapi ${p.kode_huruf} "${pendaftar}" memiliki ${nama.length} orang — hanya 7 pertama`)
+  return nama.slice(0, 7)
+}
+
+const urutkan = (list: ImportedKelompok[], paket: PaketImpor[]) => {
+  const urut = new Map(paket.map((p, i) => [p.kode_huruf, i]))
+  return list.sort((a, b) => urut.get(a.tipe)! - urut.get(b.tipe)!)
+}
+
 // ─── Parser: Google Forms export ──────────────────────────────────────────
 /**
- * Logika grouping SAPI-A:
- * - splitTipeACell() membaca setiap sel TIPE A dan memisahkan nama-nama
- *   yang digabung inline (format "1) Nama 2) Nama") atau dipisah newline
- * - Semua nama dari seluruh file dikumpul ke pool datar (flat list)
- * - Pool dibagi rata: setiap 7 nama = 1 kelompok sapi
- *
- * Catatan: nama-nama dari 1 sel yang sama sesekali bisa berada di sapi
- * berbeda jika tepat berada di perbatasan kelompok 7. Ini diterima karena
- * prioritas utama adalah setiap sapi terisi penuh 7 orang.
+ * Satu kolom per paket ("Nama Peng-Qurban TIPE A …"). Semua nama paket sapi patungan dikumpulkan
+ * lalu dibagi 7 orang per sapi, supaya setiap sapi terisi penuh; nama dari satu sel bisa jatuh
+ * di dua sapi bila tepat di perbatasan. Sapi titipan: satu sel satu sapi. Kambing: satu sel satu ekor.
  */
-function parseGForms(rows: Baris[]): ParseResult {
+function parseGForms(rows: Baris[], paket: PaketImpor[]): ParseResult {
   const errors: string[] = []
   const peringatan: string[] = []
   let skippedRows = 0
-
-  // Pool datar — semua individu SAPI-A dari seluruh file
-  const sapiAPool: ImportedJamaah[] = []
-  const sapiBGroups: ImportedKelompok[] = []
-  const kambingList: ImportedKelompok[] = []
+  const pool = new Map<string, ImportedJamaah[]>()
+  const kelompokList: ImportedKelompok[] = []
 
   const kolomPendaftar = cariKolom(rows, POLA_PENDAFTAR)
   const kolomAlamat    = cariKolom(rows, POLA_ALAMAT)
   const kolomHp        = cariKolom(rows, POLA_HP)
-  // TIPE A bisa punya lebih dari satu kolom (misalnya dua pilihan harga)
-  const kolomA = cariKolom(rows, POLA_TIPE_A)
-  const [kolomB] = cariKolom(rows, POLA_TIPE_B)
-  const [kolomC] = cariKolom(rows, POLA_TIPE_C)
   const kolomTambahan  = { metode: cariKolom(rows, POLA_METODE), catatan: cariKolom(rows, POLA_CATATAN) }
+
+  // Satu paket bisa punya lebih dari satu kolom (misalnya dua pilihan harga)
+  const kolomPaket = new Map<PaketImpor, string[]>()
+  for (const kolom of cariKolom(rows, POLA_QURBAN_TIPE)) {
+    const judul = seragamkanJudul(kolom)
+    const huruf = POLA_QURBAN_TIPE.exec(judul)![1].toUpperCase()
+    let p = paket.find((x) => x.kode_huruf === huruf)
+    // Formulir lama memakai TIPE C untuk kambing titipan, yang sekarang menjadi paket D
+    if (huruf === 'C' && /[nt]itip/.test(judul) && !(p && judul.includes(seragamkanJudul(p.nama)))) {
+      const titip = paket.filter((x) => x.pola_paket === 'KAMBING_TITIP')
+      p = titip.find((x) => x.aktif) ?? titip[0] ?? p
+    }
+    if (p) kolomPaket.set(p, [...kolomPaket.get(p) ?? [], kolom])
+    else errors.push(`Kolom "${kolom}" dilewati: masjid ini tidak punya paket Tipe ${huruf}`)
+  }
 
   rows.forEach((row, i) => {
     const rowNum = i + 2
-
     const pendaftarNama = isi(row, kolomPendaftar)
     const alamat        = isi(row, kolomAlamat)
-    const rawA          = kolomA.map((k) => String(row[k] ?? '')).join('\n').trim()
-    const rawB          = String(row[kolomB]         ?? '').trim()
-    const rawC          = String(row[kolomC]         ?? '').trim()
+    const terisi = [...kolomPaket].flatMap(([p, kolom]) => {
+      const sel = kolom.map((k) => String(row[k] ?? '')).join('\n').trim()
+      const nama = sel.length < 2 ? [] : batasiTitipan(p, namaDiSel(p, sel), pendaftarNama, rowNum, errors)
+      return nama.length ? [{ p, nama }] : []
+    })
+    if (!terisi.length) { skippedRows++; return }
 
-    const isEmpty = (v: string) => !v || v === '.' || v === '-' || v.length < 2
-
-    const hasA = !isEmpty(rawA)
-    const hasB = !isEmpty(rawB)
-    const hasC = !isEmpty(rawC)
-
-    if (!hasA && !hasB && !hasC) { skippedRows++; return }
     const noHp = bacaHp(row, kolomHp, rowNum, peringatan)
-    const namaA = hasA ? splitTipeACell(rawA) : []
-    const namaB = hasB ? splitMultilineNama(rawB).slice(0, 7) : []
-    const tambahan = bacaTambahan(row, kolomTambahan, rowNum, namaA.length + namaB.length + (hasC ? 1 : 0), peringatan)
-
-    // ── TIPE A: split sel (multi-nama), masuk pool datar ─────────────────
-    if (hasA) {
-      if (namaA.length === 0) {
-        skippedRows++
-      } else {
-        namaA.forEach((nama, n) => {
-          sapiAPool.push({
-            nama_lengkap:   nama,
-            no_hp:          noHp   || undefined,
-            alamat_lengkap: alamat || undefined,
-            ...tambahan(n),
-          })
-        })
-      }
-    }
-
-    // ── TIPE B: setiap baris = 1 sapi penitipan ──────────────────────────
-    if (hasB) {
-      const names = splitMultilineNama(rawB)
-      if (names.length === 0) { skippedRows++; return }
-      if (names.length > 7) {
-        errors.push(
-          `Baris ${rowNum}: SAPI-B "${pendaftarNama}" memiliki ${names.length} orang — hanya 7 pertama`
-        )
-      }
-      sapiBGroups.push({
-        tipe: 'SAPI-B',
-        pendaftarNama,
-        pendaftarHp:    noHp,
-        pendaftarAlamat: alamat,
-        jamaahList: names.slice(0, 7).map((n, i) => ({
-          nama_lengkap:   n,
-          no_hp:          noHp   || undefined,
-          alamat_lengkap: alamat || undefined,
-          ...tambahan(namaA.length + i),
-        })),
-      })
-    }
-
-    // ── TIPE C (Kambing) ──────────────────────────────────────────────────
-    if (hasC) {
-      const namaC = cleanNama(rawC)
-      if (!namaC) { skippedRows++; return }
-      kambingList.push({
-        tipe: 'KAMBING',
-        pendaftarNama,
-        pendaftarHp:    noHp,
-        pendaftarAlamat: alamat,
-        jamaahList: [{
-          nama_lengkap:   namaC,
-          no_hp:          noHp   || undefined,
-          alamat_lengkap: alamat || undefined,
-          ...tambahan(namaA.length + namaB.length),
-        }],
-      })
+    const tambahan = bacaTambahan(row, kolomTambahan, rowNum, terisi.reduce((n, t) => n + t.nama.length, 0), peringatan)
+    let urut = 0
+    for (const { p, nama } of terisi) {
+      const jamaahList = nama.map((n): ImportedJamaah => ({
+        nama_lengkap: n, no_hp: noHp || undefined, alamat_lengkap: alamat || undefined, ...tambahan(urut++),
+      }))
+      if (p.pola_paket === 'SAPI_MASJID') pool.set(p.kode_huruf, [...pool.get(p.kode_huruf) ?? [], ...jamaahList])
+      else kelompokList.push({ tipe: p.kode_huruf, pendaftarNama, pendaftarHp: noHp, pendaftarAlamat: alamat, jamaahList })
     }
   })
 
-  // ── Pecah pool datar SAPI-A → kelompok tepat 7 orang ─────────────────
-  const sapiAGroups: ImportedKelompok[] = []
-  for (let i = 0; i < sapiAPool.length; i += 7) {
-    sapiAGroups.push({
-      tipe: 'SAPI-A',
-      pendaftarNama:   '',
-      pendaftarHp:     '',
-      pendaftarAlamat: '',
-      jamaahList: sapiAPool.slice(i, i + 7),
-    })
-  }
+  for (const [tipe, orang] of pool) for (let i = 0; i < orang.length; i += 7)
+    kelompokList.push({ tipe, pendaftarNama: '', pendaftarHp: '', pendaftarAlamat: '', jamaahList: orang.slice(i, i + 7) })
 
-  const kelompokList: ImportedKelompok[] = [
-    ...sapiAGroups,
-    ...sapiBGroups,
-    ...kambingList,
-  ]
-
-  return { kelompokList, errors, peringatan, skippedRows, format: 'gforms' }
+  return { kelompokList: urutkan(kelompokList, paket), errors, peringatan, skippedRows, format: 'gforms' }
 }
 
 // ─── Parser: Template sederhana ───────────────────────────────────────────
-function parseSimple(rows: Baris[]): ParseResult {
+function parseSimple(rows: Baris[], paket: PaketImpor[]): ParseResult {
   const errors: string[] = []
   const peringatan: string[] = []
   let skippedRows = 0
   const kelompokList: ImportedKelompok[] = []
-
-  const sapiAMap   = new Map<string, ImportedKelompok>()
-  const sapiAOrder : string[] = []
+  // Sapi patungan: pendaftar yang sama masuk satu sapi
+  const rombongan = new Map<string, ImportedKelompok>()
 
   const kolomTipe      = cariKolom(rows, POLA_TIPE)
   const kolomNama      = [...cariKolom(rows, POLA_QURBAN), ...cariKolom(rows, /^nama( lengkap| jamaah)?$/)]
@@ -415,102 +380,40 @@ function parseSimple(rows: Baris[]): ParseResult {
 
   rows.forEach((row, i) => {
     const rowNum = i + 2
-
-    const tipeRaw    = isi(row, kolomTipe).toUpperCase()
-    const namaRaw    = isi(row, kolomNama)
-    const alamat     = isi(row, kolomAlamat)
-    const pendaftar  = isi(row, kolomPendaftar)
-
+    const tipeRaw   = isi(row, kolomTipe)
+    const namaRaw   = isi(row, kolomNama)
+    const alamat    = isi(row, kolomAlamat)
+    const pendaftar = isi(row, kolomPendaftar)
     if (!tipeRaw || !namaRaw) { skippedRows++; return }
 
-    const tipe: ImportTipe | null =
-      ['SAPI-A', 'SAPI A', 'A'].includes(tipeRaw) ? 'SAPI-A' :
-      ['SAPI-B', 'SAPI B', 'B'].includes(tipeRaw) ? 'SAPI-B' :
-      ['KAMBING', 'KMB', 'C'].includes(tipeRaw)   ? 'KAMBING' : null
-
-    if (!tipe) {
-      errors.push(`Baris ${rowNum}: Tipe "${tipeRaw}" tidak dikenali (gunakan SAPI-A, SAPI-B, atau KAMBING)`)
+    const p = cariPaket(paket, tipeRaw)
+    if (!p) {
+      errors.push(`Baris ${rowNum}: Tipe "${tipeRaw}" tidak dikenali (gunakan ${paket.map((x) => `${x.pola_paket.startsWith('SAPI') ? 'Sapi' : 'Kambing'} ${x.kode_huruf}`).join(', ')})`)
       skippedRows++
       return
     }
+    const satuNama = p.pola_paket !== 'SAPI_TITIP'
+    const nama = satuNama ? [cleanNama(namaRaw)].filter(Boolean) : batasiTitipan(p, splitMultilineNama(namaRaw), pendaftar, rowNum, errors)
+    if (!nama.length) { skippedRows++; return }
 
     const hp = bacaHp(row, kolomHp, rowNum, peringatan)
-    const tambahan = bacaTambahan(row, kolomTambahan, rowNum, tipe === 'SAPI-B' ? splitMultilineNama(namaRaw).length : 1, peringatan)
+    const tambahan = bacaTambahan(row, kolomTambahan, rowNum, nama.length, peringatan)
+    const jamaahList = nama.map((n, i): ImportedJamaah => ({ nama_lengkap: n, no_hp: hp || undefined, alamat_lengkap: alamat || undefined, ...tambahan(i) }))
+    const kelompok = { tipe: p.kode_huruf, pendaftarNama: pendaftar || (satuNama ? nama[0] : ''), pendaftarHp: hp, pendaftarAlamat: alamat, jamaahList }
 
-    if (tipe === 'SAPI-A') {
-      const nama = cleanNama(namaRaw)
-      if (!nama) { skippedRows++; return }
-
-      const groupVal = norm(pendaftar || hp)
-      const groupKey = groupVal || `__row_${rowNum}`
-
-      if (!sapiAMap.has(groupKey)) {
-        sapiAMap.set(groupKey, {
-          tipe: 'SAPI-A',
-          pendaftarNama:   pendaftar || nama,
-          pendaftarHp:     hp,
-          pendaftarAlamat: alamat,
-          jamaahList: [],
-        })
-        sapiAOrder.push(groupKey)
-      }
-
-      const grup = sapiAMap.get(groupKey)!
-      if (grup.jamaahList.length >= 7) {
-        errors.push(`Baris ${rowNum}: "${nama}" melebihi 7 orang di kelompok "${pendaftar || hp}" — dilewati`)
-      } else {
-        grup.jamaahList.push({
-          nama_lengkap:   nama,
-          no_hp:          hp     || undefined,
-          alamat_lengkap: alamat || undefined,
-          ...tambahan(0),
-        })
-      }
-
-    } else if (tipe === 'SAPI-B') {
-      const names = splitMultilineNama(namaRaw)
-      if (names.length === 0) { skippedRows++; return }
-      if (names.length > 7) {
-        errors.push(`Baris ${rowNum}: SAPI-B "${pendaftar}" memiliki ${names.length} orang — hanya 7 pertama`)
-      }
-      kelompokList.push({
-        tipe: 'SAPI-B',
-        pendaftarNama:   pendaftar,
-        pendaftarHp:     hp,
-        pendaftarAlamat: alamat,
-        jamaahList: names.slice(0, 7).map((n, i) => ({
-          nama_lengkap:   n,
-          no_hp:          hp     || undefined,
-          alamat_lengkap: alamat || undefined,
-          ...tambahan(i),
-        })),
-      })
-
-    } else {
-      const nama = cleanNama(namaRaw)
-      if (!nama) { skippedRows++; return }
-      kelompokList.push({
-        tipe: 'KAMBING',
-        pendaftarNama:   pendaftar || nama,
-        pendaftarHp:     hp,
-        pendaftarAlamat: alamat,
-        jamaahList: [{ nama_lengkap: nama, no_hp: hp || undefined, alamat_lengkap: alamat || undefined, ...tambahan(0) }],
-      })
-    }
+    const kunci = `${p.kode_huruf}|${norm(pendaftar || hp)}`
+    const grup = p.pola_paket === 'SAPI_MASJID' && (pendaftar || hp) ? rombongan.get(kunci) : undefined
+    if (grup && grup.jamaahList.length >= 7) errors.push(`Baris ${rowNum}: "${nama[0]}" melebihi 7 orang di kelompok "${pendaftar || hp}" — dilewati`)
+    else if (grup) grup.jamaahList.push(...jamaahList)
+    else { rombongan.set(kunci, kelompok); kelompokList.push(kelompok) }
   })
 
-  for (const key of sapiAOrder) kelompokList.unshift(sapiAMap.get(key)!)
-
-  kelompokList.sort((a, b) => {
-    const order: Record<ImportTipe, number> = { 'SAPI-A': 0, 'SAPI-B': 1, 'KAMBING': 2 }
-    return order[a.tipe] - order[b.tipe]
-  })
-
-  return { kelompokList, errors, peringatan, skippedRows, format: 'simple' }
+  return { kelompokList: urutkan(kelompokList, paket), errors, peringatan, skippedRows, format: 'simple' }
 }
 
 // ─── Entry point utama ────────────────────────────────────────────────────
-export function detectAndParse(rows: Baris[]): ParseResult {
+/** `paket` = semua paket masjid, termasuk yang sedang dimatikan, urut tampil. */
+export function detectAndParse(rows: Baris[], paket: PaketImpor[]): ParseResult {
   if (!rows || rows.length === 0) {
     return {
       kelompokList: [],
@@ -521,8 +424,8 @@ export function detectAndParse(rows: Baris[]): ParseResult {
     }
   }
 
-  if ([POLA_TIPE_A, POLA_TIPE_B, POLA_TIPE_C].some((p) => cariKolom(rows, p).length)) return parseGForms(rows)
-  if (cariKolom(rows, POLA_TIPE).length) return parseSimple(rows)
+  if (cariKolom(rows, POLA_QURBAN_TIPE).length) return parseGForms(rows, paket)
+  if (cariKolom(rows, POLA_TIPE).length) return parseSimple(rows, paket)
 
   return {
     kelompokList: [],
